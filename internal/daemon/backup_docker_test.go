@@ -20,6 +20,8 @@ import (
 	"filippo.io/age"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -59,7 +61,16 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 		t.Fatalf("compose up: %v %s", err, out)
 	}
 	test.bucket = &Bucket{Endpoint: endpoint, Region: "us-east-1", Bucket: "moin-test", Path: fmt.Sprintf("run-%d", time.Now().UnixNano()), AccessKey: "x", SecretKey: "y"}
-	_, _ = s3Client(test.bucket).CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String("moin-test")})
+	if _, err := s3Client(test.bucket).CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String("moin-test")}); err != nil {
+		var owned *types.BucketAlreadyOwnedByYou
+		var exists *types.BucketAlreadyExists
+		var apiErr smithy.APIError
+		already := errors.As(err, &owned) || errors.As(err, &exists) ||
+			(errors.As(err, &apiErr) && (apiErr.ErrorCode() == "BucketAlreadyOwnedByYou" || apiErr.ErrorCode() == "BucketAlreadyExists"))
+		if !already {
+			t.Fatalf("create test bucket at %s: %v", endpoint, err)
+		}
+	}
 	yours, _ := age.GenerateHybridIdentity()
 	test.yours = yours
 	test.b.configure(Config{Name: "prod", Bucket: test.bucket, BackupKey: &BackupKey{Public: yours.Recipient().String()}, Backups: Backups{Apps: map[string]Schedule{app: {Every: "15m", Keep: "1d"}}}})
@@ -108,8 +119,35 @@ func (test *backupTest) stateOf(id string) restoreMark {
 }
 
 func (test *backupTest) running() bool {
-	out, _ := exec.Command("docker", "compose", "-p", test.app, "-f", test.a.composeJSON(test.app), "ps", "-a", "--format", "{{.State}}").Output()
-	return len(strings.Fields(string(out))) > 0 && !strings.Contains(string(out), "exited")
+	out, err := exec.Command("docker", "compose", "-p", test.app, "-f", test.a.composeJSON(test.app), "ps", "-a", "--format", "{{.State}}").CombinedOutput()
+	trimmed := strings.TrimSpace(string(out))
+	var states []string
+	if trimmed != "" {
+		states = strings.Split(trimmed, "\n")
+	}
+	ok := err == nil && len(states) > 0
+	for _, state := range states {
+		if strings.TrimSpace(state) != "running" {
+			ok = false
+			break
+		}
+	}
+	if ok {
+		return true
+	}
+	test.t.Helper()
+	psOut, psErr := exec.Command("docker", "compose", "-p", test.app, "-f", test.a.composeJSON(test.app), "ps", "-a").CombinedOutput()
+	test.t.Logf("running(%s) failed: states err=%v out=%q; ps -a err=%v out=%s", test.app, err, string(out), psErr, string(psOut))
+	idsOut, idsErr := exec.Command("docker", "ps", "-a", "-q", "--filter", "label=com.docker.compose.project="+test.app).CombinedOutput()
+	ids := strings.Fields(string(idsOut))
+	if idsErr != nil || len(ids) == 0 {
+		test.t.Logf("running(%s) containers: err=%v out=%q", test.app, idsErr, string(idsOut))
+		return false
+	}
+	args := append([]string{"inspect", "-f", "{{.Name}} {{json .State}}"}, ids...)
+	inspectOut, inspectErr := exec.Command("docker", args...).CombinedOutput()
+	test.t.Logf("running(%s) inspect: err=%v out=%s", test.app, inspectErr, string(inspectOut))
+	return false
 }
 
 func (test *backupTest) putBroken() {
@@ -195,7 +233,7 @@ func TestBackupSQLite(t *testing.T) {
 	if list := test.list(); len(list) != 1 {
 		t.Fatalf("a backup before its time: %+v", list)
 	}
-	if leftovers, _ := filepath.Glob(filepath.Join(dir, ".moin-backup-*")); len(leftovers) != 0 {
+	if leftovers, _ := filepath.Glob(filepath.Join(test.a.tempDir(), tempName("backup-*"))); len(leftovers) != 0 {
 		t.Fatalf("the temp file stayed: %v", leftovers)
 	}
 	first := test.list()[0]
@@ -222,8 +260,8 @@ func TestBackupSQLite(t *testing.T) {
 	if state := test.restore(protocol.BackupRestore{Backup: first.ID}); state.State != protocol.RestoreDone {
 		t.Fatalf("restore to the first backup: %+v", state)
 	}
-	if got := rows(); got != "a,b" || !test.running() {
-		t.Fatalf("after the restore: %q, running %v", got, test.running())
+	if got, up := rows(), test.running(); got != "a,b" || !up {
+		t.Fatalf("after the restore: %q, running %v", got, up)
 	}
 	undos, _ := test.b.engine(app, test.database).Undos(test.ctx)
 	if len(undos) != 1 {
@@ -242,8 +280,8 @@ func TestBackupSQLite(t *testing.T) {
 			want = "a,b,c"
 		}
 		state := test.killedDuringSQLiteRestore(second.ID, when == "after")
-		if got := rows(); got != want || !test.running() || integrityCheck(test.ctx, live) != nil {
-			t.Fatalf("crash %s: %q, running %v", when, got, test.running())
+		if got, up := rows(), test.running(); got != want || !up || integrityCheck(test.ctx, live) != nil {
+			t.Fatalf("crash %s: %q, running %v", when, got, up)
 		}
 		if when == "after" && state.State != protocol.RestoreDone || when == "before" && (state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before")) {
 			t.Fatalf("crash %s: %+v", when, state)
@@ -381,10 +419,14 @@ func testBackupPostgres(t *testing.T, image string) {
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(time.Second) {
 		var err error
 		target, err = test.a.postgres(test.ctx, app, database)
+		if err == nil && (!entrypointDone(test.ctx, target.container) || !target.answers(test.ctx)) {
+			err = fmt.Errorf("%s is still starting", image)
+		}
 		if err == nil {
-			if _, err = target.psql(test.ctx, `SELECT 1;`, nil, false); err == nil {
-				break
-			}
+			_, err = target.psql(test.ctx, `SELECT 1;`, nil, false)
+		}
+		if err == nil {
+			break
 		}
 		if time.Now().After(deadline) {
 			t.Fatal(err)
@@ -412,8 +454,8 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 	if state := test.restore(protocol.BackupRestore{Backup: first.ID}); state.State != protocol.RestoreDone {
 		t.Fatalf("restore to the first backup: %+v", state)
 	}
-	if got := rows(); got != "a,b" || !test.running() {
-		t.Fatalf("after the restore: %q, running %v", got, test.running())
+	if got, up := rows(), test.running(); got != "a,b" || !up {
+		t.Fatalf("after the restore: %q, running %v", got, up)
 	}
 	if owner := sql(`SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'shop';`); owner != "keeper" {
 		t.Fatalf("the owner after the restore: %q", owner)
@@ -436,8 +478,8 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 			want = "a,b"
 		}
 		state := test.killedDuringPostgresRestore(first.ID, step == "after")
-		if got := rows(); got != want || !test.running() {
-			t.Fatalf("crash at %s: %q, running %v", step, got, test.running())
+		if got, up := rows(), test.running(); got != want || !up {
+			t.Fatalf("crash at %s: %q, running %v", step, got, up)
 		}
 		if step == "after" && state.State != protocol.RestoreDone || step == "before" && (state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before")) {
 			t.Fatalf("crash at %s: %+v", step, state)

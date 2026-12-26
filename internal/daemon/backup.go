@@ -1110,8 +1110,11 @@ func (b *backups) restore(ctx context.Context, request protocol.BackupRestore, o
 	if err == nil {
 		err = b.engine(request.App, database).Restore(ctx, from, mark.Undo)
 	}
-	b.finish(mark, err)
+	finishErr := b.finish(mark, err)
 	unlock()
+	if err == nil && finishErr != nil {
+		return mark.Undo, fmt.Errorf("the restored data is in place, but could not save how the restore ended: %w", finishErr)
+	}
 	return mark.Undo, err
 }
 
@@ -1184,17 +1187,19 @@ func (b *backups) findUndoByID(ctx context.Context, app string, database protoco
 	return fmt.Errorf("%s has no undo %s%s. %s", database.Path, undoPrefix, id, hint)
 }
 
-func (b *backups) finish(mark restoreMark, err error) {
+func (b *backups) finish(mark restoreMark, err error) error {
 	b.clearRecoverFail(mark.ID)
 	now := time.Now().UTC()
 	mark.State, mark.FinishedAt = protocol.RestoreDone, &now
 	if err != nil {
 		mark.State, mark.Error = protocol.RestoreFailed, err.Error()
 	}
-	if err := b.writeRestore(mark); err != nil {
-		slog.Error("backup: write down how a restore ended", "id", mark.ID, "error", err)
+	writeErr := b.writeRestore(mark)
+	if writeErr != nil {
+		slog.Error("backup: write down how a restore ended", "id", mark.ID, "error", writeErr)
 	}
 	slog.Info("backup: restore", "app", mark.App, "database", mark.Database, "state", mark.State, "error", mark.Error)
+	return writeErr
 }
 
 const (
@@ -1345,7 +1350,17 @@ func (b *backups) startIfRunning(ctx context.Context, app string) error {
 	if state.Current == 0 || state.Stopped {
 		return nil
 	}
-	return b.apps.compose(context.WithoutCancel(ctx), app, filepath.Join(b.apps.deployDir(app, state.Current), "compose.json"), func(string, ...any) {}, "start")
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+	defer cancel()
+	composeJSON := filepath.Join(b.apps.deployDir(app, state.Current), "compose.json")
+	if err := b.apps.compose(ctx, app, composeJSON, func(string, ...any) {}, "start"); err != nil {
+		return err
+	}
+	ids, err := b.apps.expectedContainerIDs(ctx, app, composeJSON)
+	if err != nil {
+		return err
+	}
+	return b.apps.ensureContainersRunning(ctx, app, ids)
 }
 
 func (b *backups) failRecover(ctx context.Context, mark restoreMark, err error) {

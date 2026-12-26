@@ -91,7 +91,7 @@ jobs:
           fi
           git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
           changed=$(git diff --name-only "origin/${{ github.base_ref }}" HEAD)
-          if grep -qE '^(internal/daemon/(backup|cloud_backup|on_server_backups|sql|postgres|bucket|apps_databases)|protocol/|cloud/internal/service/(backup|bucket)|go\.(mod|sum)$|\.github/workflows/test\.yml$)' <<< "$changed"; then
+          if grep -qE '^(internal/daemon/(backup|cloud_backup|on_server_backups|sql|postgres|bucket|apps_databases|apps_run\.go|apps\.go)|protocol/|cloud/internal/service/(backup|db_backup|bucket)|go\.(mod|sum)$|\.github/workflows/test\.yml$)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -125,4 +125,4 @@ jobs:
           grep -- '--- PASS: TestBackupMongo' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupClickhouse' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestCloudBackupSQLite' "$RUNNER_TEMP/backups.log"
-          grep -- '--- PASS: TestSQL' "$RUNNER_TEMP/backups.log"
+          grep -- '--- PASS: TestSQL ' "$RUNNER_TEMP/backups.log"

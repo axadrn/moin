@@ -244,7 +244,7 @@ func (t clickhouseTarget) run(ctx context.Context, stdin io.Reader, stdout io.Wr
 }
 
 func (t clickhouseTarget) sweepBackups(ctx context.Context, dir string) {
-	script := `for f in "$1"/` + tempName("*.zip") + `; do if [ -f "$f" ]; then rm -f -- "$f"; fi; done`
+	script := `[ -d "$1" ] || exit 0; find "$1" -maxdepth 1 -type f -name '` + tempName("*.zip") + `' -mmin +60 -exec rm -f -- {} +`
 	if err := t.run(ctx, nil, io.Discard, "sh", "-c", script, "sh", dir); err != nil {
 		slog.Warn("clickhouse: remove old backup files", "error", err)
 	}
@@ -267,13 +267,20 @@ func (e *clickhouseEngine) dump(ctx context.Context, w io.Writer) error {
 	return t.run(ctx, nil, w, "cat", file)
 }
 
+const clickhouseLoad = `d=$(dirname "$1")
+if [ ! -d "$d" ]; then
+	mkdir -p "$d" || exit 1
+	chown clickhouse:clickhouse "$d" 2>/dev/null || chmod 1777 "$d" || exit 1
+fi
+cat > "$1" && chmod a+r "$1"`
+
 func (t clickhouseTarget) load(ctx context.Context, zip io.Reader, allowNonEmpty bool) error {
 	name, file, err := t.backupFile(ctx)
 	if err != nil {
 		return err
 	}
 	defer t.run(context.WithoutCancel(ctx), nil, io.Discard, "rm", "-f", file)
-	if err := t.run(ctx, zip, io.Discard, "sh", "-c", `mkdir -p "$(dirname "$1")" && cat > "$1" && chmod a+r "$1"`, "sh", file); err != nil {
+	if err := t.run(ctx, zip, io.Discard, "sh", "-c", clickhouseLoad, "sh", file); err != nil {
 		return err
 	}
 	statement := `RESTORE ALL FROM File('` + name + `')`

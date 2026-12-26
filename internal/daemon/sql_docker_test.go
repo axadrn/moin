@@ -49,11 +49,18 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 		return texts(result.Rows)
 	}
 	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
-		_, err := ask(SQL{Query: "SELECT 1"})
+		container, err := test.a.serviceContainer(test.ctx, app, database.Service, database.Service)
+		if err == nil && !entrypointDone(test.ctx, container) {
+			err = fmt.Errorf("%s entrypoint is still running", image)
+		}
 		if err == nil {
-			if _, err = ask(SQL{Query: "CREATE TABLE notes (id INT PRIMARY KEY, body TEXT)", Write: true, NoBackup: true}); err == nil {
-				break
-			}
+			_, err = ask(SQL{Query: "SELECT 1"})
+		}
+		if err == nil {
+			_, err = ask(SQL{Query: "CREATE TABLE notes (id INT PRIMARY KEY, body TEXT)", Write: true, NoBackup: true})
+		}
+		if err == nil {
+			break
 		}
 		if time.Now().After(deadline) {
 			t.Fatal(err)

@@ -1046,3 +1046,32 @@ func TestFilesRestoreRefusesToOverwriteKeptSymlink(t *testing.T) {
 		t.Fatalf("abslink = %q, %v; want /etc/passwd preserved", target, err)
 	}
 }
+
+func TestFilesCheckRejectsEmptyAndUnmatchedArchives(t *testing.T) {
+	b, _, _, _ := setupFilesApp(t)
+	ctx := context.Background()
+	engine := newFilesEngine(b, "shop", filesDatabase())
+
+	cases := []struct {
+		label   string
+		entries []tarEntrySpec
+	}{
+		{"empty archive", nil},
+		{"unmatched volume", []tarEntrySpec{
+			{name: "volume/renamed_media", kind: tar.TypeDir},
+			{name: "volume/renamed_media/old.txt", kind: tar.TypeReg, body: "old-data"},
+		}},
+	}
+	for _, tc := range cases {
+		data := makeTarGz(t, tc.entries)
+		err := engine.Check(ctx, source{backup: bytes.NewReader(data)})
+		if err == nil {
+			t.Errorf("%s: Check accepted archive", tc.label)
+			continue
+		}
+		var skipped notChecked
+		if errors.As(err, &skipped) {
+			t.Errorf("%s: Check returned notChecked (%v), want failure", tc.label, err)
+		}
+	}
+}

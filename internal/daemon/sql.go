@@ -76,6 +76,9 @@ func (b *backups) sql(ctx context.Context, request SQL, out io.Writer) (SQLResul
 		}
 		return result, err
 	}
+	if err := b.checkNotRestoring(request.App); err != nil {
+		return SQLResult{}, err
+	}
 	if !request.NoBackup {
 		result.Backup, err = b.backupBeforeSQL(ctx, request.App, database, out)
 		if err != nil {
@@ -91,12 +94,22 @@ func (b *backups) sql(ctx context.Context, request SQL, out io.Writer) (SQLResul
 	return result, nil
 }
 
+func (b *backups) checkNotRestoring(app string) error {
+	if b.restoring(app) {
+		return fmt.Errorf("a restore of %s did not finish yet: wait for it to finish, then try again", app)
+	}
+	return nil
+}
+
 func (b *backups) runSQLWrite(ctx context.Context, app, databasePath, statement, backup string) (int64, error) {
 	unlock, err := b.apps.lockApp(app)
 	if err != nil {
 		return 0, err
 	}
 	defer unlock()
+	if err := b.checkNotRestoring(app); err != nil {
+		return 0, err
+	}
 	database, err := b.one(app, databasePath)
 	if err == nil && !speaksSQL(database) {
 		err = fmt.Errorf("%s is no SQLite, Postgres, MySQL or MariaDB database", databasePath)

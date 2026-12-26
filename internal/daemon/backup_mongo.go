@@ -40,7 +40,7 @@ shift
 if [ -z "$user" ]; then exec "$tool" "$@"; fi
 umask 077
 file=$(mktemp)
-trap 'rm -f "$file"' EXIT
+trap 'rm -f "$file"' EXIT INT TERM HUP
 printf "password: '%s'\n" "$(printf %s "$password" | sed "s/'/''/g")" > "$file"
 "$tool" --config "$file" --username "$user" --authenticationDatabase admin "$@"`
 
