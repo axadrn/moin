@@ -58,8 +58,10 @@ func (t clickhouseTarget) sql(ctx context.Context, statements string) (string, e
 }
 
 func (t clickhouseTarget) answers(ctx context.Context) bool {
-	check := `for f in /proc/[0-9]*/cmdline; do case "$(tr '\0' ' ' < "$f" 2>/dev/null)" in *entrypoint.sh*) exit 1 ;; esac; done; exec clickhouse-client --database system -q 'SELECT 1'`
-	return exec.CommandContext(ctx, "docker", "exec", t.container, "sh", "-c", check).Run() == nil
+	if !entrypointDone(ctx, t.container) {
+		return false
+	}
+	return exec.CommandContext(ctx, "docker", "exec", t.container, "clickhouse-client", "--database", "system", "-q", "SELECT 1").Run() == nil
 }
 
 func (t clickhouseTarget) answersWithKeeper(ctx context.Context) bool {

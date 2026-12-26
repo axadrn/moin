@@ -118,6 +118,12 @@ const (
 	readyPoll    = 500 * time.Millisecond
 )
 
+const entrypointDoneScript = `for f in /proc/[0-9]*/cmdline; do case "$(tr '\0' ' ' < "$f" 2>/dev/null)" in *entrypoint.s[h]*) exit 1 ;; esac; done`
+
+func entrypointDone(ctx context.Context, container string) bool {
+	return exec.CommandContext(ctx, "docker", "exec", container, "sh", "-c", entrypointDoneScript).Run() == nil
+}
+
 func waitFor(ctx context.Context, container string, answers func(context.Context) bool) error {
 	deadline := time.Now().Add(readyTimeout)
 	waitCtx, cancel := context.WithDeadline(ctx, deadline)

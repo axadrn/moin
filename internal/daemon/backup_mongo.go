@@ -85,6 +85,9 @@ func (t mongoTarget) writable(ctx context.Context) bool {
 }
 
 func (t mongoTarget) takesWrites(ctx context.Context) bool {
+	if !entrypointDone(ctx, t.container) {
+		return false
+	}
 	return exec.CommandContext(ctx, "docker", "exec", t.container, "mongosh", "--quiet", "--norc", "--eval", mongoLogin+`const hello = db.hello();
 if (hello.isreplicaset) {
 	const { replication, net } = db.serverCmdLineOpts().parsed;
