@@ -160,6 +160,9 @@ func finishDeploy(ctx context.Context, server string, result daemon.Result, stdi
 	if result.Deploy != 1 {
 		return nil
 	}
+	if !hasAnyComposeFile(".") {
+		fmt.Fprintln(stdout, terminal.Warn("Stateless deploy (no compose.yml): files inside the container reset on next deploy. Add compose.yml with volumes: to persist SQLite or uploads."))
+	}
 	if status, err := quietStatus(ctx, server); err == nil && !status.Cloud {
 		fmt.Fprintln(stdout)
 		note(stdout, "Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first.")

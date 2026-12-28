@@ -394,6 +394,8 @@ func printInitSummary(stdout io.Writer, manifestPath string, manifest protocol.M
 	if catalogSlug != "" {
 		done(stdout, "Wrote %s (from catalog %s)", composePath, catalogSlug)
 		filesToAdd = manifestPath + " " + composePath
+	} else if !hasAnyComposeFile(filepath.Dir(manifestPath)) {
+		fmt.Fprintln(stdout, terminal.Warn("No compose.yml found (stateless deploy): files inside the container reset on next deploy. Add compose.yml with volumes: to persist SQLite or uploads."))
 	}
 	if len(secrets) > 0 {
 		fmt.Fprintln(stdout)
@@ -430,6 +432,15 @@ func sanitizeAppName(raw string) string {
 		return ""
 	}
 	return name
+}
+
+func hasAnyComposeFile(dir string) bool {
+	for _, name := range composeFileNames {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func renderCatalogCompose(compose []byte, domains []string) ([]byte, []string) {

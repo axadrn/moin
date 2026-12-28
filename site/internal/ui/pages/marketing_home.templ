@@ -22,7 +22,12 @@ templ Home() {
 			<div class="moin-surface">
 				<div class="moin-page">
 					<section class="moin-band">
-						@components.BandHead(components.BandHeadProps{Title: "Three commands. Your app is live.", Line: "Add a Linux VPS. Deploy your app. Turn on verified backups."})
+						@components.BandHead(components.BandHeadProps{Title: "Three commands. Your app is live."})
+						<ul class="moin-steps-strip">
+							<li class="moin-steps-strip-item moin-text">@components.Icon("check")<span>Add your Linux VPS</span></li>
+							<li class="moin-steps-strip-item moin-text">@components.Icon("check")<span>Deploy your app</span></li>
+							<li class="moin-steps-strip-item moin-text">@components.Icon("check")<span>Turn on verified backups</span></li>
+						</ul>
 						@components.Terminal(components.TerminalProps{Title: "~/my-app · " + build.Name, Lines: homeDeploy, Wrap: true})
 					</section>
 				</div>
@@ -96,7 +101,7 @@ templ HomeHero() {
 					@components.Wordmark(components.WordmarkProps{Size: "1em"})
 				</div>
 				<h1 class="moin-statement">
-					Deploy any app to your Linux VPS. <span class="moin-muted">Lose nothing.</span>
+					Deploy anything. <span class="moin-muted">Lose nothing.</span>
 				</h1>
 				<p class="moin-lead moin-center moin-hero-lead">
 					<span class="moin-hero-line">{ model.DescriptionLead }</span>{ " " }<span class="moin-hero-line">{ model.DescriptionSub }</span>
@@ -140,42 +145,48 @@ templ HomeLayers() {
 						<i class="moin-icon moin-icon-shield" data-size="s"></i>
 						<h3 class="moin-heading">SSH &amp; nftables firewall</h3>
 					</div>
-					<p class="moin-text moin-muted">Only your SSH key commands your VPS. Close port 22 behind Tailscale or add a Cloudflare Tunnel. Rules live in <code>{ "/etc/" + build.Name + "/firewall.nft" }</code>.</p>
+					<p class="moin-text moin-muted">Only your SSH key. Optional Tailscale and Tunnel.</p>
+					<a href="/docs/security" class="moin-link moin-small">Read more →</a>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
 						<i class="moin-icon moin-icon-refresh" data-size="s"></i>
 						<h3 class="moin-heading">Docker, Compose &amp; Railpack</h3>
 					</div>
-					<p class="moin-text moin-muted">Deploy a <code>compose.yml</code>, a <code>Dockerfile</code>, a registry image, or plain code built via Railpack. Zero-downtime swaps and 1-command rollback.</p>
+					<p class="moin-text moin-muted">Standard containers, zero-downtime swaps, instant rollback.</p>
+					<a href="/docs/deploy" class="moin-link moin-small">Read more →</a>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
 						<i class="moin-icon moin-icon-route" data-size="s"></i>
 						<h3 class="moin-heading">Declarative { build.Name }.yml</h3>
 					</div>
-					<p class="moin-text moin-muted">App name, server, domains (with automatic <code>www</code> redirect order), networks, backup schedule, and auto-deploy live in Git. Zero server drift.</p>
+					<p class="moin-text moin-muted">Domains, networks, backups, and follow live in Git.</p>
+					<a href="/docs/deploy#moinyml" class="moin-link moin-small">Read more →</a>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
 						<i class="moin-icon moin-icon-ban" data-size="s"></i>
 						<h3 class="moin-heading">Isolated Traefik HTTPS</h3>
 					</div>
-					<p class="moin-text moin-muted">Automatic Let's Encrypt TLS with zero Docker socket access. Plain route files in <code>{ "/var/lib/" + build.Name + "/routes/" }</code>.</p>
+					<p class="moin-text moin-muted">Automatic Let's Encrypt. Zero Docker socket access.</p>
+					<a href="/docs/what-moin-runs" class="moin-link moin-small">Read more →</a>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
 						<i class="moin-icon moin-icon-eye" data-size="s"></i>
 						<h3 class="moin-heading">CLI, TUI &amp; local web UI</h3>
 					</div>
-					<p class="moin-text moin-muted">Run <code>{ build.Name }</code> from your computer: CLI with <code>--json</code>, 5-tab TUI, or local <code>127.0.0.1</code> <code>{ build.Name + " web" }</code>. Nothing runs as a web panel on your server.</p>
+					<p class="moin-text moin-muted">Runs on your computer over SSH. No server dashboard.</p>
+					<a href="/docs/interfaces" class="moin-link moin-small">Read more →</a>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
 						<i class="moin-icon moin-icon-cloud" data-size="s"></i>
 						<h3 class="moin-heading">Walk away anytime</h3>
 					</div>
-					<p class="moin-text moin-muted"><code>{ build.Name + " app compose" }</code> exports standalone Docker Compose. <code>{ build.Name + " daemon uninstall" }</code> removes { build.Name } while your apps keep running.</p>
+					<p class="moin-text moin-muted">Export plain Compose or uninstall while apps keep running.</p>
+					<a href="/docs/how-it-works" class="moin-link moin-small">Read more →</a>
 				</div>
 			</div>
 		</div>
@@ -255,47 +266,43 @@ templ homeRoadsTall() {
 
 templ HomeLoseNothing() {
 	<section id="backups" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Your backup might be empty.", Line: build.Name + " test-restores it into a throwaway database every day."})
+		@components.BandHead(components.BandHeadProps{Title: "Your backup might be empty.", Line: build.Name + " restores one every day to prove it works."})
 		<div class="moin-panel-split">
 			<div class="moin-panel-col" data-steps>
 				<div class="moin-step-list">
 					<div class="moin-step-row">
 						<span class="moin-step-num moin-small moin-mono moin-muted">01</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Persistence: Docker volumes</h3>
-							<p class="moin-text moin-muted">Data survives deploys only in explicit <code>compose.yml</code> volumes (left = persisted on your VPS, right = path inside your container). Apps without <code>compose.yml</code> are strictly stateless. Zero hidden mounts.</p>
+							<h3 class="moin-heading">Explicit volumes</h3>
+							<p class="moin-text moin-muted">Data persists in <code>compose.yml</code> volumes. Zero hidden mounts.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">
 						<span class="moin-step-num moin-small moin-mono moin-muted">02</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Backups on top: encrypted and test-restored daily</h3>
-							<p class="moin-text moin-muted">Databases in <code>compose.yml</code> (PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse) and SQLite files inside mounted volumes are encrypted with post-quantum <code>age</code> to your S3 bucket (Cloudflare R2, AWS S3, Backblaze B2, or Hetzner Object Storage) and test-restored into a throwaway database every day. Back up all other volume files and uploads with <code>files: true</code> in <code>{ build.Name + ".yml" }</code>.</p>
+							<h3 class="moin-heading">Daily test restores</h3>
+							<p class="moin-text moin-muted">Postgres, SQLite, MySQL, MariaDB, MongoDB, ClickHouse encrypted to S3.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">
 						<span class="moin-step-num moin-small moin-mono moin-muted">03</span>
 						<div class="moin-stack" data-gap="1">
 							<h3 class="moin-heading">Locked against root</h3>
-							<p class="moin-text moin-muted">Lock your own S3 bucket, or keep { strconv.Itoa(model.CloudLockDays) } days of encrypted copies in { build.Name } cloud that even root on a hacked server cannot delete.</p>
+							<p class="moin-text moin-muted">Lock your S3 bucket or keep { strconv.Itoa(model.CloudLockDays) }-day un-deletable copies in { build.Name } cloud.</p>
 						</div>
 					</div>
 				</div>
 			</div>
 			<div class="moin-panel-col">
-				<div class="moin-row" data-gap="3">
-					<img class="moin-chat-avatar" src={ components.AssetURL("/assets/img/avatar.png") } alt=""/>
-					<span class="moin-stack" data-gap="1">
-						<span class="moin-strong">{ build.Name }</span>
-						<span class="moin-small moin-muted">Telegram</span>
-					</span>
+				<div class="moin-stack" data-gap="1">
+					<h3 class="moin-heading">Alerts when anything breaks</h3>
+					<p class="moin-small moin-muted">Telegram, Slack, Discord, email, or signed webhook.</p>
 				</div>
 				<div class="moin-alert-feed">
-					@homeAlert(components.StateFailed, "my-server stopped reporting", "Last seen 4 minutes ago. Your server or network is down.", "03:16")
-					@homeAlert(components.StateLive, "my-server reports again", "Back online after 6 minutes. Apps and checks are running.", "03:22")
-					@homeAlert(components.StateFailed, "my-app: check failed", "Today's backup could not be read. Fix it now, not during an outage.", "06:04")
+					@homeAlert(components.StateFailed, "my-server stopped reporting", "Last seen 4 minutes ago. Your VPS or network is down.", "03:16")
+					@homeAlert(components.StateLive, "my-server reports again", "Back online after 6 minutes.", "03:22")
+					@homeAlert(components.StateFailed, "my-app: backup check failed", "Today's restore test failed. Fix it now, not during an outage.", "06:04")
 				</div>
-				<p class="moin-small moin-muted">Telegram, Slack, Discord, email, or signed webhook.</p>
 			</div>
 		</div>
 		@components.More(components.MoreProps{Href: "/docs/backups", Text: "How backups work"})
