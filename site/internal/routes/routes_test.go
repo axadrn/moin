@@ -95,7 +95,7 @@ func TestPublicRoutes(t *testing.T) {
 		`Deploy anything.`,
 		`Lose nothing.`,
 		`Ship your apps to your own VPS over SSH.`,
-		`Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, and Netcup.`,
+		`Works on any 64-bit Linux server (VPS or bare metal): Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, Netcup, and more.`,
 		`Born and raised in Hamburg`,
 		`Add your Linux VPS`,
 		`Deploy your app`,
