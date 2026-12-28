@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
@@ -208,7 +209,7 @@ func TestUnifiedViewsAndFooter(t *testing.T) {
 func TestDetailActionsCRUDParity(t *testing.T) {
 	m := testModel()
 	m.catalogLoaded = true
-	m.catalog = []state.CatalogEntry{{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics"}}
+	m.catalog = []state.CatalogEntry{{Name: "umami", Title: "Umami", Pitch: "Simple analytics", Website: "https://umami.is"}}
 
 	labels := func() []string {
 		actions := m.detailActions()
@@ -268,12 +269,14 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 		t.Errorf("Apps Env leaked other sub-tab actions: %v", labels())
 	}
 	m.appTab = appDomainsSubTab
-	assertHas("Apps Domains", labels(), []string{"Add domain", "Remove domain: stats.example.com"})
-	if slices.Contains(labels(), "Set env") {
-		t.Errorf("Apps Domains leaked other sub-tab actions: %v", labels())
+	if len(labels()) != 0 {
+		t.Errorf("Apps Domains must be read-only with no actions, got %v", labels())
 	}
 	m.appTab = appBackupsSubTab
-	assertHas("Apps Backups", labels(), []string{"Back up", "Schedule", "Backup files: on", "Restore"})
+	assertHas("Apps Backups", labels(), []string{"Back up", "Restore"})
+	if slices.Contains(labels(), "Schedule") || slices.Contains(labels(), "Backup files: on") {
+		t.Errorf("Apps Backups must not include Schedule or Backup files actions: %v", labels())
+	}
 	m.appTab = appDeploysSubTab
 	assertHas("Apps Deploys", labels(), []string{"Log", "Rollback to v11", "Rollback to v10", "Rollback to v9", "Rollback to v8", "Rollback to v7"})
 	if slices.Contains(labels(), "Rollback to v6") {
@@ -281,9 +284,13 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	}
 	m.appTab = appSettingsSubTab
 	assertHas("Apps Settings", labels(), []string{
-		"Set password", "Remove password", "Set follow", "Remove follow",
-		"Add network", "Remove network: shared", "Run a command", "Compose", "Remove app",
+		"Set password", "Remove password", "Run a command", "Compose", "Remove app",
 	})
+	for _, banned := range []string{"Set follow", "Remove follow", "Add network", "Remove network: shared", "Update"} {
+		if slices.Contains(labels(), banned) {
+			t.Errorf("Apps Settings must not include declarative action %q: %v", banned, labels())
+		}
+	}
 
 	m.tab = serversTab
 	m.serverAccess[m.selectedServer] = &subCache[state.ServerAccess]{
@@ -321,7 +328,7 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	assertHas("Backups all", labels(), []string{"Filter: All"})
 
 	m.tab = catalogTab
-	assertHas("Catalog", labels(), []string{"Umami"})
+	assertHas("Catalog", labels(), []string{"Copy command", "Open website"})
 
 	m.tab = cloudTab
 	m.selectedCloud = ""
@@ -426,10 +433,10 @@ func TestSubTabSnapshots(t *testing.T) {
 	}{
 		{appOverviewSubTab, "Overview", []string{"Pending changes: env", "Overview", "Env", "Domains", "Restart (apply 1)"}},
 		{appEnvSubTab, "Env", []string{"API_KEY", "DATABASE_URL", "Set env", "Remove env: API_KEY"}},
-		{appDomainsSubTab, "Domains", []string{"stats.example.com", "Add domain", "Remove domain: stats.example.com"}},
-		{appBackupsSubTab, "Backups", []string{"Schedule", "every 24h, kept 7d", "postgres", "Back up", "Schedule", "Restore"}},
+		{appDomainsSubTab, "Domains", []string{"stats.example.com", "Edit domains in", "yml and deploy"}},
+		{appBackupsSubTab, "Backups", []string{"Schedule", "every 24h, kept 7d", "Edit backups in", "postgres", "Back up", "Restore"}},
 		{appDeploysSubTab, "Deploys", []string{"v12", "live", "v11", "Rollback to v11"}},
-		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Set password", "Run a command", "Compose", "Remove app"}},
+		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Edit follow in", "Edit networks in", "Set password", "Run a command", "Compose", "Remove app"}},
 	} {
 		m.tab = appsTab
 		m.appTab = tc.sub
@@ -550,8 +557,8 @@ func TestAppOriginFollowPathAndBackupFiles(t *testing.T) {
 	if fields := strings.Fields(filesRow); len(fields) < 2 || fields[0] != "Files" || fields[len(fields)-1] != "on" {
 		t.Errorf("app backups Files row = %q, want on:\n%s", filesRow, backupsText)
 	}
-	if !slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return a.label == "Backup files: off" }) {
-		t.Errorf("expected Backup files: off action when Files is true, got %+v", m.appActions())
+	if slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return strings.HasPrefix(a.label, "Backup files:") }) {
+		t.Errorf("app backups must not offer Backup files toggle action, got %+v", m.appActions())
 	}
 }
 
@@ -897,7 +904,7 @@ func TestDangerStylingOnDestructiveActions(t *testing.T) {
 			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 		},
 	}
-	for _, want := range []string{"Remove password", "Remove follow", "Remove app"} {
+	for _, want := range []string{"Remove password", "Remove app"} {
 		idx := slices.IndexFunc(m.detailActions(), func(a detailAction) bool { return a.label == want })
 		if idx < 0 || !m.detailActions()[idx].danger {
 			t.Errorf("app settings action %q must be marked danger", want)
@@ -909,5 +916,58 @@ func TestDangerStylingOnDestructiveActions(t *testing.T) {
 	idx := slices.IndexFunc(m.detailActions(), func(a detailAction) bool { return a.label == "Disconnect cloud" })
 	if idx < 0 || !m.detailActions()[idx].danger {
 		t.Errorf("server overview action Disconnect cloud must be marked danger")
+	}
+}
+
+func TestFlatCatalogListAndCopyInitCommand(t *testing.T) {
+	prev := copyText
+	defer func() { copyText = prev }()
+	var copied string
+	copyText = func(text string) (tea.Cmd, error) {
+		copied = text
+		return nil, nil
+	}
+
+	m := testModel()
+	m.tab = catalogTab
+	m.catalogLoaded = true
+	m.catalog = []state.CatalogEntry{
+		{Name: "umami", Title: "Umami", Pitch: "Simple analytics", Website: "https://umami.is"},
+		{Name: "ghost", Title: "Ghost", Pitch: "Publishing platform", Website: "https://ghost.org"},
+	}
+
+	var sidebar strings.Builder
+	for _, row := range m.catalogRows(36) {
+		sidebar.WriteString(ansi.Strip(row.text))
+		sidebar.WriteByte('\n')
+	}
+	sidebarText := sidebar.String()
+	if strings.Contains(sidebarText, "All") {
+		t.Fatalf("catalog sidebar must be a flat list without category All:\n%s", sidebarText)
+	}
+	if strings.Index(sidebarText, "Ghost") > strings.Index(sidebarText, "Umami") {
+		t.Fatalf("catalog sidebar not sorted alphabetically:\n%s", sidebarText)
+	}
+
+	facts := ansi.Strip(strings.Join(m.catalogFacts(80), "\n"))
+	if !strings.Contains(facts, "init --catalog ghost") || !strings.Contains(facts, "compose.yml") {
+		t.Fatalf("catalog facts missing init --catalog guidance:\n%s", facts)
+	}
+	if strings.Contains(facts, "app deploy --catalog") {
+		t.Fatalf("catalog facts must not mention app deploy --catalog:\n%s", facts)
+	}
+
+	actions := m.catalogActions()
+	if len(actions) != 2 || actions[0].label != "Copy command" {
+		t.Fatalf("catalog actions = %+v, want Copy command + Open website", actions)
+	}
+	actions[0].run(m)
+	if !strings.HasSuffix(copied, " init --catalog ghost") {
+		t.Fatalf("copied command = %q, want ... init --catalog ghost", copied)
+	}
+
+	m.move(1)
+	if m.selectedCatalog != "umami" {
+		t.Fatalf("after move(1), selectedCatalog = %q, want umami", m.selectedCatalog)
 	}
 }

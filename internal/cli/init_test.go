@@ -1,0 +1,278 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/axadrn/moin/protocol"
+)
+
+func TestInitFreshNonInteractiveAndJSON(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	var out bytes.Buffer
+	args := []string{
+		"init",
+		"--app", "shop",
+		"--server", "web-1",
+		"--domain", "Example.COM, www.example.com",
+		"--backups", "15m",
+		"--dir", dir,
+		"--yes",
+		"--json",
+	}
+	if err := run(context.Background(), args, strings.NewReader(""), &out); err != nil {
+		t.Fatalf("init failed: %v", err)
+	}
+	var res initResult
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("json decode %q: %v", out.String(), err)
+	}
+	wantPath := filepath.Join(dir, build.Name+".yml")
+	if res.File != wantPath || res.Updated {
+		t.Fatalf("result file/updated = (%q, %v), want (%q, false)", res.File, res.Updated, wantPath)
+	}
+	if res.Manifest.App != "shop" || res.Manifest.Server != "web-1" || res.Manifest.Backups != "15m" {
+		t.Fatalf("manifest = %+v", res.Manifest)
+	}
+	if len(res.Manifest.Domains) != 2 || res.Manifest.Domains[0] != "example.com" || res.Manifest.Domains[1] != "www.example.com" {
+		t.Fatalf("domains = %v", res.Manifest.Domains)
+	}
+
+	raw, err := os.ReadFile(wantPath)
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
+	}
+	text := string(raw)
+	for _, want := range []string{"app: shop\n", "server: web-1\n", "domains:\n  - example.com\n  - www.example.com\n", "backups: 15m\n"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("manifest YAML missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "[example.com") {
+		t.Errorf("manifest YAML used flow-style list:\n%s", text)
+	}
+	parsed, err := protocol.ParseManifest(raw)
+	if err != nil {
+		t.Fatalf("ParseManifest failed: %v", err)
+	}
+	if parsed.App != "shop" || parsed.Server != "web-1" {
+		t.Fatalf("parsed = %+v", parsed)
+	}
+}
+
+func TestInitEditPreservesExistingFields(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	initial := protocol.Manifest{
+		App:            "shop",
+		Server:         "prod",
+		Domains:        []string{"old.example.com"},
+		ServiceDomains: map[string][]string{"api": {"api.example.com"}},
+		Backups:        "daily",
+		Keep:           "30d",
+		Files:          true,
+		Networks:       []string{"backend"},
+		Follow:         &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main", Path: "apps/web"},
+		Image:          "ghcr.io/you/shop:v1",
+	}
+	data, err := protocol.FormatManifest(initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(dir, build.Name+".yml")
+	if err := os.WriteFile(manifestPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"init", "--domain", "new.example.com", "--dir", dir, "--yes", "--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatalf("init edit failed: %v", err)
+	}
+	var res initResult
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("json decode: %v", err)
+	}
+	if !res.Updated {
+		t.Fatalf("Updated = false, want true")
+	}
+	raw, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := protocol.ParseManifest(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !got.Files || got.Image != "ghcr.io/you/shop:v1" {
+		t.Fatalf("preserved scalar fields broken: %+v", got)
+	}
+	if len(got.Domains) != 1 || got.Domains[0] != "new.example.com" {
+		t.Fatalf("domains = %v, want [new.example.com]", got.Domains)
+	}
+	if len(got.ServiceDomains["api"]) != 1 || got.ServiceDomains["api"][0] != "api.example.com" {
+		t.Fatalf("service_domains lost: %+v", got.ServiceDomains)
+	}
+	if len(got.Networks) != 1 || got.Networks[0] != "backend" {
+		t.Fatalf("networks lost: %+v", got.Networks)
+	}
+	if got.Follow == nil || got.Follow.Repo != "git@github.com:you/shop.git" || got.Follow.Branch != "main" || got.Follow.Path != "apps/web" {
+		t.Fatalf("follow lost: %+v", got.Follow)
+	}
+}
+
+func TestInitCatalogWritesComposeAndReportsSecrets(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+
+	var out bytes.Buffer
+	args := []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", dir, "--yes"}
+	if err := run(context.Background(), args, strings.NewReader(""), &out); err != nil {
+		t.Fatalf("init --catalog umami failed: %v", err)
+	}
+
+	composePath := filepath.Join(dir, "compose.yml")
+	composeRaw, err := os.ReadFile(composePath)
+	if err != nil {
+		t.Fatalf("read compose.yml: %v", err)
+	}
+	if !strings.Contains(string(composeRaw), "${VERSION:-latest}") {
+		t.Errorf("compose.yml missing ${VERSION:-latest}:\n%s", composeRaw)
+	}
+	if strings.Contains(string(composeRaw), "${VERSION}") {
+		t.Errorf("compose.yml still contains bare ${VERSION}:\n%s", composeRaw)
+	}
+
+	manifestRaw, err := os.ReadFile(filepath.Join(dir, build.Name+".yml"))
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
+	}
+	manifest, err := protocol.ParseManifest(manifestRaw)
+	if err != nil {
+		t.Fatalf("ParseManifest: %v", err)
+	}
+	if manifest.App != "umami" || manifest.Server != "web-1" || manifest.Backups != "hourly" {
+		t.Fatalf("manifest = %+v", manifest)
+	}
+
+	shown := out.String()
+	for _, want := range []string{
+		build.Name + " env set APP_SECRET --app umami --server web-1",
+		build.Name + " env set DB_PASSWORD --app umami --server web-1",
+		"git add",
+		build.Name + " app deploy",
+	} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("output missing %q:\n%s", want, shown)
+		}
+	}
+
+	if err := os.WriteFile(composePath, []byte("custom-compose\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), args, strings.NewReader(""), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "--force") {
+		t.Fatalf("overwrite without --force: err = %v, want --force hint", err)
+	}
+	if got, _ := os.ReadFile(composePath); string(got) != "custom-compose\n" {
+		t.Fatalf("compose.yml was overwritten without --force: %q", got)
+	}
+
+	if err := run(context.Background(), append(args, "--force"), strings.NewReader(""), &bytes.Buffer{}); err != nil {
+		t.Fatalf("overwrite with --force failed: %v", err)
+	}
+	if got, _ := os.ReadFile(composePath); !strings.Contains(string(got), "${VERSION:-latest}") {
+		t.Fatalf("compose.yml was not overwritten with --force: %q", got)
+	}
+
+	if err := run(context.Background(), []string{"init", "--catalog", "does-not-exist", "--server", "web-1", "--dir", t.TempDir(), "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err == nil {
+		t.Fatal("unknown catalog app: want error, got nil")
+	}
+}
+
+func TestInitNonInteractiveErrors(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	t.Run("missing server", func(t *testing.T) {
+		dir := t.TempDir()
+		err := run(context.Background(), []string{"init", "--app", "shop", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), "server") {
+			t.Fatalf("missing server: err = %v", err)
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, build.Name+".yml")); !os.IsNotExist(statErr) {
+			t.Fatalf("manifest should not be written on error")
+		}
+	})
+
+	t.Run("missing app from invalid folder name", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "---")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		err := run(context.Background(), []string{"init", "--server", "web-1", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), "app") {
+			t.Fatalf("missing app: err = %v", err)
+		}
+	})
+
+	t.Run("invalid domain does not write manifest", func(t *testing.T) {
+		dir := t.TempDir()
+		err := run(context.Background(), []string{"init", "--app", "shop", "--server", "web-1", "--domain", "not a domain", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+		if err == nil {
+			t.Fatal("invalid domain: want error, got nil")
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, build.Name+".yml")); !os.IsNotExist(statErr) {
+			t.Fatalf("manifest should not be written on validation error")
+		}
+	})
+
+	t.Run("invalid backup schedule", func(t *testing.T) {
+		dir := t.TempDir()
+		err := run(context.Background(), []string{"init", "--app", "shop", "--server", "web-1", "--backups", "1m", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+		if err == nil {
+			t.Fatal("invalid backups: want error, got nil")
+		}
+	})
+}
+
+func TestInitInteractiveWithServerPicker(t *testing.T) {
+	testComputer(t)
+	dir := t.TempDir()
+
+	var answers bytes.Buffer
+	enc := json.NewEncoder(&answers)
+	_ = enc.Encode(terminal.Answer{Text: "my-shop"})
+	_ = enc.Encode(terminal.Answer{Picked: 3})
+	_ = enc.Encode(terminal.Answer{Text: "shop.example.com"})
+	_ = enc.Encode(terminal.Answer{Picked: 2})
+
+	var asked bytes.Buffer
+	var out strings.Builder
+	w := &wire{questions: json.NewEncoder(&asked), answers: json.NewDecoder(&answers)}
+	ctx := context.WithValue(context.Background(), terminalKey{}, tty{out: colors(&out), wire: w})
+
+	if err := run(ctx, []string{"init", "--dir", dir}, strings.NewReader(""), &out); err != nil {
+		t.Fatalf("interactive init failed: %v", err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, build.Name+".yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := protocol.ParseManifest(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.App != "my-shop" || got.Server != "web-1" || got.Backups != "15m" {
+		t.Fatalf("manifest = %+v", got)
+	}
+	if len(got.Domains) != 1 || got.Domains[0] != "shop.example.com" {
+		t.Fatalf("domains = %v", got.Domains)
+	}
+}

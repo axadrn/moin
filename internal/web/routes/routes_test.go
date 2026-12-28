@@ -213,7 +213,7 @@ func TestPartialRoutes(t *testing.T) {
 		{"/partials/apps/alpha/web", http.StatusOK, "Domains"},
 		{"/partials/apps/alpha/web?tab=overview", http.StatusOK, "Overview"},
 		{"/partials/apps/alpha/web?tab=env&body=1", http.StatusOK, "Env vars"},
-		{"/partials/apps/alpha/web?tab=domains&body=1", http.StatusOK, "Add domain"},
+		{"/partials/apps/alpha/web?tab=domains&body=1", http.StatusOK, "Edit domains in " + build.Name + ".yml and deploy."},
 		{"/partials/servers/alpha", http.StatusOK, "Tailscale SSH"},
 		{"/partials/servers/alpha?tab=overview", http.StatusOK, "Access"},
 		{"/partials/servers/alpha?tab=top&body=1", http.StatusOK, "Server resources"},
@@ -242,7 +242,7 @@ func TestPartialRoutes(t *testing.T) {
 	}
 
 	statusSvc.RecordPendingChange("alpha", "web", "env")
-	statusSvc.RecordPendingChange("alpha", "web", "domains")
+	statusSvc.RecordPendingChange("alpha", "web", "password")
 	req := httptest.NewRequest(http.MethodGet, "http://"+host+"/partials/apps/alpha/web?tab=overview", nil)
 	req.Host = host
 	req.AddCookie(cookies[0])
@@ -252,7 +252,7 @@ func TestPartialRoutes(t *testing.T) {
 	if !strings.Contains(body, "Restart · 2") {
 		t.Errorf("expected inline primary Restart · 2 button, got:\n%s", body)
 	}
-	if !strings.Contains(body, "Pending changes: env, domains") {
+	if !strings.Contains(body, "Pending changes: env, password") {
 		t.Errorf("expected quiet pending changes line, got:\n%s", body)
 	}
 	if strings.Contains(body, `data-state="waiting"`) {
@@ -481,20 +481,47 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 
 	var appSettingsBuf bytes.Buffer
 	if err := ui.AppSubTabBody(ui.AppPaneProps{
-		App: model.AppView{Server: "alpha", Name: "web", Running: true, Origin: "follows main"},
+		App: model.AppView{Server: "alpha", Name: "web", Running: true, Catalog: "umami", Origin: "follows main"},
 		Tab: "settings",
 		Settings: model.AppSettings{
-			Follow: model.FollowView{Repo: "git@github.com:you/app.git", Branch: "main", Path: "apps/web"},
+			Follow:   model.FollowView{Repo: "git@github.com:you/app.git", Branch: "main", Path: "apps/web"},
+			Networks: []model.NetworkView{{Name: "shared"}},
 		},
 	}).Render(context.Background(), &appSettingsBuf); err != nil {
 		t.Fatalf("render AppSubTabBody settings: %v", err)
 	}
+	settingsHTML := appSettingsBuf.String()
 	for _, want := range []string{
 		"main · git@github.com:you/app.git (apps/web)",
-		`&#34;flag&#34;:&#34;path&#34;`,
+		"shared",
+		"Edit follow in " + build.Name + ".yml and deploy.",
+		"Edit networks in " + build.Name + ".yml and deploy.",
 	} {
-		if !strings.Contains(appSettingsBuf.String(), want) {
+		if !strings.Contains(settingsHTML, want) {
 			t.Errorf("AppSubTabBody settings missing %q", want)
+		}
+	}
+	for _, banned := range []string{`follow`, `network`, `app&#34;,&#34;update`} {
+		if strings.Contains(settingsHTML, `&#34;`+banned+`&#34;`) {
+			t.Errorf("AppSubTabBody settings must not offer imperative %q mutation", banned)
+		}
+	}
+
+	var appDomainsBuf bytes.Buffer
+	if err := ui.AppSubTabBody(ui.AppPaneProps{
+		App:     model.AppView{Server: "alpha", Name: "web", Running: true},
+		Tab:     "domains",
+		Domains: []model.DomainView{{Domain: "web.example.com"}},
+	}).Render(context.Background(), &appDomainsBuf); err != nil {
+		t.Fatalf("render AppSubTabBody domains: %v", err)
+	}
+	domainsHTML := appDomainsBuf.String()
+	if !strings.Contains(domainsHTML, "web.example.com") || !strings.Contains(domainsHTML, "Edit domains in "+build.Name+".yml and deploy.") {
+		t.Errorf("AppSubTabBody domains missing read-only domain or hint")
+	}
+	for _, banned := range []string{"Add domain", "Remove domain", `&#34;domain&#34;`} {
+		if strings.Contains(domainsHTML, banned) {
+			t.Errorf("AppSubTabBody domains must not include %q", banned)
 		}
 	}
 
@@ -510,16 +537,23 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 	}
 
 	var backupsBuf bytes.Buffer
-	if err := ui.AppBackupsCard("alpha", "web", model.AppBackups{Files: true}).Render(context.Background(), &backupsBuf); err != nil {
+	if err := ui.AppBackupsCard("alpha", "web", model.AppBackups{Every: "1h", Keep: "7d", Files: true}).Render(context.Background(), &backupsBuf); err != nil {
 		t.Fatalf("render AppBackupsCard: %v", err)
 	}
+	backupsHTML := backupsBuf.String()
 	for _, want := range []string{
+		"Every 1h, kept 7d",
 		"Files &amp; volumes",
-		"Turn off",
-		`[&#34;backup&#34;,&#34;files&#34;,&#34;off&#34;,&#34;--app&#34;,&#34;web&#34;,&#34;--server&#34;,&#34;alpha&#34;]`,
+		"Edit backups in " + build.Name + ".yml and deploy.",
+		`[&#34;backup&#34;,&#34;add&#34;,&#34;--app&#34;,&#34;web&#34;,&#34;--server&#34;,&#34;alpha&#34;]`,
 	} {
-		if !strings.Contains(backupsBuf.String(), want) {
+		if !strings.Contains(backupsHTML, want) {
 			t.Errorf("AppBackupsCard missing %q", want)
+		}
+	}
+	for _, banned := range []string{"Turn off", "Turn on", "Schedule", `&#34;files&#34;`, `&#34;backup&#34;,&#34;set&#34;`} {
+		if strings.Contains(backupsHTML, banned) {
+			t.Errorf("AppBackupsCard must not include declarative backup action %q", banned)
 		}
 	}
 
@@ -942,15 +976,34 @@ func TestKinderbuchCopyAndJSParity(t *testing.T) {
 		t.Errorf("ServersPage must use door open to the internet instead of ssh:22")
 	}
 
-	var appSettings bytes.Buffer
-	if err := ui.AppSubTabBody(ui.AppPaneProps{
-		App: model.AppView{Server: "alpha", Name: "web", Running: true},
-		Tab: "settings",
-	}).Render(context.Background(), &appSettings); err != nil {
-		t.Fatalf("render AppSubTabBody settings: %v", err)
+	var catalogBuf bytes.Buffer
+	if err := ui.CatalogPage(ui.CatalogPageProps{
+		PageProps: ui.PageProps{Tab: "Catalog"},
+		Entries: []model.CatalogEntry{
+			{Name: "umami", Title: "Umami", Pitch: "Simple analytics"},
+			{Name: "ghost", Title: "Ghost", Pitch: "Publishing platform"},
+		},
+	}).Render(context.Background(), &catalogBuf); err != nil {
+		t.Fatalf("render CatalogPage: %v", err)
 	}
-	if !strings.Contains(appSettings.String(), "if your app is in a subfolder") || strings.Contains(appSettings.String(), "monorepo") {
-		t.Errorf("setFollowModal must use if your app is in a subfolder instead of monorepo")
+	catalogHTML := catalogBuf.String()
+	for _, want := range []string{
+		build.Name + " init --catalog ghost",
+		build.Name + " init --catalog umami",
+		`data-copy="` + build.Name + ` init --catalog ghost"`,
+		"data-catalog-list",
+	} {
+		if !strings.Contains(catalogHTML, want) {
+			t.Errorf("CatalogPage missing %q", want)
+		}
+	}
+	for _, banned := range []string{"data-catalog-cat", "data-catalog-sort", "Group by category", "Catalog categories", "app deploy --catalog"} {
+		if strings.Contains(catalogHTML, banned) {
+			t.Errorf("CatalogPage must be a flat list without %q", banned)
+		}
+	}
+	if strings.Index(catalogHTML, "Ghost") > strings.Index(catalogHTML, "Umami") {
+		t.Errorf("CatalogPage entries not sorted alphabetically")
 	}
 
 	jsReq := httptest.NewRequest(http.MethodGet, "/web.js", nil)

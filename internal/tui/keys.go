@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
@@ -521,7 +522,7 @@ func (m *model) openAddress(string) tea.Cmd {
 		return nil
 	}
 	if len(app.Addresses) == 0 {
-		m.message = terminal.Failed(app.Name + " has no web address yet. Add a domain in the Domains tab.")
+		m.message = terminal.Failed(app.Name + " has no web address yet. Add a domain in " + build.Name + ".yml and deploy.")
 		return nil
 	}
 	address := app.Addresses[0]

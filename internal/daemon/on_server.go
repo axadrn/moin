@@ -40,6 +40,8 @@ type Result struct {
 	Published          []PublishedPort `json:"published,omitempty"`
 	PublicAddresses    []string        `json:"public_addresses,omitempty"`
 	CertificatePending []string        `json:"certificate_pending,omitempty"`
+	DeployKey          string          `json:"deploy_key,omitempty"`
+	FollowRepo         string          `json:"follow_repo,omitempty"`
 }
 
 func DeployOnServer(ctx context.Context, dir string, d Deploy, out io.Writer) (Result, error) {
@@ -164,6 +166,12 @@ func (a *apps) deployOnServer(ctx context.Context, b *backups, start protocol.De
 	slices.Sort(result.Databases)
 	result.Databases = slices.Compact(result.Databases)
 	result.Published = a.published(ctx)[start.App]
+	if f, ok := a.following(start.App); ok && f.Repo != "" {
+		if key, err := a.ensureDeployKey(start.App); err == nil {
+			result.DeployKey = key
+			result.FollowRepo = f.Repo
+		}
+	}
 	return result, nil
 }
 

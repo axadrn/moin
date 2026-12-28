@@ -223,22 +223,6 @@ func updateServerCommand(ctx context.Context, c *Call) error {
 	return updateServer(ctx, server, info, c.Stdout)
 }
 
-func updateApp(ctx context.Context, c *Call) error {
-	app, version, stdout := c.App(), c.Flag("version"), c.Stdout
-	command := []string{"update-app", app}
-	if version != "" {
-		command = append(command, "--version", version)
-	}
-	return onApp(ctx, c, app, func(server string) error {
-		result, err := streamDeploy(ctx, server, command, nil, stdout, "updating "+app)
-		if err != nil {
-			return err
-		}
-		done(stdout, "%s runs v%d", app, result.Deploy)
-		return nil
-	})
-}
-
 func updateSelf(ctx context.Context, path string, stdout io.Writer) (bool, error) {
 	asking, cancel := context.WithTimeout(ctx, 10*time.Second)
 	latest, err := build.AskLatest(asking)

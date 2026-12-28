@@ -87,6 +87,7 @@ type Schedule struct {
 	Every string `yaml:"every,omitempty"`
 	Keep  string `yaml:"keep,omitempty"`
 	Files bool   `yaml:"files,omitempty"`
+	Off   bool   `yaml:"off,omitempty"`
 }
 
 const (
@@ -106,6 +107,10 @@ func span(word string) (time.Duration, error) {
 		return 0, fmt.Errorf("%q is not a time span like 15m, 1h or 7d", word)
 	}
 	return time.Duration(number) * unit, nil
+}
+
+func (c Config) backupsOff(app string) bool {
+	return c.Backups.Apps[app].Off
 }
 
 func (c Config) schedule(app string) (every, keep time.Duration) {

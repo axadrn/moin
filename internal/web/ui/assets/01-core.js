@@ -116,7 +116,6 @@ const heavyCommands = new Set([
   "app exec",
   "app deploy",
   "app history",
-  "app update",
   "app restart",
   "app start",
   "app stop",
@@ -127,7 +126,6 @@ const heavyCommands = new Set([
   "backup restore",
   "backup confirm",
   "backup download",
-  "follow add",
   "alert add",
   "cloud connect",
 ]);

@@ -21,14 +21,13 @@ import (
 
 var appThing = Thing{Name: "app", Does: "Manage apps on your servers", Actions: []Action{
 	{Reads: true, Does: "List all apps on your servers", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
-	{Name: "deploy", Needs: []string{"app", "server"}, Does: "Deploy this folder's latest commit as --app on --server", Flags: []Flag{
+	{Name: "deploy", Does: "Deploy this folder's latest commit using " + manifestFileName(), Flags: []Flag{
+		{"file", "<path>", "path to " + manifestFileName() + " (defaults to " + manifestFileName() + ")"},
 		{"image", "<image>", "run a container image instead of building (pulls from a registry or sends a local image)"},
-		{"catalog", "<name>", "deploy a ready-made catalog app, like umami, without a repo"},
-		{"domain", "<domain>", "domain for a catalog app, like analytics.example.com"},
 		{"no-backup", "", "skip the pre-deploy database backup"},
 		{"force", "", "deploy even if this folder doesn't include the live commit or replaces an existing app"},
 		flagApp, flagServer, flagJSON,
-	}, Check: checkDeploy, Run: deploy},
+	}, Run: deploy},
 	{Name: "history", Reads: true, Args: "[v12]", Asks: []Ask{{"Which deploy, like v12? Enter shows them all", ""}}, Does: "Show deploy history, or the log of a specific deploy like v12", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
 	{Name: "logs", Reads: true, Needs: []string{"app", "server"}, Does: "Show app logs (add --follow to stream live)", Flags: []Flag{
 		{"follow", "", "stream new log lines until Ctrl-C"},
@@ -47,10 +46,6 @@ var appThing = Thing{Name: "app", Does: "Manage apps on your servers", Actions: 
 		flagApp, flagServer,
 	}, Run: execCommand},
 	{Name: "compose", Reads: true, Needs: []string{"app", "server"}, Does: "Print the compose file " + build.Name + " runs", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
-	{Name: "update", Needs: []string{"app", "server"}, Does: "Update a catalog app to newer images (--version picks a specific one)", Flags: []Flag{
-		{"version", "<version>", "catalog app version, like 2.15.1 (defaults to the latest for its current version)"},
-		flagApp, flagServer,
-	}, Run: updateApp},
 	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "type", Does: "Remove an app (keeps its volumes and backups)", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
 }}
 

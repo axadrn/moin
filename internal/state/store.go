@@ -91,11 +91,9 @@ func PendingChangeFor(words []string) (kind string, clears bool) {
 	switch words[0] + " " + words[1] {
 	case "env set", "env rm":
 		return "env", false
-	case "domain add", "domain rm":
-		return "domains", false
 	case "password set", "password rm":
 		return "password", false
-	case "app restart", "app start", "app deploy", "app rollback", "app update", "app rm":
+	case "app restart", "app start", "app deploy", "app rollback", "app rm":
 		return "", true
 	default:
 		return "", false
@@ -386,17 +384,6 @@ func (s *Store) CachedCloud() (CloudView, bool) {
 		return CloudView{}, false
 	}
 	return hit.value, true
-}
-
-func (s *Store) ServerNames() []string {
-	if s.opts.Servers == nil {
-		return nil
-	}
-	list, err := s.opts.Servers()
-	if err != nil {
-		return nil
-	}
-	return list
 }
 
 func ReadJSON(ctx context.Context, binary string, out any, args ...string) error {

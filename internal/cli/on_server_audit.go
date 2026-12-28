@@ -50,20 +50,10 @@ func auditCall(verb string, args []string) (app, action, detail string, mutates 
 		return auditRollback(args)
 	case "restart", "start", "stop", "rm", "backup":
 		return auditSimpleApp(verb, args)
-	case "update-app":
-		return auditUpdateApp(args)
 	case "env":
 		return auditEnv(args)
-	case "domains":
-		return auditSubTarget("domain", args, "add", "rm")
-	case "networks":
-		return auditSubTarget("network", args, "add", "rm")
 	case "password":
 		return auditPassword(args)
-	case "follow":
-		return auditSubApp("follow", args)
-	case "schedule":
-		return auditSchedule(args)
 	case "restore":
 		return auditRestore(args)
 	case "cloud-restore":
@@ -95,25 +85,13 @@ func auditDeploy(args []string) (string, string, string, bool) {
 	flags.Bool("no-backup", false, "")
 	folder := flags.String("folder", "", "")
 	image := flags.String("image", "", "")
-	catalogApp := flags.String("catalog", "", "")
-	domain := flags.String("domain", "", "")
 	flags.String("message", "", "")
 	_ = parseAnywhere(flags, args)
-	detail := deployAuditDetail(*catalogApp, *domain, *image, *folder)
+	detail := *folder
+	if *image != "" {
+		detail = *image
+	}
 	return firstArg(flags), "deploy", detail, true
-}
-
-func deployAuditDetail(catalogApp, domain, image, folder string) string {
-	if catalogApp != "" && domain != "" {
-		return catalogApp + " " + domain
-	}
-	if catalogApp != "" {
-		return catalogApp
-	}
-	if image != "" {
-		return image
-	}
-	return folder
 }
 
 func auditRollback(args []string) (string, string, string, bool) {
@@ -133,13 +111,6 @@ func auditSimpleApp(verb string, args []string) (string, string, string, bool) {
 	return firstArg(flags), verb, "", true
 }
 
-func auditUpdateApp(args []string) (string, string, string, bool) {
-	flags := auditFlags()
-	version := flags.String("version", "", "")
-	_ = parseAnywhere(flags, args)
-	return firstArg(flags), "update-app", *version, true
-}
-
 func auditEnv(args []string) (string, string, string, bool) {
 	switch sub := argAt(args, 0); sub {
 	case "set", "rm":
@@ -147,24 +118,6 @@ func auditEnv(args []string) (string, string, string, bool) {
 		return argAt(args, 1), "env " + sub, key, true
 	case "set-file":
 		return argAt(args, 1), "env set-file", "", true
-	}
-	return "", "", "", false
-}
-
-func auditSubTarget(noun string, args []string, allowed ...string) (string, string, string, bool) {
-	sub := argAt(args, 0)
-	for _, verb := range allowed {
-		if sub == verb {
-			return argAt(args, 1), noun + " " + sub, argAt(args, 2), true
-		}
-	}
-	return "", "", "", false
-}
-
-func auditSubApp(noun string, args []string) (string, string, string, bool) {
-	sub := argAt(args, 0)
-	if sub == "set" || sub == "rm" {
-		return argAt(args, 1), noun + " " + sub, "", true
 	}
 	return "", "", "", false
 }
@@ -182,28 +135,6 @@ func auditPassword(args []string) (string, string, string, bool) {
 		return firstArg(flags), "password rm", "", true
 	}
 	return "", "", "", false
-}
-
-func auditSchedule(args []string) (string, string, string, bool) {
-	flags := auditFlags()
-	every := flags.String("every", "", "")
-	keep := flags.String("keep", "", "")
-	files := flags.String("files", "", "")
-	_ = parseAnywhere(flags, args)
-	if *every == "" && *keep == "" && *files == "" {
-		return "", "", "", false
-	}
-	var parts []string
-	if *every != "" {
-		parts = append(parts, "every "+*every)
-	}
-	if *keep != "" {
-		parts = append(parts, "keep "+*keep)
-	}
-	if *files != "" {
-		parts = append(parts, "files "+*files)
-	}
-	return firstArg(flags), "schedule", strings.Join(parts, " "), true
 }
 
 func auditRestore(args []string) (string, string, string, bool) {

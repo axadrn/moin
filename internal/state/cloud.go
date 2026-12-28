@@ -21,7 +21,7 @@ func AppSourceLabel(origin, catalog, version string) string {
 	if catalog != "" && (origin == "" || origin == "catalog") {
 		return "catalog · " + strings.TrimSpace(catalog+" "+version)
 	}
-	return cmp.Or(origin, "laptop")
+	return cmp.Or(origin, "computer")
 }
 
 func FollowLabel(f FollowView) string {

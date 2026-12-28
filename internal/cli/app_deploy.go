@@ -18,50 +18,47 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/axadrn/moin/protocol"
 )
 
-func checkDeploy(c *Call) error {
-	image := c.Flag("image")
-	catalogApp := c.Flag("catalog")
-	domain := c.Flag("domain")
-	if image != "" && catalogApp != "" {
-		return errors.New("app deploy takes --image or --catalog, not both")
-	}
-	if domain != "" && catalogApp == "" {
-		return fmt.Errorf("--domain goes with --catalog. Give your own app a domain with `%s domain add`", build.Name)
-	}
-	if _, ok := catalog.Compose(catalogApp); catalogApp != "" && !ok {
-		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", catalogApp, build.Name)
-	}
-	suggested := newAppName(image, catalogApp)
-	c.newApp = &suggested
-	return nil
-}
-
 func deploy(ctx context.Context, c *Call) error {
+	if len(c.Args) > 0 {
+		return c.wrong()
+	}
 	stdin, stdout := c.Stdin, c.Stdout
 	noBackup := c.On("no-backup")
 	force := c.On("force")
-	image := c.Flag("image")
-	catalogApp := c.Flag("catalog")
-	domain := c.Flag("domain")
-	app := c.App()
-	server := c.Server()
+	manifestFile := cmp.Or(c.Flag("file"), manifestFileName())
+	manifest, ok, err := loadDeployManifest(ctx, c, manifestFile)
+	if err != nil || !ok {
+		return err
+	}
+	if flagApp := c.App(); flagApp != "" && flagApp != manifest.App {
+		return fmt.Errorf("%s names app %q, not %q", manifestFile, manifest.App, flagApp)
+	}
+	app := manifest.App
+	server := cmp.Or(c.Server(), manifest.Server)
+	if _, err := knownServer(server); err != nil {
+		return err
+	}
+	image := cmp.Or(c.Flag("image"), manifest.Image)
 	log := stdout
 	if c.JSON() {
 		log = colors(os.Stderr)
 	}
-	from, err := deploySource(ctx, image, catalogApp, log)
+	from, err := deploySource(ctx, image, log)
 	if err != nil {
 		return err
 	}
+	if err := checkManifestCommitted(ctx, manifestFile, server); err != nil {
+		return err
+	}
 	var pushed *bool
-	if image == "" && catalogApp == "" {
+	if image == "" {
 		upstream, ok := onRemote(ctx)
 		pushed = &ok
 		if upstream != "" && !ok && !c.JSON() {
@@ -72,12 +69,9 @@ func deploy(ctx context.Context, c *Call) error {
 	if err := checkServer(ctx, server); err != nil {
 		return err
 	}
-	folder := ""
-	if catalogApp == "" {
-		prefix, _ := gitOutput(ctx, "rev-parse", "--show-prefix")
-		folder = cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
-	}
-	if err := forward(ctx, server, app, folder, catalogApp, force, c.line(app, server, 0)+" --force"); err != nil {
+	prefix, _ := gitOutput(ctx, "rev-parse", "--show-prefix")
+	folder := cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
+	if err := forward(ctx, server, app, folder, manifest.Follow != nil, force, c.line(app, server, 0)+" --force"); err != nil {
 		return err
 	}
 	if image != "" {
@@ -85,7 +79,7 @@ func deploy(ctx context.Context, c *Call) error {
 			return err
 		}
 	}
-	result, err := runDeploy(ctx, server, app, folder, image, catalogApp, domain, noBackup, log)
+	result, err := runDeploy(ctx, server, app, folder, image, noBackup, log)
 	if err != nil {
 		return err
 	}
@@ -96,6 +90,47 @@ func deploy(ctx context.Context, c *Call) error {
 		}{result, pushed})
 	}
 	return finishDeploy(ctx, server, result, stdin, stdout)
+}
+
+func loadDeployManifest(ctx context.Context, c *Call, manifestFile string) (protocol.Manifest, bool, error) {
+	body, err := os.ReadFile(manifestFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return protocol.Manifest{}, false, handleMissingManifest(ctx, c, manifestFile)
+	}
+	if err != nil {
+		return protocol.Manifest{}, false, err
+	}
+	manifest, err := protocol.ParseManifest(body)
+	if err != nil {
+		return protocol.Manifest{}, false, fmt.Errorf("%s: %w", manifestFile, err)
+	}
+	return manifest, true, nil
+}
+
+func handleMissingManifest(ctx context.Context, c *Call, manifestFile string) error {
+	on, ok := onTerminal(ctx)
+	if !ok || c.JSON() {
+		return fmt.Errorf("no %s found in this folder: run `%s init` first", manifestFile, build.Name)
+	}
+	q := &terminal.Confirm{Question: fmt.Sprintf("No %s found. Run %s init now?", manifestFile, build.Name)}
+	if err := on.ask(ctx, q); err != nil {
+		return err
+	}
+	if !q.Yes {
+		return nil
+	}
+	return runInitForFile(ctx, on, manifestFile, c.Stdout)
+}
+
+func checkManifestCommitted(ctx context.Context, manifestFile, server string) error {
+	dirty, err := gitOutput(ctx, "status", "--porcelain", "--ignored", "--", manifestFile)
+	if err != nil {
+		return fmt.Errorf("check git status for %s: %w", manifestFile, err)
+	}
+	if dirty != "" {
+		return fmt.Errorf("%s has uncommitted changes: commit it first so git and %s stay in sync (`git add %s && git commit -m \"update %s\"`)", manifestFile, server, manifestFile, filepath.Base(manifestFile))
+	}
+	return nil
 }
 
 func finishDeploy(ctx context.Context, server string, result daemon.Result, stdin io.Reader, stdout io.Writer) error {
@@ -109,6 +144,12 @@ func finishDeploy(ctx context.Context, server string, result daemon.Result, stdi
 	for _, port := range result.Published {
 		fmt.Fprintln(stdout, terminal.Warn(port.Text()+"."))
 	}
+	if result.DeployKey != "" && result.FollowRepo != "" {
+		fmt.Fprintln(stdout)
+		if err := ensureDeployKey(ctx, server, result.FollowRepo, result.DeployKey, stdout); err != nil {
+			return err
+		}
+	}
 	if result.Deploy != 1 {
 		return nil
 	}
@@ -120,35 +161,13 @@ func finishDeploy(ctx context.Context, server string, result daemon.Result, stdi
 	return offerClose(ctx, server, stdin, stdout)
 }
 
-func newAppName(image, catalogApp string) string {
-	name := catalogApp
-	if image != "" {
-		name, _, _ = strings.Cut(image, "@")
-		name = name[strings.LastIndex(name, "/")+1:]
-		name, _, _ = strings.Cut(name, ":")
-	} else if catalogApp == "" {
-		folder, _ := os.Getwd()
-		name = filepath.Base(folder)
-	}
-	clean := []rune(strings.ToLower(name))
-	for index, letter := range clean {
-		if (letter < 'a' || letter > 'z') && (letter < '0' || letter > '9') {
-			clean[index] = '-'
-		}
-	}
-	return strings.Trim(string(clean[:min(len(clean), 63)]), "-")
-}
-
-func deploySource(ctx context.Context, image, catalogApp string, stdout io.Writer) (string, error) {
-	if catalogApp != "" {
-		return "catalog " + catalogApp, nil
-	}
+func deploySource(ctx context.Context, image string, stdout io.Writer) (string, error) {
 	commit, err := gitOutput(ctx, "rev-parse", "--short", "HEAD")
 	if err != nil && image != "" {
 		return "", errors.New("app deploy --image needs a git repo with at least one commit (for compose.yml and settings)")
 	}
 	if err != nil {
-		return "", errors.New("app deploy sends committed files from this folder: run it inside a git repo with a commit, or use --catalog")
+		return "", errors.New("app deploy sends committed files from this folder: run it inside a git repo with a commit")
 	}
 	if dirty, _ := gitOutput(ctx, "status", "--porcelain"); dirty != "" {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Changes that are not committed stay here: "+build.Name+" sends "+commit+"."))
@@ -167,7 +186,7 @@ func onRemote(ctx context.Context) (remote string, ok bool) {
 	return "", false
 }
 
-func forward(ctx context.Context, server, app, folder, catalogApp string, force bool, again string) error {
+func forward(ctx context.Context, server, app, folder string, wantsFollow, force bool, again string) error {
 	status, err := serverStatus(ctx, server)
 	if err != nil {
 		return err
@@ -177,14 +196,11 @@ func forward(ctx context.Context, server, app, folder, catalogApp string, force 
 		return nil
 	}
 	live := status.Apps[index]
-	if live.Branch != "" {
-		return fmt.Errorf("%s follows %s on %s. Push to deploy, or stop following first: `%s follow rm --app %s --server %s`", app, live.Branch, server, build.Name, app, server)
+	if live.Branch != "" && (wantsFollow || !force) {
+		return fmt.Errorf("%s follows %s on %s. Push to deploy, or remove follow from %s and deploy with --force", app, live.Branch, server, manifestFileName())
 	}
 	if force {
 		return nil
-	}
-	if catalogApp != "" {
-		return catalogReplace(server, app, catalogApp, live, again)
 	}
 	switch {
 	case live.Folder != "" && live.Folder != folder:
@@ -204,20 +220,6 @@ func forward(ctx context.Context, server, app, folder, catalogApp string, force 
 	return nil
 }
 
-func catalogReplace(server, app, catalogApp string, live daemon.AppStatus, again string) error {
-	switch {
-	case live.Catalog == catalogApp:
-		return fmt.Errorf("%s on %s already runs the catalog app %s. Update it with `%s app update --app %s --server %s`, or deploy again with: `%s`",
-			app, server, live.Catalog, build.Name, app, server, again)
-	case live.Catalog != "":
-		return fmt.Errorf("%s on %s runs the catalog app %s. Deploying catalog %s replaces it: `%s`", app, server, live.Catalog, catalogApp, again)
-	case live.Image != "":
-		return fmt.Errorf("%s on %s runs the image %s. Deploying catalog %s replaces it: `%s`", app, server, live.Image, catalogApp, again)
-	default:
-		return fmt.Errorf("%s already exists on %s. Deploying catalog %s replaces it: `%s`", app, server, catalogApp, again)
-	}
-}
-
 func folderName(folder string) string {
 	if folder == "." {
 		return "the root of the repo"
@@ -225,7 +227,7 @@ func folderName(folder string) string {
 	return folder
 }
 
-func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, domain string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
+func runDeploy(ctx context.Context, server, app, folder, image string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
 	args := []string{"deploy", app}
 	if folder != "" {
 		args = append(args, "--folder", folder)
@@ -236,29 +238,19 @@ func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, doma
 	if image != "" {
 		args = append(args, "--image", image)
 	}
-	if catalogApp != "" {
-		args = append(args, "--catalog", catalogApp)
+	message, _ := gitOutput(ctx, "log", "-1", "--format=%s")
+	args = append(args, "--message", message)
+	archive := exec.CommandContext(ctx, "git", "archive", "--format=tar.gz", "HEAD")
+	pipe, err := archive.StdoutPipe()
+	if err != nil {
+		return daemon.Result{}, err
 	}
-	if domain != "" {
-		args = append(args, "--domain", domain)
+	if err := archive.Start(); err != nil {
+		return daemon.Result{}, err
 	}
-	var source io.Reader
-	if catalogApp == "" {
-		message, _ := gitOutput(ctx, "log", "-1", "--format=%s")
-		args = append(args, "--message", message)
-		archive := exec.CommandContext(ctx, "git", "archive", "--format=tar.gz", "HEAD")
-		pipe, err := archive.StdoutPipe()
-		if err != nil {
-			return daemon.Result{}, err
-		}
-		if err := archive.Start(); err != nil {
-			return daemon.Result{}, err
-		}
-		defer archive.Wait()
-		defer pipe.Close()
-		source = pipe
-	}
-	return streamDeploy(ctx, server, args, source, stdout, "sending the source")
+	defer archive.Wait()
+	defer pipe.Close()
+	return streamDeploy(ctx, server, args, pipe, stdout, "sending the source")
 }
 
 func streamDeploy(ctx context.Context, server string, args []string, stdin io.Reader, stdout io.Writer, first string) (daemon.Result, error) {
@@ -277,7 +269,7 @@ func streamDeploy(ctx context.Context, server string, args []string, stdin io.Re
 func printLive(stdout io.Writer, result daemon.Result, server string, bucket bool) {
 	fmt.Fprintln(stdout)
 	if len(result.Addresses) == 0 {
-		done(stdout, "%s v%d runs. It has no domain yet: `%s domain add <domain> --app %s --server %s`", result.App, result.Deploy, build.Name, result.App, server)
+		done(stdout, "%s v%d runs. It has no domain yet: add domains in %s and run `%s app deploy`", result.App, result.Deploy, manifestFileName(), build.Name)
 		return
 	}
 	done(stdout, "%s v%d is live: %s", result.App, result.Deploy, result.Addresses[0])

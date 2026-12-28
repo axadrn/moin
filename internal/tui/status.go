@@ -254,6 +254,9 @@ func (m *model) gotCatalog(msg catalogMsg) {
 	m.catalogLoaded = true
 	m.catalogErr = ""
 	m.catalog = msg.entries
+	if entry, ok := m.selectedCatalogEntry(); ok {
+		m.selectedCatalog = entry.Name
+	}
 	m.syncAction()
 }
 

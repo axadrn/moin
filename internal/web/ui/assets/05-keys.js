@@ -144,10 +144,6 @@ function handleEnterKey(event) {
     if (masterItem.dataset.partialUrl && detailPane?.dataset.partialSwap === "true") {
       event.preventDefault();
       selectPartialLink(masterItem, true, { focusDetail: true });
-    } else if (masterItem.hasAttribute("data-catalog-cat")) {
-      event.preventDefault();
-      masterItem.click();
-      focusFirstDetailAction();
     } else if (masterItem.getAttribute("aria-current") === "true") {
       event.preventDefault();
       focusFirstDetailAction();

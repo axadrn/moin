@@ -11,17 +11,16 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var catalogThing = Thing{Name: "catalog", Does: "Open source apps to deploy", Actions: []Action{
-	{Reads: true, Does: "Open source apps to deploy with --catalog", Flags: []Flag{flagJSON}, Run: catalogList},
+var catalogThing = Thing{Name: "catalog", Does: "Ready dev apps to scaffold with init --catalog", Actions: []Action{
+	{Reads: true, Does: "List ready dev apps to scaffold with " + build.Name + " init --catalog", Flags: []Flag{flagJSON}, Run: catalogList},
 }}
 
 type catalogEntry struct {
-	Name     string `json:"name"`
-	Title    string `json:"title"`
-	Pitch    string `json:"pitch"`
-	Category string `json:"category"`
-	Website  string `json:"website"`
-	Login    string `json:"login,omitempty"`
+	Name    string `json:"name"`
+	Title   string `json:"title"`
+	Pitch   string `json:"pitch"`
+	Website string `json:"website"`
+	Login   string `json:"login,omitempty"`
 }
 
 func catalogList(ctx context.Context, c *Call) error {
@@ -38,11 +37,11 @@ func catalogList(ctx context.Context, c *Call) error {
 	}
 	rows := [][]string{}
 	for _, entry := range entries {
-		rows = append(rows, []string{terminal.Bold.Render(entry.Name), entry.Category, terminal.Muted.Render(entry.Pitch)})
+		rows = append(rows, []string{terminal.Bold.Render(entry.Name), terminal.Muted.Render(entry.Pitch)})
 	}
-	table(stdout, []string{"NAME", "WHAT", "ABOUT"}, rows)
+	table(stdout, []string{"NAME", "ABOUT"}, rows)
 	fmt.Fprintln(stdout)
-	hint(stdout, "Deploy one with", build.Name+" app deploy --app umami --server <server> --catalog umami")
+	hint(stdout, "Scaffold one with", build.Name+" init --catalog <name>")
 	return nil
 }
 
@@ -59,12 +58,11 @@ func catalogEntries() ([]catalogEntry, error) {
 		}
 		fields := frontMatter(string(body))
 		entries = append(entries, catalogEntry{
-			Name:     folder.Name(),
-			Title:    fields["name"],
-			Pitch:    fields["pitch"],
-			Category: fields["category"],
-			Website:  fields["website"],
-			Login:    fields["login"],
+			Name:    folder.Name(),
+			Title:   fields["name"],
+			Pitch:   fields["pitch"],
+			Website: fields["website"],
+			Login:   fields["login"],
 		})
 	}
 	return entries, nil

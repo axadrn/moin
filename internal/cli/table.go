@@ -43,6 +43,7 @@ var (
 
 var things = []Thing{
 	overviewThing,
+	initThing,
 	serverThing,
 	appThing,
 	envThing,

@@ -413,60 +413,26 @@ document.addEventListener("input", (event) => {
 });
 
 const catalogSearch = document.querySelector("[data-catalog-search]");
-const catalogSort = document.querySelector("[data-catalog-sort]");
-const catalogGrouped = document.querySelector("[data-catalog-grouped]");
-const catalogFlat = document.querySelector("[data-catalog-flat]");
-const catalogFlatList = document.querySelector("[data-catalog-flat-list]");
+const catalogList = document.querySelector("[data-catalog-list]");
 const catalogEmpty = document.querySelector("[data-catalog-empty]");
-let activeCatalogCat = "";
 
 function updateCatalog() {
-  if (!catalogGrouped || !catalogFlat || !catalogFlatList) return;
+  if (!catalogList) return;
   const q = (catalogSearch?.value || "").trim().toLowerCase();
-  const sort = catalogSort?.value || "category";
-  const matched = [];
+  let visible = 0;
 
-  for (const item of catalogGrouped.querySelectorAll("[data-catalog-item]")) {
-    const show =
-      (!activeCatalogCat || item.dataset.category === activeCatalogCat) &&
-      (!q || (item.dataset.search || "").includes(q));
+  for (const item of catalogList.querySelectorAll("[data-catalog-item]")) {
+    const show = !q || (item.dataset.search || "").includes(q);
     item.hidden = !show;
-    if (show) matched.push(item);
+    if (show) visible++;
   }
 
-  for (const group of catalogGrouped.querySelectorAll("[data-catalog-group]")) {
-    group.hidden = ![...group.querySelectorAll("[data-catalog-item]")].some((el) => !el.hidden);
-  }
-
-  const empty = matched.length === 0;
+  const empty = visible === 0;
+  catalogList.hidden = empty;
   if (catalogEmpty) catalogEmpty.hidden = !empty;
-
-  if (sort === "category" || empty) {
-    catalogGrouped.hidden = empty;
-    catalogFlat.hidden = true;
-    return;
-  }
-
-  matched.sort((a, b) => {
-    const cmp = (a.dataset.name || "").localeCompare(b.dataset.name || "");
-    return sort === "za" ? -cmp : cmp;
-  });
-  catalogFlatList.textContent = "";
-  for (const item of matched) {
-    const clone = item.cloneNode(true);
-    clone.hidden = false;
-    const note = clone.querySelector(".moin-item-note");
-    if (note && item.dataset.category) {
-      note.textContent = item.dataset.category + " · " + note.textContent;
-    }
-    catalogFlatList.appendChild(clone);
-  }
-  catalogGrouped.hidden = true;
-  catalogFlat.hidden = false;
 }
 
 catalogSearch?.addEventListener("input", updateCatalog);
-catalogSort?.addEventListener("change", updateCatalog);
 
 function applySnapshotFilter(pill) {
   const filter = pill.dataset.snapFilter || "all";
@@ -508,16 +474,6 @@ document.addEventListener("click", async (event) => {
   const snapPill = event.target.closest("[data-snap-filter]");
   if (snapPill) {
     applySnapshotFilter(snapPill);
-    return;
-  }
-
-  const catPill = event.target.closest("[data-catalog-cat]");
-  if (catPill) {
-    activeCatalogCat = catPill.dataset.catalogCat || "";
-    for (const el of document.querySelectorAll("[data-catalog-cat]")) {
-      el.setAttribute("aria-pressed", el === catPill ? "true" : "false");
-    }
-    updateCatalog();
     return;
   }
 

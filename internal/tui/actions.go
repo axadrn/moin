@@ -231,27 +231,12 @@ func (m *model) appEnvActions() []detailAction {
 }
 
 func (m *model) appDomainActions() []detailAction {
-	actions := []detailAction{action("Add domain", "domain add", "domain add", false)}
-	entry, ok := m.appDomains[m.selected]
-	if !ok || !entry.loaded {
-		return actions
-	}
-	for _, d := range entry.value {
-		hint := cmp.Or(d.Service, "domain rm")
-		actions = append(actions, confirmAction("Remove domain: "+d.Domain, hint, true, []string{"domain", "rm", d.Domain}, d.Domain))
-	}
-	return actions
+	return nil
 }
 
 func (m *model) appBackupActions() []detailAction {
-	filesAction := action("Backup files: on", "backup files on", "backup files on", true)
-	if ab, ok := m.appBackups[m.selected]; ok && ab.loaded && ab.value.Files {
-		filesAction = action("Backup files: off", "backup files off", "backup files off", true)
-	}
 	return []detailAction{
 		action("Back up", "backup add", "backup add", true),
-		action("Schedule", "backup set --every --keep", "backup set", true),
-		filesAction,
 		action("Restore", "backup restore", "backup restore", true),
 	}
 }
@@ -284,21 +269,10 @@ func (m *model) appSettingsActions(app daemon.AppStatus) []detailAction {
 	if app.Password || settings.Password.Enabled {
 		actions = append(actions, dangerAction("Remove password", "password rm", "password rm"))
 	}
-	actions = append(actions, action("Set follow", "follow add", "follow add", true))
-	if settings.Follow.Repo != "" || settings.Follow.Image != "" {
-		actions = append(actions, dangerAction("Remove follow", "follow rm", "follow rm"))
-	}
-	actions = append(actions, action("Add network", "network add", "network add", false))
-	for _, n := range settings.Networks {
-		actions = append(actions, confirmAction("Remove network: "+n.Name, "network rm", true, []string{"network", "rm", n.Name}, n.Name))
-	}
 	actions = append(actions,
 		action("Run a command", "app exec", "app exec", true),
 		action("Compose", "app compose", "app compose", false),
 	)
-	if app.Catalog != "" {
-		actions = append(actions, action("Update", "app update", "app update", true))
-	}
 	return append(actions, dangerAction("Remove app", "app rm", "app rm"))
 }
 
@@ -387,29 +361,50 @@ func (m *model) backupActions() []detailAction {
 	)
 }
 
+func (m *model) copyCatalogCommand(cmd string) tea.Cmd {
+	clipCmd, err := copyText(cmd)
+	if err != nil {
+		m.message = terminal.Failed("could not copy: " + err.Error())
+		return nil
+	}
+	m.message = terminal.Done("Copied: " + cmd)
+	return clipCmd
+}
+
+func (m *model) openCatalogWebsite(url string) tea.Cmd {
+	if err := launchBrowser(url); err != nil {
+		m.message = "Website: " + url
+		return nil
+	}
+	m.message = terminal.Done("Opened " + url)
+	return nil
+}
+
 func (m *model) catalogActions() []detailAction {
 	if !m.catalogLoaded || m.catalogErr != "" {
 		return nil
 	}
-	entries := m.filteredCatalogInCategory(m.selectedCat)
-	actions := make([]detailAction, 0, len(entries))
-	for _, entry := range entries {
-		name := entry.Name
-		title := cmp.Or(entry.Title, name)
-		var parts []string
-		if entry.Category != "" {
-			parts = append(parts, entry.Category)
-		}
-		if entry.Pitch != "" {
-			parts = append(parts, entry.Pitch)
-		}
+	entry, ok := m.selectedCatalogEntry()
+	if !ok {
+		return nil
+	}
+	cmd := build.Name + " init --catalog " + entry.Name
+	actions := []detailAction{
+		{
+			key:     "catalog-copy:" + entry.Name,
+			label:   "Copy command",
+			hint:    cmd,
+			primary: true,
+			run:     func(m *model) tea.Cmd { return m.copyCatalogCommand(cmd) },
+		},
+	}
+	if entry.Website != "" {
+		website := entry.Website
 		actions = append(actions, detailAction{
-			key:   "catalog:" + name,
-			label: title,
-			hint:  strings.Join(parts, " · "),
-			run: func(m *model) tea.Cmd {
-				return m.runAction("app deploy --catalog "+name+" --app "+name, true)
-			},
+			key:   "catalog-site:" + entry.Name,
+			label: "Open website",
+			hint:  website,
+			run:   func(m *model) tea.Cmd { return m.openCatalogWebsite(website) },
 		})
 	}
 	return actions

@@ -83,11 +83,9 @@ func onServer(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	case "domains":
 		return onServerDomains(dir, args, stdout)
 	case "networks":
-		return onServerNetworks(ctx, dir, args, stdout)
+		return onServerNetworks(dir, args, stdout)
 	case "keys":
 		return onServerKeys(args, stdin, stdout)
-	case "update-app":
-		return onServerUpdateApp(ctx, dir, args, log, stdout)
 	case "backups":
 		return onServerBackups(ctx, dir, args, stdout)
 	case "schedule":
@@ -107,7 +105,7 @@ func onServer(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	case "secure":
 		return onServerSecure(ctx, args, stdin, stdout)
 	case "follow":
-		return onServerFollow(ctx, args, stdin, stdout)
+		return onServerFollow(args, stdout)
 	case "registry":
 		return onServerRegistry(ctx, args, stdin, stdout)
 	case "password":
@@ -167,17 +165,6 @@ func onServerLogs(ctx context.Context, dir string, args []string, stdout io.Writ
 	return daemon.LogsOnServer(ctx, dir, app, *tail, *follow, stdout)
 }
 
-func onServerUpdateApp(ctx context.Context, dir string, args []string, log, stdout io.Writer) error {
-	flags := newOnServerFlags("on-server update-app", "on-server update-app <app> [--version <version>]")
-	version := flags.String("version", "", "the version, like 2.15.1")
-	app, err := onServerApp(flags, args)
-	if err != nil {
-		return err
-	}
-	value, err := daemon.UpdateAppOnServer(ctx, dir, app, *version, log)
-	return respond(stdout, value, err)
-}
-
 func onServerBackups(ctx context.Context, dir string, args []string, stdout io.Writer) error {
 	flags := newOnServerFlags("on-server backups", "on-server backups <app> [--from <server>]")
 	from := flags.String("from", "", "another server's backups")
@@ -190,28 +177,12 @@ func onServerBackups(ctx context.Context, dir string, args []string, stdout io.W
 }
 
 func onServerSchedule(args []string, stdout io.Writer) error {
-	flags := newOnServerFlags("on-server schedule", "on-server schedule <app> [--every 1h] [--keep 7d] [--files on|off]")
-	var set daemon.Schedule
-	flags.StringVar(&set.Every, "every", "", "a backup this often")
-	flags.StringVar(&set.Keep, "keep", "", "each kept this long")
-	files := flags.String("files", "", "back up app files and volumes")
+	flags := newOnServerFlags("on-server schedule", "on-server schedule <app>")
 	app, err := onServerApp(flags, args)
 	if err != nil {
 		return err
 	}
-	if *files == "" {
-		value, err := daemon.ScheduleOnServer(app, set)
-		return respond(stdout, value, err)
-	}
-	if *files != "on" && *files != "off" {
-		return flags.wrong()
-	}
-	if set.Every != "" || set.Keep != "" {
-		if _, err := daemon.ScheduleOnServer(app, set); err != nil {
-			return err
-		}
-	}
-	value, err := daemon.SetBackupFilesOnServer(app, *files == "on")
+	value, err := daemon.ScheduleOnServer(app, daemon.Schedule{})
 	return respond(stdout, value, err)
 }
 
@@ -236,21 +207,16 @@ func onServerRestore(ctx context.Context, dir string, args []string, stdin io.Re
 }
 
 func onServerDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newOnServerFlags("on-server deploy", "on-server deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-backup] [--message <message>]")
+	flags := newOnServerFlags("on-server deploy", "on-server deploy <app> [--folder <folder>] [--image <image>] [--no-backup] [--message <message>]")
 	noBackup := flags.Bool("no-backup", false, "no backup of the databases before it")
 	folder := flags.String("folder", "", "the folder of the repo the source comes from")
 	image := flags.String("image", "", "a loaded image")
-	catalogApp := flags.String("catalog", "", "an app of the catalog")
-	domain := flags.String("domain", "", "the catalog app's domain")
 	message := flags.String("message", "", "the first line of the commit's message")
 	app, err := onServerApp(flags, args)
 	if err != nil {
 		return err
 	}
-	deploy := daemon.Deploy{App: app, Folder: *folder, Message: *message, Image: *image, Catalog: *catalogApp, Domain: *domain, NoBackup: *noBackup}
-	if *catalogApp == "" {
-		deploy.Source = stdin
-	}
+	deploy := daemon.Deploy{App: app, Folder: *folder, Message: *message, Image: *image, NoBackup: *noBackup, Source: stdin}
 	value, err := daemon.DeployOnServer(ctx, dir, deploy, os.Stderr)
 	return respond(stdout, value, err)
 }
@@ -318,36 +284,16 @@ func readEnvInput(stdin io.Reader, what string) (string, error) {
 }
 
 func onServerDomains(dir string, args []string, stdout io.Writer) error {
-	if (len(args) == 3 || len(args) == 4) && args[0] == "add" {
-		service := ""
-		if len(args) == 4 {
-			service = args[3]
-		}
-		value, err := daemon.AddDomainOnServer(dir, args[1], args[2], service)
-		return respond(stdout, value, err)
-	}
-	if len(args) == 3 && args[0] == "rm" {
-		value, err := daemon.RemoveDomainOnServer(dir, args[1], args[2])
-		return respond(stdout, value, err)
-	}
 	if len(args) != 1 {
-		return usageError("usage: on-server domains <app> | add <app> <domain> [service] | rm <app> <domain>")
+		return usageError("usage: on-server domains <app>")
 	}
 	value, err := daemon.DomainsOnServer(dir, args[0])
 	return respond(stdout, value, err)
 }
 
-func onServerNetworks(ctx context.Context, dir string, args []string, stdout io.Writer) error {
-	if (len(args) == 3 || len(args) == 4) && (args[0] == "add" || args[0] == "rm") {
-		service := ""
-		if len(args) == 4 {
-			service = args[3]
-		}
-		value, err := daemon.ChangeNetworkOnServer(ctx, dir, args[0] == "add", args[1], args[2], service)
-		return respond(stdout, value, err)
-	}
+func onServerNetworks(dir string, args []string, stdout io.Writer) error {
 	if len(args) != 0 {
-		return usageError("usage: on-server networks | add <app> <name> [service] | rm <app> <name> [service]")
+		return usageError("usage: on-server networks")
 	}
 	value, err := daemon.NetworksOnServer(dir)
 	return respond(stdout, value, err)

@@ -648,7 +648,7 @@ func (b *backups) backupIfDue(ctx context.Context, app string, database protocol
 		return
 	}
 	defer unlock()
-	if b.restoring(app) {
+	if b.restoring(app) || b.config().backupsOff(app) {
 		return
 	}
 	due, _ := b.config().schedule(app)
@@ -842,7 +842,7 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 }
 
 func (b *backups) late(app string, backedUp time.Time) bool {
-	if backedUp.IsZero() {
+	if backedUp.IsZero() || b.config().backupsOff(app) {
 		return false
 	}
 	every, _ := b.config().schedule(app)

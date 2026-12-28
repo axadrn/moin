@@ -216,40 +216,20 @@ func TestShortKeyAndDownloadName(t *testing.T) {
 	}
 }
 
-func TestBackupsFilesAndPrintAppBackups(t *testing.T) {
-	dir := t.TempDir()
-	runs := filepath.Join(dir, "runs")
-	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
-		"*\\'on\\'*) echo '{\"app\": \"shop\", \"every\": \"1h\", \"keep\": \"7d\", \"files\": true}' ;;\n" +
-		"*\\'off\\'*) echo '{\"app\": \"shop\", \"every\": \"1h\", \"keep\": \"7d\", \"files\": false}' ;;\n" +
-		"esac\n"
-	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
-	t.Setenv("PATH", dir)
+func TestBackupsRejectsRemovedPerAppScheduleAndPrintsAppBackups(t *testing.T) {
 	testComputer(t)
 
-	var out strings.Builder
-	if err := run(t.Context(), []string{"backup", "files", "on", "--app", "shop", "--server", "web-1"}, strings.NewReader(""), &out); err != nil {
-		t.Fatalf("backup files on: %v", err)
-	}
-	if !strings.Contains(out.String(), "backed up every 1h") {
-		t.Errorf("on output = %q", out.String())
-	}
-	out.Reset()
-	if err := run(t.Context(), []string{"backup", "files", "off", "--app", "shop", "--server", "web-1"}, strings.NewReader(""), &out); err != nil {
-		t.Fatalf("backup files off: %v", err)
-	}
-	if !strings.Contains(out.String(), "no longer backed up") {
-		t.Errorf("off output = %q", out.String())
-	}
-	ran, _ := os.ReadFile(runs)
-	if !strings.Contains(string(ran), "'schedule' '--files' 'on' 'shop'") || !strings.Contains(string(ran), "'schedule' '--files' 'off' 'shop'") {
-		t.Errorf("ssh ran with %q", ran)
-	}
-	if err := run(t.Context(), []string{"backup", "files", "maybe", "--app", "shop", "--server", "web-1"}, strings.NewReader(""), io.Discard); err == nil {
-		t.Error("expected invalid argument to fail")
+	for _, args := range [][]string{
+		{"backup", "files", "on", "--app", "shop", "--server", "web-1"},
+		{"backup", "set", "--app", "shop", "--server", "web-1", "--every", "1h"},
+		{"backup", "set", "--server", "web-1", "--keep", "7d"},
+	} {
+		if err := run(t.Context(), args, strings.NewReader(""), io.Discard); err == nil {
+			t.Errorf("moin %s: expected error for removed per-app backup command/flag", strings.Join(args, " "))
+		}
 	}
 
-	out.Reset()
+	var out strings.Builder
 	printAppBackups(&out, appBackup{
 		App:       "shop",
 		Schedule:  daemon.BackupSchedule{Every: "1h", Keep: "7d", Files: true},
@@ -263,7 +243,7 @@ func TestBackupsFilesAndPrintAppBackups(t *testing.T) {
 		App:      "shop",
 		Schedule: daemon.BackupSchedule{Every: "1h", Keep: "7d", Files: false},
 	})
-	if !strings.Contains(out.String(), "App files and volumes: off.") {
+	if !strings.Contains(out.String(), "App files and volumes: off (set files: true in moin.yml).") {
 		t.Errorf("printAppBackups(off) = %q", out.String())
 	}
 }

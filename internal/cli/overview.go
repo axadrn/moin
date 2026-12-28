@@ -65,8 +65,8 @@ func welcome(w io.Writer) {
 	fmt.Fprintln(w)
 	steps := [][]string{
 		{"  " + terminal.Muted.Render("1"), command(w, build.Name+" server add <user@host>"), terminal.Muted.Render("any server you can ssh to. It gets " + build.Name + " and a name")},
-		{"  " + terminal.Muted.Render("2"), command(w, "cd my-app"), terminal.Muted.Render("the app's folder, a git repository")},
-		{"  " + terminal.Muted.Render("3"), command(w, build.Name+" app deploy --app my-app --server <name>"), terminal.Muted.Render("your app, live, with its backups")},
+		{"  " + terminal.Muted.Render("2"), command(w, build.Name+" init"), terminal.Muted.Render("create " + manifestFileName() + " in your app's git repo")},
+		{"  " + terminal.Muted.Render("3"), command(w, build.Name+" app deploy"), terminal.Muted.Render("your app, live, with its backups")},
 	}
 	fmt.Fprintln(w, terminal.Table(nil, steps, 0))
 	fmt.Fprintln(w)

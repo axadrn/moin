@@ -10,10 +10,10 @@ func TestPendingChangeKind(t *testing.T) {
 		ok    bool
 	}{
 		{[]string{"env", "set", "A", "--app", "web", "--server", "prod"}, "env", false, true},
-		{[]string{"domain", "add", "a.example.com", "--app", "web", "--server", "prod"}, "domains", false, true},
+		{[]string{"domain", "add", "a.example.com", "--app", "web", "--server", "prod"}, "", false, false},
 		{[]string{"password", "rm", "--app", "web", "--server", "prod"}, "password", false, true},
 		{[]string{"app", "restart", "--app", "web", "--server", "prod"}, "", true, true},
-		{[]string{"app", "update", "--app", "web", "--server", "prod"}, "", true, true},
+		{[]string{"app", "update", "--app", "web", "--server", "prod"}, "", false, false},
 		{[]string{"app", "rm", "--app", "web", "--server", "prod"}, "", true, true},
 		{[]string{"app", "logs", "--app", "web", "--server", "prod"}, "", false, false},
 	}

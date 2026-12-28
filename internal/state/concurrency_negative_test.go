@@ -113,7 +113,8 @@ func TestStoreConcurrentReadsAndInvalidateAreRaceFree(t *testing.T) {
 	}{
 		{nil, "", false},
 		{[]string{"env"}, "", false},
-		{[]string{"domain", "add"}, "domains", false},
+		{[]string{"domain", "add"}, "", false},
+		{[]string{"app", "update"}, "", false},
 		{[]string{"password", "rm"}, "password", false},
 		{[]string{"app", "rm"}, "", true},
 		{[]string{"server", "status"}, "", false},
@@ -214,11 +215,11 @@ func TestStateDisplayHelpersHandleEdgeCases(t *testing.T) {
 	for _, tc := range []struct {
 		origin, catalog, version, want string
 	}{
-		{"", "", "", "laptop"},
+		{"", "", "", "computer"},
 		{"", "umami", "", "catalog · umami"},
 		{"catalog", "umami", "2.15", "catalog · umami 2.15"},
 		{"follows main", "umami", "2.15", "follows main"},
-		{"laptop", "", "1.0", "laptop"},
+		{"computer", "", "1.0", "computer"},
 	} {
 		if got := AppSourceLabel(tc.origin, tc.catalog, tc.version); got != tc.want {
 			t.Errorf("AppSourceLabel(%q, %q, %q) = %q, want %q", tc.origin, tc.catalog, tc.version, got, tc.want)

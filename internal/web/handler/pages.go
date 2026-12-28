@@ -434,7 +434,6 @@ func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 			ActiveRun: h.runner.ActiveChange(),
 		},
 		Entries: entries,
-		Servers: h.status.ServerNames(),
 		Error:   errText,
 	}))
 }
