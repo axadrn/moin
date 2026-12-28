@@ -104,7 +104,7 @@ func TestPublicRoutes(t *testing.T) {
 		`href="/docs/what-moin-runs"`,
 		`href="/docs/security"`,
 		`Persistence: Docker volumes`,
-		`strictly stateless`,
+		`Zero hidden mounts`,
 		`PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse`,
 		`files: true`,
 		`Free to deploy. $49 a year to sleep well.`,

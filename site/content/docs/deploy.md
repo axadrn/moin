@@ -95,9 +95,9 @@ git add compose.yml moin.yml && git commit -m "init shop"
 moin app deploy
 ```
 
-### 2. Stateless Dockerfile
+### 2. Dockerfile (with explicit `volumes:` in `moin.yml`)
 
-When you deploy a `Dockerfile` without a `compose.yml`, moin runs it as a stateless container, reading `EXPOSE` (default `8080`) and setting `PORT`. Need persistent files or SQLite? Add a short `compose.yml` with explicit `volumes:`.
+When you deploy a `Dockerfile` without a `compose.yml`, moin runs it as a stateless container by default, reading `EXPOSE` (default `8080`) and setting `PORT`. Need persistent files or SQLite? List the exact container paths under `volumes:` in `moin.yml` (allowed only when there is no `compose.yml`).
 
 `Dockerfile`:
 
@@ -120,10 +120,12 @@ app: notes
 server: prod-1
 domains:
   - notes.example.com
+volumes:
+  - /app/db
 backups: 15m
 ```
 
-Commit `Dockerfile` and `moin.yml`, and run `moin app deploy`. For SQLite or uploaded files, declare your volume explicitly in `compose.yml` (for example `./db:/app/db`).
+Commit `Dockerfile` and `moin.yml`, and run `moin app deploy`. moin mounts `/app/db` persistently across deploys and automatically backs up any SQLite database inside it.
 
 ### 3. No Dockerfile (Railpack)
 
@@ -163,7 +165,7 @@ moin streams `git archive HEAD` (up to 200 MB) over SSH. Uncommitted files stay 
 
 Keep two separate layers in mind for application state:
 
-1. **Persistence (Docker volumes):** Containers are ephemeral, so any data that must survive deploys needs an explicit Docker volume (a bind mount persisted under `/var/lib/moin/apps/<app>/volumes` or a named volume) in `compose.yml`. Deploys without `compose.yml` are strictly stateless with zero hidden mounts.
+1. **Persistence (Docker volumes):** Containers are ephemeral, so any data that must survive deploys needs an explicit Docker volume: under `volumes:` in `compose.yml` (bind mounts persisted under `/var/lib/moin/apps/<app>/volumes` or named volumes), or under `volumes:` in `moin.yml` when deploying without `compose.yml`. Zero hidden mounts.
 2. **Backups (moin on top):** On top of your mounted volumes, moin automatically backs up and daily test-restores database services in `compose.yml` (PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse) plus any SQLite database inside mounted volumes (detected by its 100-byte SQLite header). Setting `files: true` in `moin.yml` also backs up all other files in your mounted volumes and bind mounts to your S3 bucket. See [Backups](/docs/backups).
 
 ### Zero-downtime swap

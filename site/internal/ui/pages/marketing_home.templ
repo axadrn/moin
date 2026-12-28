@@ -263,7 +263,7 @@ templ HomeLoseNothing() {
 						<span class="moin-step-num moin-small moin-mono moin-muted">01</span>
 						<div class="moin-stack" data-gap="1">
 							<h3 class="moin-heading">Persistence: Docker volumes</h3>
-							<p class="moin-text moin-muted">Data survives deploys only in explicit <code>compose.yml</code> volumes (bind mounts or named volumes). Deploys without <code>compose.yml</code> are strictly stateless with zero hidden mounts.</p>
+							<p class="moin-text moin-muted">Data survives deploys only in explicit Docker volumes: under <code>volumes:</code> in <code>compose.yml</code>, or in <code>{ build.Name }.yml</code> when deploying without Compose. Zero hidden mounts.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">

@@ -17,6 +17,9 @@ service_domains:
 backups: hourly
 keep: 30d
 files: true
+volumes:
+  - /app/db
+  - /uploads
 networks:
   - internal
 follow:
@@ -67,6 +70,13 @@ func TestParseManifestRejectsInvalidAndNegativeCases(t *testing.T) {
 		{"follow missing branch", "app: web\nserver: s1\nfollow:\n  repo: git@github.com:a/b.git\n", "both repo and branch"},
 		{"follow traversal path", "app: web\nserver: s1\nfollow:\n  repo: git@github.com:a/b.git\n  branch: main\n  path: ../escape\n", "inside the repository"},
 		{"duplicate network", "app: web\nserver: s1\nnetworks:\n  - net1\n  - net1\n", "listed twice"},
+		{"relative volume", "app: web\nserver: s1\nvolumes:\n  - data\n", "absolute container path"},
+		{"volume with colon", "app: web\nserver: s1\nvolumes:\n  - /host:/data\n", "disallowed characters"},
+		{"volume traversal", "app: web\nserver: s1\nvolumes:\n  - /app/../etc\n", "disallowed characters"},
+		{"volume system path", "app: web\nserver: s1\nvolumes:\n  - /etc/ssl\n", "reserved system path"},
+		{"volume root", "app: web\nserver: s1\nvolumes:\n  - /\n", "reserved system path"},
+		{"volume overlap", "app: web\nserver: s1\nvolumes:\n  - /app\n  - /app/db\n", "overlap"},
+		{"volume duplicate", "app: web\nserver: s1\nvolumes:\n  - /data\n  - /data/\n", "listed twice"},
 		{"null byte", "app: web\x00\nserver: s1\n", "null byte"},
 	}
 	for _, tc := range cases {

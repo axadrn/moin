@@ -69,7 +69,7 @@ files: true    # opt-in app files & volumes to your S3 bucket
 
 moin separates state into two distinct layers:
 
-1. **Persistence (Docker volumes):** Containers are ephemeral, so any data that must survive deploys needs an explicit Docker volume (bind mount or named volume) in `compose.yml`. Deploys without `compose.yml` (`Dockerfile`, `--image`, or Railpack) are strictly stateless with zero hidden mounts.
+1. **Persistence (Docker volumes):** Containers are ephemeral, so any data that must survive deploys needs an explicit Docker volume: under `volumes:` in `compose.yml`, or under `volumes:` in `moin.yml` when deploying without `compose.yml` (for example `/app/db` or `/uploads`). Zero hidden mounts.
 2. **Backups (moin on top):** moin automatically backs up and daily test-restores database services in `compose.yml` (PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse) plus any SQLite database inside mounted `compose.yml` volumes (detected by reading the first 100 bytes for the exact `"SQLite format 3\0"` header and a valid page size). Setting `files: true` in `moin.yml` backs up all other files in your mounted volumes and bind mounts to your S3 bucket.
 
 ### How moin detects databases
@@ -77,7 +77,7 @@ moin separates state into two distinct layers:
 moin uses two deterministic rules with zero magic annotations:
 
 1. **Compose image allowlist:** Any service in `compose.yml` running an official image for **PostgreSQL**, **MySQL**, **MariaDB**, **MongoDB**, or **ClickHouse** is automatically backed up using its native dump tool inside the container.
-2. **100-byte SQLite header check:** moin scans every mounted volume in `compose.yml` (bind mounts and named Docker volumes) and checks the first 100 bytes of each regular file for the `"SQLite format 3\0"` magic header and a valid page size. Define your volume explicitly in `compose.yml` so SQLite files survive deploys and are backed up deterministically.
+2. **100-byte SQLite header check:** moin scans every mounted volume (from `compose.yml` or `moin.yml` `volumes:`) and checks the first 100 bytes of each regular file for the `"SQLite format 3\0"` magic header and a valid page size. Declare your volume explicitly so SQLite files survive deploys and are backed up deterministically.
 
 ### Supported engines
 

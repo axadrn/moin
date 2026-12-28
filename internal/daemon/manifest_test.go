@@ -124,3 +124,37 @@ func TestSyncManifestRejectsAppMismatch(t *testing.T) {
 		t.Fatalf("err = %v, want app mismatch error", err)
 	}
 }
+
+func TestResolveRejectsManifestVolumesWithComposeFile(t *testing.T) {
+	a := newApps(t.TempDir())
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "compose.yml"), []byte("services:\n  web:\n    image: nginx:alpine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte("app: shop\nserver: prod-01\nvolumes:\n  - /app/db\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := a.resolve(t.Context(), "shop", src, "")
+	if err == nil || !strings.Contains(err.Error(), "only for apps without compose.yml") {
+		t.Fatalf("err = %v, want compose conflict error", err)
+	}
+}
+
+func TestGenerateComposeIncludesExplicitManifestVolumes(t *testing.T) {
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "Dockerfile"), []byte("FROM alpine\nEXPOSE 3000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kind, err := generate(src, "shop", []string{"/app/db", "/uploads"})
+	if err != nil || kind != "dockerfile" {
+		t.Fatalf("generate = (%q, %v)", kind, err)
+	}
+	body, err := os.ReadFile(filepath.Join(src, "compose.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(body)
+	if !strings.Contains(text, "./vol-app-db:/app/db") || !strings.Contains(text, "./vol-uploads:/uploads") {
+		t.Fatalf("unexpected generated compose.yml:\n%s", text)
+	}
+}

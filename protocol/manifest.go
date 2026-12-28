@@ -24,6 +24,7 @@ type Manifest struct {
 	Backups        string              `yaml:"backups,omitempty" json:"backups,omitempty"`
 	Keep           string              `yaml:"keep,omitempty" json:"keep,omitempty"`
 	Files          bool                `yaml:"files,omitempty" json:"files,omitempty"`
+	Volumes        []string            `yaml:"volumes,omitempty" json:"volumes,omitempty"`
 	Networks       []string            `yaml:"networks,omitempty" json:"networks,omitempty"`
 	Follow         *ManifestFollow     `yaml:"follow,omitempty" json:"follow,omitempty"`
 	Image          string              `yaml:"image,omitempty" json:"image,omitempty"`
@@ -85,6 +86,9 @@ func normalizeAndValidateManifest(m Manifest) (Manifest, error) {
 		return Manifest{}, err
 	}
 	if err := cleanManifestBackups(&m); err != nil {
+		return Manifest{}, err
+	}
+	if err := cleanManifestVolumes(&m); err != nil {
 		return Manifest{}, err
 	}
 	if err := cleanManifestNetworks(&m); err != nil {
@@ -203,6 +207,61 @@ func validateManifestSpan(word string, minVal int, minUnit byte) error {
 	minMult := map[byte]int{'m': 1, 'h': 60, 'd': 60 * 24}[minUnit]
 	if n*mult < minVal*minMult {
 		return fmt.Errorf("%s is too short (minimum %d%c)", word, minVal, minUnit)
+	}
+	return nil
+}
+
+func cleanManifestVolumes(m *Manifest) error {
+	seen := map[string]bool{}
+	for i, raw := range m.Volumes {
+		cleaned, err := cleanManifestVolumePath(raw)
+		if err != nil {
+			return fmt.Errorf("volumes: %w", err)
+		}
+		if seen[cleaned] {
+			return fmt.Errorf("volumes: %s is listed twice", cleaned)
+		}
+		seen[cleaned] = true
+		m.Volumes[i] = cleaned
+	}
+	return checkOverlappingVolumes(m.Volumes)
+}
+
+func cleanManifestVolumePath(raw string) (string, error) {
+	p := strings.TrimSpace(raw)
+	if !strings.HasPrefix(p, "/") {
+		return "", fmt.Errorf("%q must be an absolute container path like /data or /app/db", raw)
+	}
+	if strings.ContainsAny(p, " \t\r\n:\\") || strings.Contains(p, "..") {
+		return "", fmt.Errorf("%q contains disallowed characters", raw)
+	}
+	cleaned := path.Clean(p)
+	if cleaned == "/" || isSystemVolumePath(cleaned) {
+		return "", fmt.Errorf("%s is a reserved system path", cleaned)
+	}
+	return cleaned, nil
+}
+
+func isSystemVolumePath(cleaned string) bool {
+	exact := []string{"/bin", "/boot", "/lib", "/lib64", "/root", "/run", "/sbin", "/usr", "/var", "/var/run"}
+	if slices.Contains(exact, cleaned) {
+		return true
+	}
+	for _, prefix := range []string{"/dev", "/etc", "/proc", "/sys", "/var/run"} {
+		if cleaned == prefix || strings.HasPrefix(cleaned, prefix+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func checkOverlappingVolumes(volumes []string) error {
+	for i, a := range volumes {
+		for j, b := range volumes {
+			if i != j && strings.HasPrefix(b, a+"/") {
+				return fmt.Errorf("volumes: %s and %s overlap", a, b)
+			}
+		}
 	}
 	return nil
 }
