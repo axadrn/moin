@@ -9,7 +9,7 @@ import (
 	"github.com/axadrn/moin/site/internal/model"
 )
 
-var docsGroups = []string{"Docs", "Guides"}
+var docsGroups = []string{"Docs"}
 
 type Docs struct {
 	files  fs.FS
@@ -55,8 +55,14 @@ func (s *Docs) loadGroups() ([]model.DocGroup, error) {
 	}
 	groups[len(docsGroups)].Title = "More"
 	err := fs.WalkDir(s.files, "docs", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".md") {
+		if err != nil {
 			return err
+		}
+		if entry.IsDir() && path == "docs/guides" {
+			return fs.SkipDir
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".md") {
+			return nil
 		}
 		page, err := readDocPage(parser, s.files, path)
 		if err != nil {

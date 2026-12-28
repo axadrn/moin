@@ -125,9 +125,6 @@ func railpackCompose(app string) string {
         cache-key: %s
     environment:
       PORT: "%d"
-      DATA_DIR: /data
-    volumes:
-      - ./data:/data
 `, railpackPlan, railpackFrontend, app, railpackPort)
 }
 

@@ -1,26 +1,31 @@
 # moin
 
-Deploy anything. Lose nothing.
-
-One command puts your app on your own server. Your backups are restored and checked every day. Nothing but your SSH key can command your server.
+Deploy Docker, Docker Compose, and Railpack apps to any Linux VPS over SSH. Declarative `moin.yml`, automatic encrypted S3 backups tested by real restores every day, and zero admin ports on your server.
 
 ```bash
 curl -fsSL https://moin.run/cli.sh | sh
-moin server add root@203.0.113.7                 # moin on your server, which you name my-server
+moin server add root@203.0.113.7   # installs Docker + moin daemon on your VPS
 cd my-app
-moin app deploy --app my-app --server my-server  # ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
-moin                                             # every server, every app, what needs you
-moin backup --app my-app --server my-server      # the backups, and the last restore check
+moin init                          # creates moin.yml (app, server, domains, backups)
+git add moin.yml && git commit -m "add moin.yml"
+moin app deploy                    # builds, swaps with zero downtime, serves HTTPS
+moin                               # 5-tab TUI: every server, every app, backups, cloud
+moin backup --app my-app --server my-server
 ```
 
-If `ssh root@203.0.113.7` works, moin works. No account, no dashboard, no Docker on your computer.
+Works on any 64-bit Ubuntu or Debian Linux VPS (Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, Netcup) reachable over SSH. No account, no server-side web dashboard, and no Docker required on your computer.
 
-moin cloud notices when a server goes silent: `moin cloud connect --server my-server`. It keeps a backup of every database that a hacked server can't delete.
+## Why moin
+
+- **Glass-box Linux tooling:** wraps native `SSH`, `Docker`, `Docker Compose`, `Railpack`, `Traefik` (`traefik:v3.8.3`), `Let's Encrypt`, `nftables`, `Tailscale`, and `age`. See every command it executes in [What moin runs](https://moin.run/docs/what-moin-runs).
+- **Declarative `moin.yml`:** domains, private networks, backup schedules, file backups, and CI `follow` rules live in git and sync on every `moin app deploy`.
+- **Daily restore-tested S3 backups:** detects PostgreSQL, SQLite, MySQL, MariaDB, MongoDB, and ClickHouse automatically, encrypts with post-quantum `age`, uploads to your S3 bucket (Cloudflare R2, AWS S3, Backblaze B2, Hetzner Object Storage), and restores a copy into a throwaway container every day to prove it reads cleanly.
+- **Optional `moin cloud`:** adds two things without SSH access to your server: external server-offline and 1-minute domain-down alerts, plus 14-day locked, un-deletable Cloudflare R2 off-site backups (`moin cloud connect --server my-server`).
 
 ## Documentation
 
-Everything else is in the docs: [moin.run/docs](https://moin.run/docs).
+Full docs: [moin.run/docs](https://moin.run/docs) · Command internals: [moin.run/docs/what-moin-runs](https://moin.run/docs/what-moin-runs).
 
 ## License
 
-Open source, all of it, under [Apache-2.0](LICENSE): [what it covers](https://moin.run/docs/faq#is-moin-open-source). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). A merged pull request earns a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178). The name and the logo: [TRADEMARKS.md](TRADEMARKS.md).
+Open source under [Apache-2.0](LICENSE): [what it covers](https://moin.run/docs/faq#is-moin-open-source). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). A merged pull request earns a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178). Name and logo: [TRADEMARKS.md](TRADEMARKS.md).

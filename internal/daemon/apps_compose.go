@@ -487,9 +487,6 @@ func generate(src, app string) (string, error) {
     build: .
     environment:
       PORT: "%d"
-      DATA_DIR: /data
-    volumes:
-      - ./data:/data
 `, port)
 	return "dockerfile", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(compose), 0o644)
 }
@@ -501,9 +498,6 @@ func imageCompose(image string, port int) string {
     expose: ["%d"]
     environment:
       PORT: "%d"
-      DATA_DIR: /data
-    volumes:
-      - ./data:/data
 `, image, port, port)
 }
 

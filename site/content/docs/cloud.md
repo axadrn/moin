@@ -1,114 +1,85 @@
 ---
 title: "moin cloud"
 nav: "moin cloud"
-description: "1-minute uptime checks, 90-day uptime history, public status pages, missed job alerts, server offline alerts, and locked off-site backups even root can't delete. 30 days free, then $49/year or $7/month."
+description: "Optional companion service that does two things: external server-offline and 1-minute domain-down alerts, plus 14-day locked un-deletable Cloudflare R2 off-site database backups. 30 days free, then $49/year or $7/month."
 group: "Docs"
 order: 7
 ---
 
-A dead server can't tell you it's dead. moin cloud watches from outside, alerts you when a server or domain goes down, and keeps locked off-site backups your server can't delete.
+A dead server cannot tell you it is dead, and a compromised server can delete unlocked backups. `moin cloud` solves those exact two problems from outside your server:
 
-There is no web dashboard. You only open the browser to sign in; everything else lives in the CLI, TUI, and `moin web`.
+1. **External server-offline and 1-minute domain-down alerts:** detects when your server stops reporting (3 missed 1-minute heartbeats) or any app domain goes down (3 failed 1-minute HTTP checks, with 90-day uptime history).
+2. **14-day locked, un-deletable Cloudflare R2 off-site backups:** keeps append-only, post-quantum `age`-encrypted copies of your databases in locked Cloudflare R2 storage that even root on your server cannot overwrite or delete.
+
+There is no web dashboard. You open the browser only to sign in or manage billing; everything else runs in the CLI, TUI, and `moin web`.
 
 ```text
-┌─────────────┐            ┌────────┐   ┌─────────────────┐
-│ Your server ├─ reports ─▶│        ├──▶│ Alerts          │
-│ (every 1m)  │  & backups │  moin  │   │ silent, down,   │
-└─────────────┘            │ cloud  │   │ late cron job   │
-                           │        │   └─────────────────┘
-                           │        │   ┌─────────────────┐
-                           │  (no   ├──▶│ status.moin.run │
-                           │  SSH)  │   │ public uptime   │
-┌─────────────┐            │        │   └─────────────────┘
-│ Cron jobs   ├── ping ───▶│        │   ┌─────────────────┐
-│ (heartbeat) │            │        ├──▶│ Locked backups  │
-└─────────────┘            │        │   │ locked 14 days  │
-                           └────────┘   └─────────────────┘
+┌─────────────┐                  ┌────────────┐   ┌───────────────────────────┐
+│ Your server ├─ 1m reports ────▶│            ├──▶│ External alerts           │
+│ (outbound   │  + encrypted DB  │ moin cloud │   │ server offline,           │
+│  HTTPS)     │    backups       │ (no SSH)   │   │ 1-min domain down         │
+└─────────────┘                  │            │   └───────────────────────────┘
+                                 │            │   ┌───────────────────────────┐
+                                 │            ├──▶│ Locked R2 off-site backup │
+                                 │            │   │ 14-day lock, append-only  │
+                                 └────────────┘   └───────────────────────────┘
 ```
 
 ## Start
 
 ```bash
-moin cloud connect --server my-server
+moin cloud connect --server prod-1
 ```
 
-On first sign-in, your browser opens to approve a one-time code with GitHub or an email link. Your server gets its token and reports every minute.
+On first sign-in, your browser opens to approve a one-time code via GitHub or email. Your server receives a one-way reporting token and begins sending 1-minute status reports over HTTPS.
 
 ```bash
-moin cloud                                # servers, 30d uptime, plan, trial days (--json for 24h/7d/30d/90d)
-moin cloud billing                        # open Stripe Checkout or Billing Portal (--no-open, --json)
-moin cloud disconnect --server my-server  # stop reporting (--yes in scripts)
-moin cloud logout                         # sign this computer out (servers keep reporting)
+moin cloud                              # connected servers, 30d uptime, plan (--json for 24h/7d/30d/90d)
+moin cloud billing                      # open Stripe Checkout or Billing Portal (--no-open, --json)
+moin cloud disconnect --server prod-1   # stop reporting and cloud backups (--yes in scripts)
+moin cloud logout                       # sign this computer out (servers keep reporting)
 ```
-
-## Public status pages
-
-Plain HTML and CSS pages (no JavaScript) at `https://status.moin.run/<slug>` showing live state, 24h/7d/30d/90d uptime, and up to 20 recent incidents from the last 90 days.
-
-```bash
-moin cloud status add my-app --title "My App" --domains app.example.com,api.example.com
-moin cloud status
-moin cloud status rm my-app
-```
-
-Visitors see only the domains you pick (never server names, app names, or your email). Slugs use lowercase letters, digits, and dashes (up to 20 pages, 50 domains each, 30-second cache). Unpublish anytime with `--off` (`--on` to publish again).
-
-## Cron heartbeats
-
-A broken job can't tell you it broke. Have it ping a secret URL when it finishes, and get alerted if it's late:
-
-```bash
-moin cloud heartbeat add nightly-job --every 1d --grace 15m
-moin cloud heartbeat
-moin cloud heartbeat rm nightly-job
-```
-
-```bash
-0 3 * * * /usr/local/bin/nightly-job && curl -fsS https://cloud.moin.run/hb/<token>
-```
-
-Set `--every` (`1m` to `31d`) and `--grace` (default `5m`, up to `24h`; up to 100 heartbeats). The ping URL is shown once (stored only as a SHA-256 hash) and accepts `GET` or `POST`. Missing `interval + grace` alerts every channel (`event: "heartbeat"`), and recovery sends how long it was overdue.
 
 ## Alerts
 
-Each problem alerts once when it starts and once when it clears.
+Each incident alerts once when it starts and once when it clears.
 
 ```text
 ┌───────────────────────────┐
 │ Your server (while alive) ├────┐
-│ crash, disk full,         │    │      ┌─────────────────┐
-│ failed backup or check    │    ├─────▶│ Your alerts     │
+│ crash, disk >= 90%,       │    │      ┌─────────────────┐
+│ failed backup or check    │    ├─────▶│ Your channels   │
 └───────────────────────────┘    │      │ Telegram, Slack │
                                  │      │ Discord, email, │
 ┌───────────────────────────┐    │      │ webhooks        │
 │ moin cloud (from outside) ├────┘      └─────────────────┘
-│ server silent, site down, │
-│ missed cron job           │
+│ server offline (3m),      │
+│ domain down (1m checks)   │
 └───────────────────────────┘
 ```
 
 | Source | Alerts on |
 | --- | --- |
-| Server daemon (while alive) | Failed backup or restore check, bucket error, crashing app, disk ≥ 90%, config mistake, Tailscale down/expiring, cert expiring within 14 days, failed `moin follow`, `moin cloud` unreachable |
-| moin cloud (from outside) | Server silent (3 missed reports), domain down (3 failed 1-min checks; 401 counts as up), missed cron heartbeat |
+| Server daemon (while alive) | Failed backup or restore check, S3 bucket error, crashing container, disk >= 90%, invalid `/etc/moin/config.yml`, Tailscale down or key expiring, TLS cert expiring within 14 days, failed `follow:` deploy, `moin cloud` unreachable |
+| `moin cloud` (from outside) | Server offline (3 missed 1-minute reports), domain down (3 failed 1-minute checks; HTTP `401` counts as up) |
 
-Add channels per server; every report carries them to moin cloud over HTTPS (in memory only):
+Add alert channels per server; each 1-minute report delivers channel routing to `moin cloud` in memory only (never stored on disk):
 
 ```bash
-moin alert add telegram --server my-server
-moin alert add email --server my-server --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com
+moin alert add telegram --server prod-1
+moin alert add email --server prod-1 --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com
 ```
 
-Slack, Discord, and signed webhooks work too. Webhooks require public `https://` with no redirects; SMTP requires STARTTLS/TLS. See [alert in the CLI Reference](/docs/cli#alert).
+Slack, Discord, and HMAC-signed webhooks also work. Webhooks require public `https://` with no redirects; SMTP requires STARTTLS or TLS. See [alert in the CLI Reference](/docs/cli#alert).
 
 ### Webhooks
 
-Every webhook receives a signed JSON POST (`X-Moin-Signature: sha256=<hex>`):
+Every webhook receives a signed JSON `POST` (`X-Moin-Signature: sha256=<hex>`):
 
 ```json
 {
   "event": "disk",
-  "server": "my-server",
+  "server": "prod-1",
   "app": "",
   "title": "the disk is 93% full",
   "text": "Backups and deploys stop when it is full.",
@@ -116,7 +87,7 @@ Every webhook receives a signed JSON POST (`X-Moin-Signature: sha256=<hex>`):
 }
 ```
 
-Events: `silent`, `down`, `heartbeat`, `disk`, `crash`, `backup`, `bucket`, `check`, `check-late`, `cloud-backup`, `deploy`, `config`, `security`, `tailnet`, `certificate`, `cloud`, `test`. Recovery sets `"ok": true`. Recovery alerts sent by your server also prefix `title` with `over:`.
+Events: `silent`, `down`, `disk`, `crash`, `backup`, `bucket`, `check`, `check-late`, `cloud-backup`, `deploy`, `config`, `security`, `tailnet`, `certificate`, `cloud`, `test`. Recovery sets `"ok": true` (server-originated recoveries also prefix `title` with `over:`).
 
 ```go
 func signed(r *http.Request, secret string) ([]byte, bool) {
@@ -127,55 +98,53 @@ func signed(r *http.Request, secret string) ([]byte, bool) {
 }
 ```
 
-Return any 2xx status. Signing secrets are shown once and stored in `/etc/moin/config.yml`.
+Return any `2xx` status. Signing secrets are shown once and saved root-only in `/etc/moin/config.yml`.
 
 ## Cloud backups
 
 ### A backup your server can't delete
 
-On a trial or paid plan, scheduled **database** backups also go to moin cloud (or only there if you have no bucket). App files and volumes go to your own S3 bucket only.
+On a trial or paid plan, scheduled **database** backups upload to locked Cloudflare R2 in `moin cloud` (alongside your own S3 bucket, or as your sole destination if you have no bucket). App files (`files: true`) go to your own S3 bucket only.
 
-Every backup is locked on your server with post-quantum `age` (ML-KEM-768 + X25519) before upload, so we can't read it. Your server can upload once, never read, overwrite, or delete. Backups stay 14 days in a locked Cloudflare R2 bucket, and the newest backup per database always stays.
+Every backup is encrypted on your server with post-quantum `age` (ChaCha20-Poly1305 + ML-KEM-768 + X25519) before upload, so `moin cloud` cannot read your data. Your server can upload once and can never list, overwrite, or delete backups. Backups stay locked for 14 days in Cloudflare R2, and the newest backup per database is always kept.
 
 ```bash
-moin backup --app my-app --server my-server
-moin backup restore --app my-app --server my-server --to <backup>
+moin backup --app shop --server prod-1
+moin backup restore --app shop --server prod-1 --to <backup>
 ```
 
-Restoring from moin cloud asks for your backup key (`--key-file` in scripts) and works on a fresh server with `--from <old-server>`.
+Restoring from `moin cloud` requires your private `age` backup key (`--key-file` in scripts) and works on a replacement server with `--from <old-server>`.
 
-### How the upload works
+### How uploads and restores work
 
-Your server gets a single-use 15-minute PUT link locked to that exact file size, uploads the encrypted backup directly, and confirms completion. On restore, your CLI fetches a 5-minute GET link and passes it with your key over SSH so data never touches your laptop or moin cloud's app server.
+After a local database dump finishes, `moin-daemon` requests a single-use 15-minute presigned HTTPS `PUT` URL bound to the exact byte length, uploads the encrypted object straight to Cloudflare R2 (with redirects disabled), and confirms completion. During `moin backup restore`, your CLI requests a 5-minute presigned `GET` URL and passes it over SSH so backup bytes stream directly from R2 to your server without touching your computer or `moin cloud`'s app server.
 
-Limits: 1 backup per hour per database, 5 GB during trial, 50 GB paid.
+Limits: up to 1 backup per hour per database, 5 GB storage during the 30-day trial, 50 GB on the paid plan.
 
 ## Pricing
 
-Free for 30 days from your first server's first report (no card, 5 GB backups). Then **$7/month** or **$49/year** for all your servers and apps with 50 GB fair-use backups, billed through Stripe (`moin cloud billing`).
+Free for 30 days from your first server's first report (no credit card required, 5 GB off-site backups). Then **$7/month** or **$49/year** covering all your servers and apps with 50 GB fair-use Cloudflare R2 backups, billed through Stripe (`moin cloud billing`).
 
-Share your deploy, report a confirmed bug, or merge a PR for a [free year](https://github.com/axadrn/moin/discussions/178). If your plan ends, your apps keep running; alerts and new cloud backups stop, and old backups stay 30 days before deletion.
+Share a deploy, report a confirmed bug, or merge a pull request to earn a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178). If your subscription lapses, your apps and S3 backups keep running untouched; external alerts and new cloud uploads pause, and existing cloud backups remain downloadable for 30 days before deletion.
 
 ## Privacy
 
-moin cloud stores only metadata from daemon reports (server names, version, apps, deploy state, domains, backup times/sizes, restore checks, uptime). It never sees app data, env vars, databases, passwords, SSH keys, or backup keys, and alert channels stay in memory only.
+`moin cloud` stores only operational metadata from daemon reports (server names, `moin` version, app names, deploy state, domains, backup timestamps/sizes, daily restore results, and uptime checks). It never receives app data, env vars, database contents, passwords, SSH keys, or backup keys, and alert channel credentials remain in memory only.
 
-moin cloud has no SSH key and can never command your server. If `cloud.moin.run` goes down, your servers keep running, alert after 5 failed reports, and never send false server offline alerts.
+`moin cloud` holds no SSH keys and can never command your server. If `cloud.moin.run` is unreachable, your servers keep running, alert locally after 5 failed reports, and suppress false server-offline alerts.
 
 ### Sessions
 
-Your email is your account (GitHub and email sign-in share one workspace). Sessions last one year in `~/.config/moin/cloud.json`, stored server-side only as SHA-256 hashes. `moin cloud logout` signs out your laptop without stopping server reports.
+Your email address identifies your workspace (GitHub and email sign-in share the same workspace). Sessions last one year in `~/.config/moin/cloud.json`, stored server-side only as SHA-256 hashes. `moin cloud logout` signs out your computer without stopping server reports.
 
 ## Without moin cloud
 
-moin is free and open source without moin cloud: deploys, S3 backups, daily restore tests, and server-side alerts all work without an account.
+moin is completely free and open source without `moin cloud`: SSH deploys, `moin.yml`, S3 backups (Cloudflare R2, AWS S3, Backblaze B2, Hetzner Object Storage), daily restore checks, `nftables` + Tailscale hardening, and server-side alerts all work without an account.
 
-| Capability | Without moin cloud | With moin cloud |
+| Capability | Without `moin cloud` | With `moin cloud` |
 | --- | --- | --- |
-| Alert when your server dies | No (bring an uptime monitor) | Yes (after 3 missed reports) |
-| 1-min domain checks + 90-day uptime | No | Yes (24h, 7d, 30d, 90d) |
-| Public status pages | No | Yes (`status.moin.run/<slug>`) |
-| Cron heartbeats | No | Yes (`cloud.moin.run/hb/<token>`) |
-| Un-deletable backup | [Lock your bucket](/docs/backups#lock-your-bucket) | Built in (14-day lock) |
-| Backups without an S3 bucket | No | Yes |
-| Alert emails without your own SMTP | No | Yes |
+| External server-offline alert | Bring your own monitor | Built in (after 3 missed 1-min reports) |
+| 1-min domain checks + 90-day uptime | Bring your own monitor | Built in (24h, 7d, 30d, 90d) |
+| Un-deletable off-site DB backup | [Lock your own S3 bucket](/docs/backups#lock-your-bucket) | Built in (14-day locked Cloudflare R2) |
+| DB backups without an S3 bucket | No | Yes (50 GB fair-use R2) |
+| Email alerts without your own SMTP | No | Yes |

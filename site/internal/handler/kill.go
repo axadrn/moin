@@ -56,7 +56,7 @@ func buildKillSwap(price model.Price, entries []model.CatalogEntry) (pages.KillS
 	}
 	swap.Name = entries[at].Name
 	swap.Href = "/catalog/" + price.App
-	swap.Command = build.Name + " app deploy --app " + price.App + " --server my-server --catalog " + price.App
+	swap.Command = build.Name + " init --catalog " + price.App
 	return swap, true
 }
 

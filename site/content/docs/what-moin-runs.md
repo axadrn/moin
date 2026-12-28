@@ -1,175 +1,126 @@
 ---
 title: "What moin runs"
-description: "For every command: what really happens, and on which machine. moin is a thin shortcut over ssh, docker, nft, tailscale and files."
+nav: "What moin runs"
+description: "Glass-box reference for every moin command: exact ssh, Docker, Docker Compose, Railpack, Traefik v3.8.3, nftables, Tailscale, S3, and age operations on your computer and server."
 group: "Docs"
-order: 13
-hidden: true
+order: 2
+hidden: false
 ---
 
-Every command travels in three hops:
+moin is a thin, transparent wrapper over native Linux tools. Every command runs in three predictable steps:
 
-1. Your computer runs `ssh root@server-1 /usr/local/bin/moin on-server …` after verifying `/usr/local/bin/moin version` matches the CLI (a mismatch exits 95).
-2. On the server, `moin on-server …` does the work (only SSH can start it).
-3. The work is plain `docker`, `nft`, `tailscale`, systemd, and files in `/var/lib/moin` and `/etc/moin/config.yml`. The proxy is `moin-traefik` on `moin-proxy`.
+1. Your computer verifies `/usr/local/bin/moin version` on the server matches your local CLI (a mismatch exits `95`), then runs `ssh root@server-1 /usr/local/bin/moin on-server …`.
+2. On the server, `moin on-server …` acquires the per-app lock and executes the operation (only SSH can invoke it).
+3. Under the hood, moin runs plain `docker`, `docker compose`, `nft`, `tailscale`, `systemd`, and file updates in `/var/lib/moin` and `/etc/moin/config.yml`. The reverse proxy is pinned `traefik:v3.8.3` (`moin-traefik`) on the `moin-proxy` network with no Docker socket access.
 
-Where a step says "Go code", moin does it directly with no shell command.
+Where a step says "Go code", moin performs the file, S3, TLS, or `age` operation directly without shelling out.
 
 ## moin
 
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
-| `moin` | Shows servers, apps, what needs you | Laptop: reads `~/.config/moin/servers`, runs `ssh root@server-1 /usr/local/bin/moin on-server apps` per server |
-| `moin top` | Live CPU, load, memory, disk | Laptop: `ssh … on-server top` (every 2s with `--watch`). Server: reads `/proc/*`, disk usage, `docker stats --no-stream` |
-| `moin history` | Who changed what | Laptop: `ssh … on-server history`. Server: reads `history` table in `/var/lib/moin/state.db` (Go code) |
-| `moin web` | Opens local web UI on `127.0.0.1` | Laptop: starts `127.0.0.1` HTTP server with random port and one-time token; spawns local `moin` CLI for actions |
-| `moin help` / `version` | Lists commands / prints version | Laptop only; nothing remote |
-| `moin update` | Updates CLI, then every server | Laptop: downloads release, checks Ed25519 + SHA-256, runs `<temp> version`, replaces binary, then runs `moin server update` per server |
+| `moin` | Opens the 5-tab TUI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`) | Computer: reads `~/.config/moin/servers`, runs `ssh root@server-1 /usr/local/bin/moin on-server apps` per server |
+| `moin init` | Creates or edits `moin.yml` (`--catalog <name>` also writes `compose.yml`) | Computer only: validates and writes `moin.yml` (and embedded catalog `compose.yml` if `--catalog` is set); nothing remote |
+| `moin top` | Live CPU, load, memory, and disk stats | Computer: `ssh … on-server top` (every 2s with `--watch`). Server: reads `/proc/*`, disk usage, `docker stats --no-stream` |
+| `moin history` | Audit log of SSH and deploy changes | Computer: `ssh … on-server history`. Server: reads `history` table in `/var/lib/moin/state.db` (Go code) |
+| `moin web` | Opens local web UI on `127.0.0.1` | Computer: starts `127.0.0.1` HTTP server on a random port with a one-time URL token; spawns local `moin` CLI for actions |
+| `moin help` / `version` | Lists commands / prints version | Computer only; nothing remote |
+| `moin update` | Updates CLI, then every server | Computer: downloads release, verifies Ed25519 signature + SHA-256, runs `<temp> version`, replaces binary, then runs `moin server update` per server |
 
 ## app
 
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin app` | Lists apps and state | Server: `docker compose -p my-app ps --status running --quiet`, reads `app.json` |
-| `moin app deploy` | Deploys last commit | Laptop: `git archive --format=tar.gz HEAD` over `ssh`. Server: unpacks, resolves compose, backs up DBs if bucket set, builds, swaps or runs `up -d`, writes route ([Deploy steps](#deploy-steps)) |
-| `moin app deploy --image …` | Runs registry or local image | Server: `docker pull --quiet` (or laptop `docker save` piped over `ssh` into `docker load`), `docker tag` pin, swap or `up -d --remove-orphans --wait --wait-timeout 120` |
-| `moin app deploy --catalog …` | Runs a catalog app | Server: writes catalog `compose.yml` to `deploys/<n>/src`, pulls images, swaps or `up -d` |
-| `moin app rm` | Removes app and previews, keeps app volumes | Server: removes live preview containers and preview volumes, disconnects `moin-traefik`, `docker compose -p my-app down --rmi all --remove-orphans` (app volumes stay), deletes `deploys/`, `routes/my-app.yml`, `app.env`, deploy key, prunes unused moin networks |
-| `moin app logs` | Prints logs | Server: `docker compose -p my-app logs --no-color --timestamps --tail 200` (`--follow` adds `--follow`) |
-| `moin app history` | Lists deploys / deploy log | Server: reads `deploys/<n>/deploy.json` and `deploy.log` (Go code) |
-| `moin app rollback` | Runs an older deploy | Server: new deploy from `deploys/<old>/base.json` and pinned images, backs up DBs if bucket set, swaps or `up -d`, rewrites route |
-| `moin app stop` / `start` / `restart` | Stops, starts, or restarts app | Server: `stop` sets `stopped: true`; `start` runs `up -d --force-recreate`; `restart` swaps running single-service web apps or recreates |
-| `moin app exec -- <cmd>` | Runs command in container | Server: `docker compose -p my-app -f … exec [-T] <service> <cmd>` |
-| `moin app sql "<query>"` | Queries or writes DB | Server: Postgres `psql`, MySQL/MariaDB `mariadb`/`mysql`, SQLite Go code (read-only by default, 200 rows / `--limit` 10,000 / 16 MiB cap; `--write` backs up and uses a transaction) |
-| `moin app compose` | Exports standalone Compose | Server: rewrites `deploys/<n>/compose.json` and `base.json` with relative paths and Traefik (Go code) |
-| `moin app update` | Updates a catalog app | Server: updates `VERSION` in `app.env`, backs up DBs if bucket set, `docker compose pull`, swaps or `up -d` |
+| `moin app deploy` | Deploys latest committed `HEAD` and syncs `moin.yml` | Computer: checks `moin.yml` is clean in git, streams `git archive --format=tar.gz HEAD` over `ssh`. Server: unpacks, resolves compose, syncs `moin.yml`, backs up DBs if bucket set, builds, swaps or runs `up -d`, writes Traefik route ([Deploy steps](#deploy-steps)) |
+| `moin app deploy --image …` | Runs a registry or local Docker image with `moin.yml` | Server: `docker pull --quiet` (or computer `docker save` piped over `ssh` into `docker load`), `docker tag` digest pin, syncs `moin.yml`, swaps or runs `up -d --remove-orphans --wait --wait-timeout 120` |
+| `moin app rm` | Removes app, keeps volumes and backups | Server: disconnects `moin-traefik`, `docker compose -p my-app down --rmi all --remove-orphans` (app volumes stay), deletes `deploys/`, `routes/my-app.yml`, `app.env`, `deploy.key`, prunes unused moin networks |
+| `moin app logs` | Prints or follows container logs | Server: `docker compose -p my-app logs --no-color --timestamps --tail 200` (`--follow` adds `--follow`) |
+| `moin app history` | Lists deploys or shows a deploy log | Server: reads `deploys/<n>/deploy.json` and `deploy.log` (Go code) |
+| `moin app rollback` | Re-deploys an older build | Server: creates new deploy from `deploys/<old>/base.json` and pinned images, backs up DBs if bucket set, swaps or runs `up -d`, rewrites route |
+| `moin app stop` / `start` / `restart` | Stops, starts, or restarts app | Server: `stop` sets `stopped: true` and stops containers; `start` runs `up -d --force-recreate`; `restart` swaps running single-service web apps or recreates with pending env/password changes |
+| `moin app exec -- <cmd>` | Runs command inside a container | Server: `docker compose -p my-app -f … exec [-T] <service> <cmd>` |
+| `moin app compose` | Exports standalone Docker Compose | Server: rewrites `deploys/<n>/compose.json` and `base.json` with relative paths and `traefik:v3.8.3` config (Go code) |
 
 ### Deploy steps
 
-1. Unpacks archive to `apps/my-app/deploys/<n>/src` and resolves `deploys/<n>/compose.json` (compose, Dockerfile, or Railpack).
-2. Backs up databases when the server has a bucket, then runs `docker compose -p my-app -f … build`.
-3. Swaps a live single-service web app without downtime (below) or runs `docker compose -p my-app -f … up -d --remove-orphans --wait --wait-timeout 120`.
-4. Connects `moin-traefik` and writes `/var/lib/moin/routes/my-app.yml`.
+1. Unpacks `git archive HEAD` to `/var/lib/moin/apps/my-app/deploys/<n>/src`.
+2. Resolves `deploys/<n>/compose.json`: uses your `compose.yml` if present, otherwise generates a stateless Compose file from `Dockerfile`, `--image`, or `Railpack` (zero hidden mounts).
+3. Parses `moin.yml` and declaratively syncs `domains`, `service_domains`, `networks` (`docker network create --label moin.network=true`), `backups`/`keep`/`files` (into `/etc/moin/config.yml`), and `follow` (creating or removing `deploy.key` as needed).
+4. Backs up detected databases when the server has a bucket (`--no-backup` skips), then runs `docker compose -p my-app -f … build` (or pulls/pins images).
+5. Starts `traefik:v3.8.3` if needed, runs zero-downtime swap (below) or `docker compose -p my-app -f … up -d --remove-orphans --wait --wait-timeout 120`.
+6. Connects `moin-traefik` and writes `/var/lib/moin/routes/my-app.yml`, then scans services and mounted volumes for databases.
 
 ### Zero-downtime swap
 
-For a running single-service web app (no host ports, fixed `container_name`, shared networks, or helper changes):
+For a running web app (including multi-service stacks when only the main service changes, with no host `ports`, fixed `container_name`, shared networks, or helper changes):
 
 1. `docker compose -p my-app -f … up -d --no-recreate --no-deps --scale <main>=2 <main>`.
-2. Waits for healthcheck or TCP readiness; on failure prints 20 log lines, runs `docker rm -f <new>`, keeps old container live.
-3. Rewrites `/var/lib/moin/routes/my-app.yml`, waits until Traefik confirms the new route and active requests drain (up to 10 seconds), runs `docker stop <old>` and `docker rm <old>`.
+2. Waits for the container healthcheck or TCP readiness; on failure prints 20 log lines, runs `docker rm -f <new>`, and keeps the old container serving traffic.
+3. Rewrites `/var/lib/moin/routes/my-app.yml`, probes `moin-traefik` until the new route is active, waits for active requests to drain (up to 10 seconds), then runs `docker stop <old>` and `docker rm <old>`.
 
-### env
+### env, domain, network, password, follow, catalog
 
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin env` | Lists env var names | Server: reads keys of `apps/my-app/app.env` (Go code) |
-| `moin env set` / `rm` | Sets one or many (`--file` / `--file -`) or removes env vars | Laptop: reads value, `.env` file, or piped/pasted lines over stdin (never CLI args). Server: edits `apps/my-app/app.env` and records a pending change in `app.json` until `moin app restart` |
+| `moin env set` / `rm` | Sets one or many (`--file` / `--file -`) or removes env vars | Computer: reads secret value or `.env` lines over stdin (never CLI args). Server: edits `apps/my-app/app.env` and marks pending until `moin app restart` |
+| `moin domain` | Lists active domains | Server: reads `apps/my-app/app.json` (Go code). Edit `domains:` / `service_domains:` in `moin.yml` and run `moin app deploy` to change |
+| `moin network` | Lists private Docker networks | Server: reads `apps/*/app.json` (Go code; Docker networks labeled `moin.network=true`). Edit `networks:` in `moin.yml` and deploy to change |
+| `moin password` | Lists HTTP basic-auth users | Server: reads `app.json` (Go code) |
+| `moin password set` / `rm` | Sets or removes HTTP basic auth | Server: bcrypt-hashes password into `app.json` (pending until `moin app restart`, which updates `basicAuth` in `routes/my-app.yml`) |
+| `moin follow` | Lists followed git branches or image tags | Server: reads `app.json` (Go code). Edit `follow:` in `moin.yml` and deploy to change; daemon polls `git ls-remote` or registry `HEAD` every minute |
+| `moin catalog` | Lists the 8 built-in developer apps | Computer: prints list embedded in the `moin` binary; nothing remote |
 
-### domain
+## Database detection
 
-| `moin command` | What it does | What runs, natively |
-| --- | --- | --- |
-| `moin domain` | Lists domains | Server: reads `apps/my-app/app.json` (Go code) |
-| `moin domain add` / `rm` | Adds or removes domains | Server: updates `app.json` (pending until `moin app restart`, which writes `routes/my-app.yml`; Traefik watches it and gets Let's Encrypt certs in `traefik/acme.json`) |
+After every deploy (and periodically in `moin-daemon`), moin detects databases to back up using two deterministic rules:
 
-### network
-
-| `moin command` | What it does | What runs, natively |
-| --- | --- | --- |
-| `moin network` | Lists networks | Server: reads `apps/*/app.json` (Go code; Docker networks labeled `moin.network=true`) |
-| `moin network add` / `rm` | Connects or disconnects app | Server: `docker network create` / `connect --alias` / `disconnect` / `rm` (with last app) and updates `app.json` |
-
-### password
-
-| `moin command` | What it does | What runs, natively |
-| --- | --- | --- |
-| `moin password` | Lists basic-auth users | Server: reads `app.json` (Go code) |
-| `moin password set` / `rm` | Sets or removes basic auth | Server: bcrypt-hashes password into `app.json` (pending until `moin app restart`, which updates `basicAuth` in `routes/my-app.yml`) |
-
-### follow
-
-| `moin command` | What it does | What runs, natively |
-| --- | --- | --- |
-| `moin follow` | Lists followed repos/images | Server: reads `app.json` (Go code) |
-| `moin follow add --repo …` | Deploys new commits | Server: `ssh-keygen -t ed25519 -f apps/my-app/deploy.key` (laptop adds via `gh` if logged in). Daemon polls `git ls-remote` every minute, clones depth 1, archives, deploys |
-| `moin follow add --image …` | Deploys new image digests | Server: daemon checks tag digest via registry HTTPS `HEAD` every minute, pulls and deploys |
-| `moin follow rm` | Stops following | Server: clears `follow` in `app.json`, deletes `deploy.key` and `known_hosts` (kept while branch previews are still enabled) |
-
-### preview
-
-| `moin command` | What it does | What runs, natively |
-| --- | --- | --- |
-| `moin preview` | Lists active previews | Server: reads `preview` state in `app.json` (Go code) |
-| `moin preview add` / `rm` | Enables or removes previews | Server: daemon polls `git ls-remote` every minute, deploys non-base branches under `*.<domain>`, removes deleted branches (or removes all previews on `rm`) |
-
-### catalog
-
-| `moin command` | What it does | What runs, natively |
-| --- | --- | --- |
-| `moin catalog` | Lists built-in open source apps | Laptop: prints list embedded in binary; nothing remote |
+1. **Compose image allowlist:** Any service in `compose.yml` running a supported database image is registered for native logical dumps:
+   - PostgreSQL: `postgres`, `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb*`, `bitnami/postgresql`
+   - MySQL / MariaDB: `mysql`, `mariadb`, `bitnami/mysql`, `bitnami/mariadb`
+   - MongoDB: `mongo`, `bitnami/mongodb`
+   - ClickHouse: `clickhouse`, `clickhouse/clickhouse-server`, `bitnami/clickhouse`
+2. **100-byte SQLite header check:** moin walks every mounted volume declared in `compose.yml` (bind mounts and named Docker volumes) and reads the first 100 bytes of each regular file, matching the 16-byte `"SQLite format 3\0"` magic header and a valid SQLite page size. Deploys without `compose.yml` are strictly stateless with zero hidden mounts.
 
 ## server
 
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
-| `moin server` | Lists servers | Laptop: reads `~/.config/moin/servers`, runs `ssh … on-server apps` per server |
-| `moin server add <user@host>` | Adds server, installs moin | Laptop: `ssh`, updates `~/.config/moin/servers`. Server: installs Docker if missing, uploads verified `/usr/local/bin/moin`, starts `moin-daemon` ([steps below](#server-setup-and-securing)) |
-| `moin server create` | Creates VPS and installs moin | Laptop: calls provider HTTPS API with local token and SSH public key, waits for SSH, runs `moin server add` |
-| `moin server rm` | Forgets server locally | Laptop: checks over `ssh` that no apps are left (skipped with `--force`), then deletes the line from `~/.config/moin/servers`; server untouched |
-| `moin server update` | Updates one server | Laptop: sends binary over `ssh`. Server: checks `sha256sum -c` and `moin.new version`, moves to `/usr/local/bin/moin`, restarts `moin-daemon` |
-| `moin server secure` | Tailscale SSH, firewall, optional tunnel | Server: installs Tailscale + nftables, loads `inet moin` with 2-minute guard timer, optionally starts `moin-cloudflared` ([steps below](#server-setup-and-securing)) |
-| `moin server secure --tunnel off` | Reopens 80 and 443 | Server: `docker rm -f moin-cloudflared`, restarts `moin-traefik` on 80/443, rewrites `nft` rules |
+| `moin server` | Lists registered servers | Computer: reads `~/.config/moin/servers`, runs `ssh … on-server apps` per server |
+| `moin server add <user@host>` | Adds Linux VPS and installs moin | Computer: probes over `ssh`, updates `~/.config/moin/servers`. Server: installs Docker (`get.docker.com`) if missing, verifies and installs `/usr/local/bin/moin`, writes `name:` in `/etc/moin/config.yml`, enables `moin-daemon.service` |
+| `moin server rm` | Forgets server locally | Computer: verifies over `ssh` no apps remain (skipped with `--force`), deletes entry from `~/.config/moin/servers`; server untouched |
+| `moin server update` | Updates one server's binary | Computer: uploads binary over `ssh`. Server: verifies `sha256sum -c` and `moin.new version`, moves to `/usr/local/bin/moin`, restarts `moin-daemon` |
+| `moin server secure` | Tailscale SSH, `nftables`, optional tunnel | Server: installs `tailscale` and `nftables` if missing, loads `inet moin` (`/etc/moin/firewall.nft` + `moin-firewall.service`) with a 2-minute `systemd-run --on-active=120 /usr/local/bin/moin daemon unlock` guard timer, optionally starts `moin-cloudflared` on `moin-proxy` |
+| `moin server secure --tunnel off` | Reopens ports 80 and 443 | Server: `docker rm -f moin-cloudflared`, restarts `moin-traefik` (`traefik:v3.8.3`) on 80/443, rewrites `nft` rules |
 
-### Server setup and securing
-
-`moin server add` installs Docker (`get.docker.com`) if missing, verifies and installs `/usr/local/bin/moin`, writes `name:` in `/etc/moin/config.yml`, and enables `moin-daemon.service`.
-
-`moin server secure` installs Tailscale and `nftables` if missing, loads `inet moin` (`/etc/moin/firewall.nft` + `moin-firewall.service`), schedules `systemd-run --on-active=120 /usr/local/bin/moin daemon unlock` until Tailscale SSH confirms, and optionally starts `moin-cloudflared` on `moin-proxy`.
-
-### key
+### key, registry, daemon
 
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin key` / `add` / `rm` | Lists, adds, or removes SSH keys | Server: reads, appends validated plain public keys to, or removes lines from `/root/.ssh/authorized_keys` (Go code) |
-
-### registry
-
-| `moin command` | What it does | What runs, natively |
-| --- | --- | --- |
 | `moin registry` / `add` / `rm` | Lists, logs in, or logs out | Server: reads `/root/.docker/config.json`, or runs `docker login --password-stdin` / `docker logout` |
-
-### daemon
-
-| `moin command` | What it does | What runs, natively |
-| --- | --- | --- |
-| `moin daemon unlock` | Reopens port 22 | Server (root): rewrites `nft` rules without Tailscale-only SSH, enables `ssh`/`sshd`, clears `ssh_on_tailscale` |
-| `moin daemon uninstall` | Removes moin, keeps apps | Server (root): stops/deletes `moin-daemon`, deletes `inet moin` firewall and `moin-firewall.service`, enables `ssh`, deletes deploy keys and `/usr/local/bin/moin` |
-| `moin daemon uninstall --apps` | Removes moin and all apps | Server (root): above plus `docker compose down --volumes --rmi all`, removes `moin-traefik`, `moin-cloudflared`, networks, `/var/lib/moin`, `/etc/moin/config.yml`, `/etc/moin/backup.key` |
+| `moin daemon unlock` | Reopens public SSH port 22 | Server (root): rewrites `nft` rules without Tailscale-only SSH, enables `ssh`/`sshd`, clears `ssh_on_tailscale` |
+| `moin daemon uninstall` | Removes moin, keeps running apps | Server (root): stops/deletes `moin-daemon`, deletes `inet moin` firewall and `moin-firewall.service`, enables `ssh`, deletes deploy keys and `/usr/local/bin/moin` |
+| `moin daemon uninstall --apps` | Removes moin and all apps/data | Server (root): above plus `docker compose down --volumes --rmi all`, removes `moin-traefik`, `moin-cloudflared`, networks, `/var/lib/moin`, `/etc/moin/config.yml`, `/etc/moin/backup.key` |
 
 ## backup
 
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
-| `moin backup` | Lists backups, lock status, checks | Server: S3 API list + lock test (Go code). Laptop: also fetches moin cloud backups over HTTPS when signed in |
-| `moin backup add` | Takes a backup now | Server: `pg_dump -Fc`, `mariadb-dump`/`mysqldump` + gzip, `mongodump --archive --gzip`, ClickHouse `BACKUP ALL`, or SQLite `VACUUM INTO` + gzip; encrypts with post-quantum `age` and uploads |
-| `moin backup restore` | Restores a backup with undo | Server: saves undo copy, decrypts with `age`, runs `pg_restore` + rename, `mariadb`/`mysql`, `mongorestore`, ClickHouse `RESTORE ALL`, or atomic SQLite swap |
-| `moin backup download` | Downloads and decrypts locally | Server: streams encrypted backup over `ssh`. Laptop: decrypts with your key (Go code) |
-| `moin backup set` | Sets schedule, bucket, or key | Server: edits `backups`, `bucket`, or `backup_key.public` in `/etc/moin/config.yml` (key generated on laptop) |
-| `moin backup files on\|off` | Toggles app file backups | Server: sets `files:` in `config.yml`; daemon tars/gzips non-DB bind mounts and named volumes, encrypts with `age`, uploads `.tar.gz.age` to bucket |
-| `moin backup confirm` | Verifies your backup key | Laptop: streams one encrypted backup over `ssh`, decrypts locally, sets `backup_key.confirmed: true` |
+| `moin backup` | Lists backups, Object Lock status, and daily checks | Server: S3 API list + lock test (Go code). Computer: also fetches `moin cloud` backups over HTTPS when signed in |
+| `moin backup add` | Takes a backup immediately | Server: `pg_dump -Fc`, `mariadb-dump`/`mysqldump` + gzip, `mongodump --archive --gzip`, ClickHouse `BACKUP ALL`, SQLite `VACUUM INTO` + gzip, or `tar` + gzip (when `files: true` in `moin.yml`); encrypts with post-quantum `age` and uploads to S3 |
+| `moin backup restore` | Restores a backup with automatic undo copy | Server: saves undo copy, decrypts with `age`, runs `pg_restore` + rename, `mariadb`/`mysql`, `mongorestore`, ClickHouse `RESTORE ALL`, atomic SQLite swap, or tar extract |
+| `moin backup download` | Downloads and decrypts to your computer | Server: streams encrypted backup over `ssh`. Computer: decrypts locally with your `age` key (Go code) |
+| `moin backup set` | Sets S3 bucket or `age` backup key | Server: edits `bucket` or `backup_key.public` in `/etc/moin/config.yml` (key generated on your computer). Per-app `backups:`, `keep:`, and `files: true` are configured in `moin.yml` |
+| `moin backup confirm` | Verifies your saved `age` backup key | Computer: streams one encrypted backup over `ssh`, decrypts locally, sets `backup_key.confirmed: true` |
 
 ## cloud
 
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
-| `moin cloud` | Status, servers, plan | Laptop: `ssh … on-server apps` + HTTPS `GET` to `cloud.moin.run` with `~/.config/moin/cloud.json` |
-| `moin cloud billing` | Opens Stripe Checkout/Portal | Laptop: HTTPS `POST /api/cloud/billing`; nothing on server |
-| `moin cloud connect` / `disconnect` | Starts or stops server reporting | Laptop: registers/deletes server over HTTPS. Server: writes or removes `cloud:` in `/etc/moin/config.yml`; daemon sends 1-minute HTTPS reports |
-| `moin cloud logout` | Signs laptop out | Laptop: HTTPS `POST` logout and deletes `~/.config/moin/cloud.json` |
-| `moin cloud status` / `heartbeat` | Manages status pages and heartbeats | Laptop: HTTPS `GET`/`PUT`/`POST`/`DELETE` to `cloud.moin.run`; nothing on server |
-
-### alert
-
-| `moin command` | What it does | What runs, natively |
-| --- | --- | --- |
-| `moin alert` / `add` / `rm` | Lists, tests & saves, or removes alerts | Server: sends test HTTPS POST or TLS/STARTTLS email, then edits `alerts:` in `/etc/moin/config.yml` (Telegram chat discovery runs on laptop if `--chat-id` omitted) |
+| `moin cloud` | Shows connected servers, 30d uptime, and plan | Computer: `ssh … on-server apps` + HTTPS `GET` to `cloud.moin.run` with `~/.config/moin/cloud.json` |
+| `moin cloud billing` | Opens Stripe Checkout or Billing Portal | Computer: HTTPS `POST /api/cloud/billing`; nothing on server |
+| `moin cloud connect` / `disconnect` | Starts or stops server reporting and cloud backups | Computer: registers/deletes server over HTTPS. Server: writes or removes `cloud:` in `/etc/moin/config.yml`; daemon sends 1-minute HTTPS reports and uploads locked R2 backups |
+| `moin cloud logout` | Signs computer out of `moin cloud` | Computer: HTTPS `POST /api/cli/logout` and deletes `~/.config/moin/cloud.json` |
+| `moin alert` / `add` / `rm` | Lists, tests & saves, or removes alert channels | Server: sends test HTTPS POST or TLS/STARTTLS email, then edits `alerts:` in `/etc/moin/config.yml` (Telegram chat discovery runs on your computer if `--chat-id` is omitted) |

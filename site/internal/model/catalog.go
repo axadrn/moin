@@ -19,8 +19,6 @@ type CatalogEntry struct {
 	LogoType string
 }
 
-var CatalogCategories = []string{"AI", "Analytics", "Automation", "Monitoring", "Communication", "Websites", "Productivity", "Documents", "Reading", "Developer tools", "Security", "Marketing", "Finance", "Media"}
-
 var databaseNames = map[string]string{
 	"postgres": "Postgres", "sqlite": "SQLite",
 	"mysql": "MySQL", "mongodb": "MongoDB", "clickhouse": "ClickHouse",

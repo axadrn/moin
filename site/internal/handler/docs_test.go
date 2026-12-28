@@ -11,7 +11,7 @@ import (
 	"github.com/axadrn/moin/site/internal/service"
 )
 
-func TestDocsRootAndSectionFallbacks(t *testing.T) {
+func TestDocsRootFallbackAndGuidesNotFound(t *testing.T) {
 	files := fstest.MapFS{
 		"docs/getting-started.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Quickstart\ngroup: Docs\norder: 1\n---\n\n## One\n\n## Two\n"),
@@ -23,20 +23,20 @@ func TestDocsRootAndSectionFallbacks(t *testing.T) {
 	docs := service.NewDocs(files, false)
 	h := Docs(docs)
 
-	for _, tc := range []struct {
-		path string
-		want string
-	}{
-		{"/docs", "Quickstart"},
-		{"/docs/guides", "Next.js"},
-	} {
-		rec := httptest.NewRecorder()
-		h(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s = %d, want 200", tc.path, rec.Code)
-		}
-		if !strings.Contains(rec.Body.String(), `<h1 class="moin-title">`+tc.want+`</h1>`) {
-			t.Errorf("GET %s did not fall back to %q", tc.path, tc.want)
+	rec := httptest.NewRecorder()
+	h(rec, httptest.NewRequest(http.MethodGet, "/docs", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /docs = %d, want 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `<h1 class="moin-title">Quickstart</h1>`) {
+		t.Errorf("GET /docs did not fall back to Quickstart")
+	}
+
+	for _, path := range []string{"/docs/guides", "/docs/guides.md", "/docs/guides/deploy-nextjs"} {
+		rec = httptest.NewRecorder()
+		h(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
 		}
 	}
 }
@@ -45,9 +45,6 @@ func TestDocsIntroMarkdownEndpoints(t *testing.T) {
 	files := fstest.MapFS{
 		"docs/introduction.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Introduction\ngroup: Docs\norder: 0\n---\n\nDocs intro.\n"),
-		},
-		"docs/guides/introduction.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: Introduction\ngroup: Guides\norder: 0\n---\n\nGuides intro.\n"),
 		},
 	}
 	docs := service.NewDocs(files, false)
@@ -59,8 +56,6 @@ func TestDocsIntroMarkdownEndpoints(t *testing.T) {
 	}{
 		{"/docs.md", "# Docs"},
 		{"/docs/introduction.md", "Docs intro."},
-		{"/docs/guides.md", "Guides intro."},
-		{"/docs/guides/introduction.md", "Guides intro."},
 	} {
 		rec := httptest.NewRecorder()
 		h(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
@@ -76,19 +71,13 @@ func TestDocsIntroMarkdownEndpoints(t *testing.T) {
 	}
 }
 
-func TestDocsGroupedSidebarOrder(t *testing.T) {
+func TestDocsSidebarHasOnlyDocsGroup(t *testing.T) {
 	files := fstest.MapFS{
 		"docs/introduction.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Introduction\nnav: Introduction\ngroup: Docs\norder: 0\n---\n\nDocs intro.\n"),
 		},
 		"docs/getting-started.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Quickstart\ngroup: Docs\norder: 1\n---\n\nStart.\n"),
-		},
-		"docs/guides/introduction.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: Introduction\nnav: Introduction\ngroup: Guides\norder: 0\n---\n\nGuides intro.\n"),
-		},
-		"docs/guides/deploy-nextjs.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: Next.js\ngroup: Guides\norder: 1\n---\n\nNext.\n"),
 		},
 	}
 	docs := service.NewDocs(files, false)
@@ -100,15 +89,14 @@ func TestDocsGroupedSidebarOrder(t *testing.T) {
 		t.Fatalf("GET /docs = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	docsIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Docs</span>`)
-	guidesIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Guides</span>`)
-	if docsIdx < 0 || guidesIdx < 0 || !(docsIdx < guidesIdx) {
-		t.Fatalf("sidebar groups missing or out of order: docs=%d guides=%d", docsIdx, guidesIdx)
+	if !strings.Contains(body, `<div class="moin-sidebar-label"><span>Docs</span>`) {
+		t.Fatalf("sidebar missing Docs group")
 	}
-	for _, href := range []string{`href="/docs"`, `href="/docs/guides"`} {
-		if !strings.Contains(body, href) {
-			t.Errorf("grouped sidebar missing %s", href)
-		}
+	if strings.Contains(body, `<div class="moin-sidebar-label"><span>Guides</span>`) {
+		t.Errorf("sidebar rendered removed Guides group")
+	}
+	if !strings.Contains(body, `href="/docs"`) {
+		t.Errorf("sidebar missing /docs link")
 	}
 }
 
@@ -142,7 +130,7 @@ func TestRedirectTrailingSlashRejectsOpenRedirects(t *testing.T) {
 		want   string
 	}{
 		{"/docs/", "/docs"},
-		{"/docs/guides/?q=1", "/docs/guides?q=1"},
+		{"/docs/security/?q=1", "/docs/security?q=1"},
 		{"/docs/foo%20bar/", "/docs/foo%20bar"},
 	} {
 		t.Run("allow_"+tc.target, func(t *testing.T) {

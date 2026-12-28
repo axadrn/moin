@@ -9,5 +9,5 @@ func (a *apps) appOrigin(app string, record DeployRecord) string {
 	if record.Catalog != "" {
 		return "catalog"
 	}
-	return "laptop"
+	return "computer"
 }

@@ -20,7 +20,7 @@ func TestAppOrigin(t *testing.T) {
 	if err := writeState(a.appFile("catalog-app"), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeState(a.appFile("laptop-app"), App{Current: 1}); err != nil {
+	if err := writeState(a.appFile("computer-app"), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeState(a.appFile("follow-over-catalog"), App{
@@ -61,10 +61,10 @@ func TestAppOrigin(t *testing.T) {
 			want:   "catalog",
 		},
 		{
-			name:   "laptop",
-			app:    "laptop-app",
+			name:   "computer",
+			app:    "computer-app",
 			record: DeployRecord{Number: 1, Commit: "0123456789abcdef0123456789abcdef01234567"},
-			want:   "laptop",
+			want:   "computer",
 		},
 		{
 			name:   "active branch follow overrides catalog",

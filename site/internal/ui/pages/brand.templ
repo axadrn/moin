@@ -251,7 +251,7 @@ templ brandKit() {
 			@components.Fact(components.FactProps{Name: "Close every public TCP port", Note: "With Tailscale and a Cloudflare Tunnel.", Href: "/docs/security"})
 		</div>
 		@components.Compare(brandCompare())
-		@components.Terminal(components.TerminalProps{Title: "~/my-app · " + build.Name + " server create · " + build.Name + " app deploy · " + build.Name + " backup set", Lines: homeDeploy, Wrap: true})
+		@components.Terminal(components.TerminalProps{Title: "~/my-app · " + build.Name + " server add · " + build.Name + " app deploy · " + build.Name + " backup set", Lines: homeDeploy, Wrap: true})
 		@components.Stats() {
 			@components.Stat(components.StatProps{Label: "Brand colors", Value: "1"}) {
 				The ink.

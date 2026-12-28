@@ -78,8 +78,6 @@ func validateEntry(e model.CatalogEntry) error {
 	switch {
 	case e.Name == "" || e.Pitch == "":
 		return errors.New("name and pitch are required")
-	case !slices.Contains(model.CatalogCategories, e.Category):
-		return fmt.Errorf("category %q is none of %s", e.Category, strings.Join(model.CatalogCategories, ", "))
 	case !imagePattern.MatchString(e.Image):
 		return fmt.Errorf("image %q is not an image without a tag", e.Image)
 	case !strings.Contains(string(e.Compose), e.Image+":${"+catalogfiles.VersionVar+"}"):
@@ -90,14 +88,4 @@ func validateEntry(e model.CatalogEntry) error {
 		return errors.New("website must be an https:// link")
 	}
 	return nil
-}
-
-func SimilarEntries(entries []model.CatalogEntry, e model.CatalogEntry, n int) []model.CatalogEntry {
-	var similar []model.CatalogEntry
-	for _, other := range entries {
-		if other.Category == e.Category && other.Slug != e.Slug && len(similar) < n {
-			similar = append(similar, other)
-		}
-	}
-	return similar
 }

@@ -27,8 +27,6 @@ func (p *DocPage) URL() string {
 	switch p.Slug {
 	case "", "introduction":
 		return "/docs"
-	case "guides/introduction":
-		return "/docs/guides"
 	default:
 		return "/docs/" + p.Slug
 	}

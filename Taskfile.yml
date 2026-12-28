@@ -96,8 +96,3 @@ tasks:
     desc: Run moin cloud E2E on 2 throwaway servers (or SERVERS="ip1 ip2")
     cmds:
       - scripts/e2e/cloud.sh
-
-  e2e:starters:
-    desc: Run starter guide E2E on 2 throwaway servers (or SERVERS="ip1 ip2")
-    cmds:
-      - scripts/e2e/starters.sh

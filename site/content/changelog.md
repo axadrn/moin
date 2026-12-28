@@ -3,6 +3,41 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v2.0.0
+
+December 28, 2026
+
+**In short:** moin had grown too big and too hard to see through. `v2.0.0` removes the bloat and moves declarative app configuration into a committed `moin.yml` file in your repo. Every native Linux, SSH, Docker, Traefik, and nftables command moin runs is now documented openly in [What moin runs](/docs/what-moin-runs).
+
+### New
+- **Declarative `moin.yml` manifest**: Define `app`, `server`, `domains`, `service_domains`, `backups`, `keep`, `files`, `networks`, `follow`, and `image` in git so `moin app deploy` needs zero flags and every deploy stays reproducible.
+- **`moin init` wizard and catalog scaffolder**: Create or edit `moin.yml` interactively in any repo, or run `moin init --catalog <name>` to scaffold `moin.yml` and a plain `compose.yml` for a curated developer app.
+- **Ordered `domains` 301 redirects**: Listing both apex and `www` in `domains` now redirects automatically with 301 toward whichever domain you put first (`example.com` to `www.example.com`, or `www.example.com` to `example.com`).
+
+### Changed
+- **Clear developer language across site and docs**: Site and docs now name Linux VPS providers, SSH, Docker, Railpack, Traefik, nftables, S3, and all 6 supported database engines (SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse) directly.
+- **Visible `what-moin-runs` docs**: [What moin runs](/docs/what-moin-runs) is now linked in the main Docs navigation so you can inspect every underlying command moin executes on your computer and server.
+- **Curated developer catalog**: Narrowed the catalog to 8 developer apps (Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, and Infisical) in a flat list with no categories, scaffolded as standard `compose.yml` files.
+- **Read-only declarative views in TUI and `moin web`**: Both the terminal UI and local `moin web` display domains, networks, follow settings, and backup schedules read-only from `moin.yml`.
+
+### Fixed
+- **Pinned Traefik to `traefik:v3.8.3`**: Servers now pull `traefik:v3.8.3` on `moin update` so they receive security patches instead of staying stuck on an end-of-life `v3.6` image.
+
+### Removed
+- **`moin server create`**: Create your VPS directly at Hetzner, DigitalOcean, Vultr, Linode, Scaleway, UpCloud, or any 64-bit Linux host, then run `moin server add <user@host>`.
+- **`moin preview`**: Branch preview deploys are removed; deploy staging or review environments with a separate manifest and `moin app deploy --file moin.staging.yml`.
+- **`moin app sql`**: Removed in favor of running native database clients with `moin app exec --app <app> --server <server> -- <command>`.
+- **`moin cloud status` and `moin cloud heartbeat`**: Removed public status pages and cron heartbeats so `moin cloud` stays focused on 1-minute uptime checks, server offline alerts, and un-deletable off-site backups.
+- **`moin app update`**: Edit the image tag in your app's `compose.yml` and run `moin app deploy`.
+- **Imperative app settings commands**: Removed `moin domain add`/`rm`, `moin network add`/`rm`, `moin follow add`/`rm`, `moin backup files`, and per-app `moin backup set --every`/`--keep`; set them in `moin.yml` and run `moin app deploy` (read-only `moin domain`, `moin network`, and `moin follow` remain).
+- **43 homelab catalog apps**: Kept the 8 curated developer apps above; run any other self-hosted app with a standard `compose.yml` and `moin.yml`.
+- **`docs/basics` and `docs/guides`**: Removed the extra Basics and Guides doc tabs and folded essential reference material into the main Docs section.
+
+### Upgrade
+1. Run `moin init` inside each app repository to generate `moin.yml`, review any custom `domains`, `networks`, `follow`, `backups`, `keep`, or `files` settings, and commit `moin.yml` to git.
+2. Run `moin update` on your computer to upgrade the CLI and every server (including the `traefik:v3.8.3` proxy update).
+3. Run `moin app deploy` in each app repository so each server syncs with your committed `moin.yml`.
+
 ## v1.0.0
 
 December 26, 2026
