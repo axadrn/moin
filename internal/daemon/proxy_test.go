@@ -564,3 +564,19 @@ func TestWriteRoutesNoOpWhenUnchanged(t *testing.T) {
 		t.Fatalf("writeRoutes did not rewrite changed file: mtime = %v", info.ModTime())
 	}
 }
+
+func TestProxyImagePinnedPatch(t *testing.T) {
+	_, tag, ok := strings.Cut(proxyImage, ":v")
+	if !ok {
+		t.Fatalf("proxyImage = %q, want :vX.Y.Z tag", proxyImage)
+	}
+	parts := strings.Split(tag, ".")
+	if len(parts) != 3 {
+		t.Fatalf("proxyImage = %q, want pinned patch version vX.Y.Z", proxyImage)
+	}
+	for _, part := range parts {
+		if _, err := strconv.Atoi(part); err != nil {
+			t.Fatalf("proxyImage = %q, invalid version segment %q", proxyImage, part)
+		}
+	}
+}

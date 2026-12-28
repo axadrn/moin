@@ -117,7 +117,7 @@ func TestEnvFileOfTheServer(t *testing.T) {
 }
 
 func TestBuildTagsRefused(t *testing.T) {
-	reason, err := checkResolved(t, "services:\n  web:\n    build:\n      context: .\n      tags: ['traefik:v3.6']\n", nil)
+	reason, err := checkResolved(t, "services:\n  web:\n    build:\n      context: .\n      tags: ['traefik:v3.8.3']\n", nil)
 	if err != nil || !strings.Contains(reason, "tags is not allowed") {
 		t.Fatalf("reason = %q, err = %v", reason, err)
 	}

@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	proxyImage       = "traefik:v3.6"
+	proxyImage       = "traefik:v3.8.3"
 	routeProbeHost   = ourName + ".invalid"
 	routeProbePrefix = "/." + ourName + "-route/"
 )
