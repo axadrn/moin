@@ -141,10 +141,7 @@ func uninstallKeepApps(ctx context.Context, a *apps, dir string, appNames []stri
 		if err != nil {
 			return err
 		}
-		_, err = a.stopFollowing(app)
-		if err == nil {
-			err = a.removeDeployKey(app)
-		}
+		err = a.stopFollowing(app)
 		unlock()
 		if err != nil {
 			return err

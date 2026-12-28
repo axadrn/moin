@@ -12,7 +12,7 @@ See what each command runs natively on the server in [What moin runs](/docs/what
 
 ## One pattern
 
-1. **Every command is `moin <thing> <action>`.** Things are singular: `server`, `app`, `env`, `domain`, `network`, `password`, `follow`, `preview`, `catalog`, `backup`, `key`, `registry`, `alert`, `cloud`, `daemon`.
+1. **Every command is `moin <thing> <action>`.** Things are singular: `server`, `app`, `env`, `domain`, `network`, `password`, `follow`, `catalog`, `backup`, `key`, `registry`, `alert`, `cloud`, `daemon`.
 2. **The thing alone lists.** `moin domain` lists domains; `moin domain add` changes them.
 3. **Then the target value** (like `my-app.example.com`) and flags (`--app`, `--server`, optional long flags). Flags may come before or after the value.
 4. **Every app command names `--app` and `--server`.** Server commands name `--server`. moin never guesses from your folder. List commands show everything when flags are omitted, and narrow with `--server` (and `--app`).
@@ -88,12 +88,9 @@ Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `C
 | `moin app stop` | Stop the app (stays stopped after reboot; data stays). | `moin app stop --app shop --server web-1` |
 | `moin app start` | Start a stopped app. | `moin app start --app shop --server web-1` |
 | `moin app exec -- <command>` | Run a command in the app container (`--service db` picks another service). | `moin app exec --app shop --server web-1 -- ls` |
-| `moin app sql "<query>"` | Query the app database read-only (`--limit` up to 10,000, `--db <name>`, `--json`). [Look at your data](/docs/deploy#look-at-your-data) | `moin app sql "select count(*) from users" --app shop --server web-1` |
-| `moin app sql --tables` | List database tables. | `moin app sql --tables --app shop --server web-1` |
-| `moin app sql "<statement>" --write` | Change data in a transaction after asking (`--yes`) and backing up (`--no-backup` skips; undo with `--to before-sql`). | `moin app sql "delete from sessions" --write --app shop --server web-1` |
 | `moin app compose` | Print standalone Docker Compose file without secret values (`--json`). [Stop or remove](/docs/deploy#stop-or-remove) | `moin app compose --app shop --server web-1` |
 | `moin app update` | Update a [catalog](/docs/catalog#update-one) app (`--version`), backing up databases first when a bucket is set. | `moin app update --version 2.15.1 --app umami --server web-1` |
-| `moin app rm` | Remove containers, images, env, domains, and any live previews (with their preview volumes); keeps the app's own volumes and backups (`--yes`). [Stop or remove](/docs/deploy#stop-or-remove) | `moin app rm --app shop --server web-1` |
+| `moin app rm` | Remove containers, images, env, and domains; keeps the app's own volumes and backups (`--yes`). [Stop or remove](/docs/deploy#stop-or-remove) | `moin app rm --app shop --server web-1` |
 
 Apps following a branch reject manual folder deploys until you run `moin follow rm`. See [Deploy](/docs/deploy).
 
@@ -137,15 +134,7 @@ Apps following a branch reject manual folder deploys until you run `moin follow 
 | `moin follow` | List what each app follows (`--app`, `--server`, `--json`). | `moin follow --app shop --server web-1` |
 | `moin follow add --repo <url> --branch <name>` | Deploy each new commit on a branch (`--path <dir>` for a monorepo subfolder). [Deploy from CI](/docs/deploy#deploy-from-ci) | `moin follow add --repo git@github.com:you/shop.git --branch main --path apps/web --app shop --server web-1` |
 | `moin follow add --image <ref>` | Deploy whenever a CI-pushed image tag changes fingerprint. [Deploy from CI](/docs/deploy#deploy-from-ci) | `moin follow add --image ghcr.io/you/shop:main --app shop --server web-1` |
-| `moin follow rm` | Stop following and remove the deploy key unless previews are still enabled (`--yes`). | `moin follow rm --app shop --server web-1` |
-
-### preview
-
-| Command | What it does | Example |
-| --- | --- | --- |
-| `moin preview` | List active branch previews (`--app`, `--server`, `--json`). | `moin preview --app shop --server web-1` |
-| `moin preview add --domain <preview-domain>` | Deploy up to 10 non-base branches to `*.<preview-domain>` (`--repo <url>`, `--base <branch>` defaults to followed branch or `main`). [Preview deploys](/docs/deploy#preview-deploys) | `moin preview add --domain preview.example.com --repo git@github.com:you/shop.git --base main --app shop --server web-1` |
-| `moin preview rm` | Turn off previews and remove every preview app and its volumes (`--yes`). | `moin preview rm --app shop --server web-1` |
+| `moin follow rm` | Stop following and remove the deploy key (`--yes`). | `moin follow rm --app shop --server web-1` |
 
 ### catalog
 
@@ -159,7 +148,6 @@ Apps following a branch reject manual folder deploys until you run `moin follow 
 | --- | --- | --- |
 | `moin server` | List servers, moin version, and moin cloud status (`--json`). | `moin server --json` |
 | `moin server add <user@host>` | Add a server and install moin (`--name`, `--yes`). | `moin server add root@203.0.113.7 --name web-1` |
-| `moin server create` | Create a server at your provider and install moin (`--provider`, `--name`, `--place`, `--size`, `--key`, `--yes`, `--json`). | `moin server create --provider hetzner --name web-1 --place fsn1 --size cx23` |
 | `moin server rm` | Forget a server locally without changing it (stops if apps exist or unreachable; `--yes`). | `moin server rm --server web-1` |
 | `moin server rm --force` | Forget a server even if apps remain or it is unreachable. | `moin server rm --server web-1 --force` |
 | `moin server secure` | Close public SSH behind Tailscale, add nftables firewall, optional Cloudflare Tunnel. [Security](/docs/security) | `moin server secure --server web-1` |
@@ -167,7 +155,6 @@ Apps following a branch reject manual folder deploys until you run `moin follow 
 | `moin server update` | Update only this server to this CLI's version. | `moin server update --server web-1` |
 
 - `moin server add` accepts `user@host`, an IP, a tailnet name, or a `~/.ssh/config` host, and starts with no proxy until your first deploy ([Cloudflare Tunnel and the firewall](/docs/security#cloudflare-tunnel-and-the-firewall)).
-- `moin server create` supports `hetzner`, `digitalocean`, `vultr`, `linode`, `scaleway`, and `upcloud` (`HCLOUD_TOKEN`, `DIGITALOCEAN_ACCESS_TOKEN`, `VULTR_API_KEY`, `LINODE_TOKEN`, `SCW_SECRET_KEY`, `UPCLOUD_TOKEN`; tokens stay local and moin never deletes servers).
 
 ### key
 
@@ -226,12 +213,6 @@ After uninstalling on the server, run `moin cloud disconnect --server my-server`
 | `moin cloud connect` | Connect a server to [moin cloud](/docs/cloud). | `moin cloud connect --server web-1` |
 | `moin cloud disconnect` | Stop reporting (`--yes`). | `moin cloud disconnect --server web-1` |
 | `moin cloud logout` | Sign this computer out (servers keep reporting). [Sessions](/docs/cloud#sessions) | `moin cloud logout` |
-| `moin cloud status` | List public status pages (`--json`). [Public status pages](/docs/cloud#public-status-pages) | `moin cloud status --json` |
-| `moin cloud status add <slug>` | Create or update `https://status.moin.run/<slug>` (`--title`, `--domains <a,b>`, `--off`, `--on`, `--json`). | `moin cloud status add my-app --title "My App" --domains app.example.com,api.example.com` |
-| `moin cloud status rm <slug>` | Remove a status page (`--yes`). | `moin cloud status rm my-app` |
-| `moin cloud heartbeat` | List cron heartbeats (`--json`). [Cron heartbeats](/docs/cloud#cron-heartbeats) | `moin cloud heartbeat --json` |
-| `moin cloud heartbeat add <name>` | Create a heartbeat and print its ping URL once (`--every <1h>`, `--grace <5m>`, `--json`). | `moin cloud heartbeat add nightly-job --every 1d --grace 15m` |
-| `moin cloud heartbeat rm <name>` | Remove a cron heartbeat (`--yes`). | `moin cloud heartbeat rm nightly-job` |
 
 ### alert
 
@@ -248,7 +229,7 @@ After uninstalling on the server, run `moin cloud disconnect --server my-server`
 
 ## Scripts
 
-Every reading command except `moin backup download` takes `--json` (lists always serialize as JSON arrays). Write commands `moin app deploy`, `moin app rollback`, `moin backup add`, `moin backup restore`, `moin server create`, `moin cloud billing`, `moin cloud status add`, and `moin cloud heartbeat add` also accept `--json`, sending logs to stderr and JSON to stdout.
+Every reading command except `moin backup download` takes `--json` (lists always serialize as JSON arrays). Write commands `moin app deploy`, `moin app rollback`, `moin backup add`, `moin backup restore`, and `moin cloud billing` also accept `--json`, sending logs to stderr and JSON to stdout.
 
 Failed commands exit non-zero with a clear reason (`moin app exec` passes through the container exit code).
 
@@ -256,4 +237,4 @@ AI coding agents drive the CLI directly with `--json`, `--yes`, `CI=1`, and `moi
 
 ### Asking first
 
-Commands that delete, disconnect, overwrite, or set up a server (`rm`, `moin backup restore`, `moin app sql --write`, `moin backup set --new-key`, `moin cloud disconnect`, `moin daemon uninstall`, `moin env set --file`, `moin server add`, `moin server create`) ask `y/N` in a terminal. In scripts and agents, pass `--yes` or the command stops.
+Commands that delete, disconnect, overwrite, or set up a server (`rm`, `moin backup restore`, `moin backup set --new-key`, `moin cloud disconnect`, `moin daemon uninstall`, `moin env set --file`, `moin server add`) ask `y/N` in a terminal. In scripts and agents, pass `--yes` or the command stops.

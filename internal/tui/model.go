@@ -483,7 +483,7 @@ func (m *model) cloudServerNames() []string {
 }
 
 func (m *model) filteredCloudItems() []string {
-	items := []string{"", "@status", "@heartbeats"}
+	items := []string{""}
 	for _, name := range m.cloudServerNames() {
 		if m.matchesFilter(name) {
 			items = append(items, name)

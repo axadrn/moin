@@ -18,6 +18,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/config"
 	"github.com/axadrn/moin/cloud/internal/db"
 	"github.com/axadrn/moin/cloud/internal/handler"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/service"
 )
 
@@ -389,12 +390,13 @@ func TestCLIWorkspaceDomainUptimeChecks(t *testing.T) {
 		Servers []struct {
 			Name    string `json:"name"`
 			Domains []struct {
-				Name       string     `json:"name"`
-				State      string     `json:"state"`
-				OK         bool       `json:"ok"`
-				CheckedAt  *time.Time `json:"checked_at,omitempty"`
-				Checked    string     `json:"checked,omitempty"`
-				StatusCode int        `json:"status_code,omitempty"`
+				Name       string        `json:"name"`
+				State      string        `json:"state"`
+				OK         bool          `json:"ok"`
+				CheckedAt  *time.Time    `json:"checked_at,omitempty"`
+				Checked    string        `json:"checked,omitempty"`
+				StatusCode int           `json:"status_code,omitempty"`
+				Uptime     *model.Uptime `json:"uptime,omitempty"`
 			} `json:"domains"`
 		} `json:"servers"`
 	}
@@ -403,7 +405,7 @@ func TestCLIWorkspaceDomainUptimeChecks(t *testing.T) {
 		t.Fatalf("got = %+v", got)
 	}
 	up := got.Servers[0].Domains[0]
-	if up.Name != "up.example.com" || !up.OK || up.State != "up" || up.StatusCode != http.StatusOK || up.CheckedAt == nil || !up.CheckedAt.Equal(upAt) || up.Checked == "" {
+	if up.Name != "up.example.com" || !up.OK || up.State != "up" || up.StatusCode != http.StatusOK || up.CheckedAt == nil || !up.CheckedAt.Equal(upAt) || up.Checked == "" || up.Uptime == nil || up.Uptime.H24 != 100 {
 		t.Errorf("up domain = %+v", up)
 	}
 	down := got.Servers[0].Domains[1]

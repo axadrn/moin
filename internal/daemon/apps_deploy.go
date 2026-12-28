@@ -257,14 +257,6 @@ func (a *apps) newDeploy(start protocol.DeployStart, record *recorder) (*deployR
 	if err != nil {
 		return nil, err
 	}
-	preview, err := a.isPreview(start.App)
-	if err != nil {
-		return nil, err
-	}
-	if start.Source == "preview" || preview {
-		server.ServerAccess = false
-		server.Mounts = nil
-	}
 	dir := a.deployDir(start.App, start.Number)
 	kind := kindApply
 	if hasSource(start) || start.Image != "" {

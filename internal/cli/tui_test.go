@@ -69,7 +69,7 @@ func checkTUIShortcut(t *testing.T, commands []runner.Command, line string) {
 }
 
 func TestOnlyReadingCommandsRunWithoutAReview(t *testing.T) {
-	reading := []string{"", "server", "app", "app history", "app logs", "app sql", "app compose", "env", "domain", "network", "password", "follow", "preview", "catalog", "backup", "backup download", "key", "registry", "alert", "cloud", "cloud status", "cloud heartbeat", "top", "history", "version", "help"}
+	reading := []string{"", "server", "app", "app history", "app logs", "app compose", "env", "domain", "network", "password", "follow", "catalog", "backup", "backup download", "key", "registry", "alert", "cloud", "top", "history", "version", "help"}
 	for _, thing := range things {
 		for _, action := range thing.Actions {
 			name := strings.TrimSpace(thing.Name + " " + action.Name)
@@ -82,25 +82,22 @@ func TestOnlyReadingCommandsRunWithoutAReview(t *testing.T) {
 
 func TestConfirmTiersPropagateToRunnerCommands(t *testing.T) {
 	want := map[string]string{
-		"app rm":             "type",
-		"app rollback":       "type",
-		"server rm":          "type",
-		"backup restore":     "type",
-		"cloud disconnect":   "type",
-		"daemon uninstall":   "type",
-		"app restart":        "simple",
-		"app stop":           "simple",
-		"env rm":             "simple",
-		"domain rm":          "simple",
-		"password rm":        "simple",
-		"follow rm":          "simple",
-		"preview rm":         "simple",
-		"network rm":         "simple",
-		"key rm":             "simple",
-		"alert rm":           "simple",
-		"registry rm":        "simple",
-		"cloud status rm":    "simple",
-		"cloud heartbeat rm": "simple",
+		"app rm":           "type",
+		"app rollback":     "type",
+		"server rm":        "type",
+		"backup restore":   "type",
+		"cloud disconnect": "type",
+		"daemon uninstall": "type",
+		"app restart":      "simple",
+		"app stop":         "simple",
+		"env rm":           "simple",
+		"domain rm":        "simple",
+		"password rm":      "simple",
+		"follow rm":        "simple",
+		"network rm":       "simple",
+		"key rm":           "simple",
+		"alert rm":         "simple",
+		"registry rm":      "simple",
 	}
 	commands := cliCommands()
 	seen := map[string]string{}

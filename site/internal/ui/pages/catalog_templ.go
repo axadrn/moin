@@ -323,7 +323,7 @@ func Catalog(entries []model.CatalogEntry) templ.Component {
 		})
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
 			Title:       "Self-host open source apps on your own server",
-			Description: "Umami, n8n, Grafana, Nextcloud, Vaultwarden and more on your own server with one command. Every database backed up.",
+			Description: "Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, and Infisical on your own server with one command. Every database backed up.",
 			Path:        "/catalog",
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {

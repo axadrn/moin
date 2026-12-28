@@ -88,24 +88,6 @@ func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	state, err := a.load(app)
-	if err == nil && state.Preview != nil {
-		err = a.change(app, func(s *App) error {
-			s.Preview = nil
-			return nil
-		})
-	}
-	unlockApp()
-	if err != nil {
-		return nil, err
-	}
-	if err := a.removePreviewsOf(ctx, app); err != nil {
-		return nil, err
-	}
-	unlockApp, err = a.lockApp(app)
-	if err != nil {
-		return nil, err
-	}
 	defer unlockApp()
 	networks := a.networkList(app)
 	err = a.downProject(ctx, app, "--rmi", "all", "--remove-orphans")

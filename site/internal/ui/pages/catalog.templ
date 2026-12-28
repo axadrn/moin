@@ -32,7 +32,7 @@ templ Catalog(entries []model.CatalogEntry) {
 	{{ sections := catalogSections(entries) }}
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Self-host open source apps on your own server",
-		Description: "Umami, n8n, Grafana, Nextcloud, Vaultwarden and more on your own server with one command. Every database backed up.",
+		Description: "Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, and Infisical on your own server with one command. Every database backed up.",
 		Path:        "/catalog",
 	}) {
 		<main class="moin-page">

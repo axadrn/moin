@@ -288,19 +288,11 @@ func (m *model) appSettingsActions(app daemon.AppStatus) []detailAction {
 	if settings.Follow.Repo != "" || settings.Follow.Image != "" {
 		actions = append(actions, dangerAction("Remove follow", "follow rm", "follow rm"))
 	}
-	if app.PreviewOf == "" {
-		if settings.Preview != nil && settings.Preview.Domain != "" {
-			actions = append(actions, confirmAction("Disable previews", "preview rm", true, []string{"preview", "rm"}, app.Name))
-		} else {
-			actions = append(actions, action("Enable previews", "preview add", "preview add", true))
-		}
-	}
 	actions = append(actions, action("Add network", "network add", "network add", false))
 	for _, n := range settings.Networks {
 		actions = append(actions, confirmAction("Remove network: "+n.Name, "network rm", true, []string{"network", "rm", n.Name}, n.Name))
 	}
 	actions = append(actions,
-		action("SQL", "app sql", "app sql", true),
 		action("Run a command", "app exec", "app exec", true),
 		action("Compose", "app compose", "app compose", false),
 	)
@@ -314,7 +306,6 @@ func (m *model) serverActions() []detailAction {
 	s, ok := m.serverNamed(m.selectedServer)
 	if !ok {
 		return []detailAction{
-			action("Create server", "server create", "server create", true),
 			action("Add server", "server add", "server add", false),
 		}
 	}
@@ -342,7 +333,6 @@ func (m *model) serverActions() []detailAction {
 		return []detailAction{
 			action("Secure", "server secure", "server secure", true),
 			cloudAct,
-			action("Create server", "server create", "server create", true),
 			action("Add server", "server add", "server add", false),
 		}
 	}
@@ -447,12 +437,6 @@ func (m *model) selectedCloudServer() (state.CloudServerView, bool) {
 }
 
 func (m *model) cloudActions() []detailAction {
-	switch m.selectedCloud {
-	case "@status":
-		return m.cloudStatusActions()
-	case "@heartbeats":
-		return m.cloudHeartbeatActions()
-	}
 	openBackups := detailAction{
 		label: "Open Backups",
 		hint:  "view & restore in Backups tab",
@@ -477,28 +461,6 @@ func (m *model) cloudActions() []detailAction {
 		openBackups,
 		dangerAction("Sign out", "cloud logout", "cloud logout"),
 	}
-}
-
-func (m *model) cloudStatusActions() []detailAction {
-	actions := []detailAction{action("Add status page", "cloud status add", "cloud status add", true)}
-	for _, p := range m.cloud.StatusPages {
-		if p.Slug == "" {
-			continue
-		}
-		actions = append(actions, confirmAction("Remove: "+p.Slug, "cloud status rm", true, []string{"cloud", "status", "rm", p.Slug}, p.Slug))
-	}
-	return actions
-}
-
-func (m *model) cloudHeartbeatActions() []detailAction {
-	actions := []detailAction{action("Add heartbeat", "cloud heartbeat add", "cloud heartbeat add", true)}
-	for _, hb := range m.cloud.Heartbeats {
-		if hb.Name == "" {
-			continue
-		}
-		actions = append(actions, confirmAction("Remove: "+hb.Name, "cloud heartbeat rm", true, []string{"cloud", "heartbeat", "rm", hb.Name}, hb.Name))
-	}
-	return actions
 }
 
 func (m *model) cloudServerActions(srv state.CloudServerView, openBackups detailAction) []detailAction {

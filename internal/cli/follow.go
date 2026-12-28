@@ -24,7 +24,7 @@ var followThing = Thing{Name: "follow", Does: "Auto-deploy on every new commit o
 		{"image", "<ref>", "auto-deploy each new image under this tag, like ghcr.io/you/shop:main"},
 		flagApp, flagServer,
 	}, Check: checkFollow, Run: followSet},
-	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Stop auto-deploying and remove the deploy key (keeps it while previews are on)", Flags: []Flag{flagApp, flagServer, flagYes}, Run: followRm},
+	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Stop auto-deploying and remove the deploy key", Flags: []Flag{flagApp, flagServer, flagYes}, Run: followRm},
 }}
 
 func follow(ctx context.Context, c *Call) error {
@@ -236,11 +236,6 @@ func unfollow(ctx context.Context, server, app string, stdout io.Writer) error {
 	}
 	if f.Image != "" {
 		done(stdout, "%s no longer follows %s", app, f.Image)
-		return nil
-	}
-	if f.KeyKept {
-		done(stdout, "%s no longer follows %s", app, f.Branch)
-		note(stdout, "Previews still use the deploy key, so keep it.")
 		return nil
 	}
 	done(stdout, "%s no longer follows %s. The deploy key is gone from %s", app, f.Branch, server)

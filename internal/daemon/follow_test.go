@@ -169,31 +169,9 @@ func TestFollowPreservesPathAndClearsWithDot(t *testing.T) {
 	}
 }
 
-func TestUnfollowReportsKeyKeptWhenPreviewsActive(t *testing.T) {
+func TestUnfollowRemovesDeployKey(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
-	if err := writeState(a.appFile("shop"), App{
-		Current: 1,
-		Follow:  &Follow{Repo: "git@github.com:you/shop.git", Branch: "main"},
-		Preview: &Preview{Repo: "git@github.com:you/shop.git", Domain: "preview.example.com", Base: "main"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(a.deployKey("shop"), []byte("key"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	f, err := UnfollowOnServer(dir, "shop")
-	if err != nil {
-		t.Fatalf("UnfollowOnServer with preview: %v", err)
-	}
-	if !f.KeyKept {
-		t.Fatal("UnfollowOnServer with active preview must report KeyKept=true")
-	}
-	if !exists(a.deployKey("shop")) {
-		t.Fatal("UnfollowOnServer with active preview removed the deploy key")
-	}
-
 	if err := writeState(a.appFile("blog"), App{
 		Current: 1,
 		Follow:  &Follow{Repo: "git@github.com:you/blog.git", Branch: "main"},
@@ -204,15 +182,11 @@ func TestUnfollowReportsKeyKeptWhenPreviewsActive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f, err = UnfollowOnServer(dir, "blog")
-	if err != nil {
-		t.Fatalf("UnfollowOnServer without preview: %v", err)
-	}
-	if f.KeyKept {
-		t.Fatal("UnfollowOnServer without preview must report KeyKept=false")
+	if _, err := UnfollowOnServer(dir, "blog"); err != nil {
+		t.Fatalf("UnfollowOnServer: %v", err)
 	}
 	if exists(a.deployKey("blog")) {
-		t.Fatal("UnfollowOnServer without preview left the deploy key behind")
+		t.Fatal("UnfollowOnServer left the deploy key behind")
 	}
 }
 

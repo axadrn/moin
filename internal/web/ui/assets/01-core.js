@@ -113,7 +113,6 @@ const tabPaths = ["/", "/servers", "/backups", "/catalog", "/cloud"];
 const heavyCommands = new Set([
   "app logs",
   "app compose",
-  "app sql",
   "app exec",
   "app deploy",
   "app history",
@@ -122,7 +121,6 @@ const heavyCommands = new Set([
   "app start",
   "app stop",
   "server add",
-  "server create",
   "server update",
   "server secure",
   "backup set",
@@ -132,17 +130,13 @@ const heavyCommands = new Set([
   "follow add",
   "alert add",
   "cloud connect",
-  "cloud heartbeat",
-  "preview add",
 ]);
 
 const structuralCommands = new Set([
   "app rm",
   "app deploy",
   "server add",
-  "server create",
   "server rm",
-  "preview rm",
 ]);
 
 function isMacPlatform() {

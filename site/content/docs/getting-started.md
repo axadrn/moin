@@ -8,8 +8,6 @@ order: 1
 
 Put your first app online. You need a 64-bit Linux server (Intel or ARM) over SSH and an app in git. No account, and no Docker on your computer.
 
-New to servers? Start with [From zero to live](/docs/basics/from-zero-to-live).
-
 ```text
 ┌──────────────┐   ┌───────────────┐   ┌────────────────┐
 │ 1. Install   │──▶│ 2. Add server │──▶│ 3. Deploy      │

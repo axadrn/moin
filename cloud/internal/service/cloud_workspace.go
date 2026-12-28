@@ -151,15 +151,6 @@ func (w *WorkspaceCloud) Tick(ctx context.Context) {
 	w.dirty = w.dirty || len(alerts) > 0
 }
 
-func (w *WorkspaceCloud) AlertAll(m alert.Message) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	slog.Info("alert", "event", m.Event, "title", m.Title)
-	for _, d := range w.state.allDestinations(w.alerts) {
-		w.state.Unsent = append(w.state.Unsent, unsent{To: d, Message: m})
-	}
-}
-
 func (w *WorkspaceCloud) sendAll(ctx context.Context, todo []unsent) []unsent {
 	if len(todo) == 0 {
 		return nil

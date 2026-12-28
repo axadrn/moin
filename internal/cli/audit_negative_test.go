@@ -44,12 +44,10 @@ func FuzzAuditCallNeverLeaksSecretValues(f *testing.F) {
 			{"cloud", []string{"connect", secret}, true, true},
 			{"cloud-restore", []string{"https://r2.example.com/backup.tar.gz?sig=" + secret}, true, true},
 			{"restore", []string{"shop", "--to", "20261225T120000Z-123456", "--db", "main", "--from", "web-1", "--key-stdin", secret}, true, true},
-			{"sql", []string{"shop", "--write", "--db", "main", "INSERT INTO secrets VALUES ('" + secret + "')"}, true, true},
 			{"tailnet", []string{"up", secret}, true, true},
 			{"secure", nil, true, true},
 			{"secure", []string{"confirm"}, true, true},
 			{"secure", []string{secret}, false, true},
-			{"preview", []string{"set", "shop", "https://ada:" + secret + "@github.com/org/repo.git"}, true, false},
 		}
 
 		for _, tc := range cases {
@@ -111,12 +109,7 @@ func TestAuditReadVerbsNeverMutate(t *testing.T) {
 		{"password show", "password", []string{"show", "shop"}},
 		{"follow show", "follow", []string{"show", "shop"}},
 		{"follow check", "follow", []string{"check", "shop"}},
-		{"preview show", "preview", []string{"show", "shop"}},
-		{"preview check", "preview", []string{"check", "shop"}},
 		{"schedule without flags", "schedule", []string{"shop"}},
-		{"sql without write", "sql", []string{"shop"}},
-		{"sql tables without write", "sql", []string{"shop", "--tables"}},
-		{"sql db limit without write", "sql", []string{"shop", "--db", "main", "--limit", "50"}},
 		{"exec", "exec", []string{"shop", "--", "ls"}},
 	}
 

@@ -405,9 +405,6 @@ func (m *model) appRowState(key appKey, app daemon.AppStatus, change *run) strin
 		return m.backupChip(key)
 	}
 	stateText := terminal.State(app.State())
-	if app.PreviewOf != "" {
-		stateText += "  " + terminal.Dim.Render("preview")
-	}
 	if _, count, pending := m.pendingOf(key, app); pending {
 		label := "pending"
 		if count > 0 {
@@ -526,8 +523,6 @@ func (m *model) cloudRows(width int) []listRow {
 	rowW := max(width-2, 10)
 	rows := []listRow{
 		m.rowTarget(m.selectedCloud == "", terminal.Spread("Account & Plan", cloudBadge(m.cloud, m.cloudLoaded), rowW), width, rowTarget{kind: rowCloud, cloud: ""}),
-		m.rowTarget(m.selectedCloud == "@status", terminal.Spread("Status pages", cloudStatusPagesBadge(m.cloud, m.cloudLoaded), rowW), width, rowTarget{kind: rowCloud, cloud: "@status"}),
-		m.rowTarget(m.selectedCloud == "@heartbeats", terminal.Spread("Heartbeats", cloudHeartbeatsBadge(m.cloud, m.cloudLoaded), rowW), width, rowTarget{kind: rowCloud, cloud: "@heartbeats"}),
 	}
 	serverRows := m.cloudServerRows(width)
 	if len(serverRows) == 0 {
@@ -580,29 +575,6 @@ func cloudBadge(c state.CloudView, loaded bool) string {
 	default:
 		return terminal.Muted.Render("signed out")
 	}
-}
-
-func cloudStatusPagesBadge(c state.CloudView, loaded bool) string {
-	if !loaded {
-		return terminal.Muted.Render("…")
-	}
-	return terminal.Muted.Render(strconv.Itoa(len(c.StatusPages)))
-}
-
-func cloudHeartbeatsBadge(c state.CloudView, loaded bool) string {
-	if !loaded {
-		return terminal.Muted.Render("…")
-	}
-	overdue := 0
-	for _, hb := range c.Heartbeats {
-		if hb.State == "overdue" {
-			overdue++
-		}
-	}
-	if overdue > 0 {
-		return terminal.Failed(strconv.Itoa(overdue) + " overdue")
-	}
-	return terminal.Muted.Render(strconv.Itoa(len(c.Heartbeats)))
 }
 
 func (m *model) rowTarget(selected bool, text string, width int, target rowTarget) listRow {
@@ -905,37 +877,6 @@ func (m *model) appDeploysFacts(width int) []string {
 	return strings.Split(terminal.Table([]string{"DEPLOY", "STATE", "WHEN", "WHAT"}, rows, width), "\n")
 }
 
-func previewLines(p *state.PreviewView) []string {
-	if p == nil || p.Domain == "" {
-		return []string{fact("Preview", terminal.Muted.Render("off"))}
-	}
-	domainText := "*." + p.Domain
-	if p.Base != "" {
-		domainText += terminal.Muted.Render(" (base " + p.Base + ")")
-	}
-	lines := []string{fact("Preview", domainText)}
-	if p.Problem != "" {
-		lines = append(lines, fact("", terminal.Warning.Render(singleLine(p.Problem))))
-	}
-	for _, item := range p.Items {
-		urlStr := item.Domain
-		if urlStr != "" && !strings.HasPrefix(urlStr, "http://") && !strings.HasPrefix(urlStr, "https://") {
-			urlStr = "https://" + urlStr
-		}
-		detail := item.Branch
-		if urlStr != "" {
-			detail += "  " + lipgloss.NewStyle().Hyperlink(urlStr).Render(urlStr)
-		}
-		if item.Running {
-			detail += "  " + terminal.Done("running")
-		} else {
-			detail += "  " + terminal.Muted.Render("stopped")
-		}
-		lines = append(lines, fact("", detail))
-	}
-	return lines
-}
-
 func (m *model) appSettingsFacts(app daemon.AppStatus) []string {
 	entry, ok := m.appSettings[m.selected]
 	switch {
@@ -962,9 +903,6 @@ func (m *model) appSettingsFacts(app daemon.AppStatus) []string {
 	}
 	if entry.value.Follow.Problem != "" {
 		lines = append(lines, fact("", terminal.Warning.Render(singleLine(entry.value.Follow.Problem))))
-	}
-	if app.PreviewOf == "" {
-		lines = append(lines, previewLines(entry.value.Preview)...)
 	}
 	netNames := make([]string, 0, len(entry.value.Networks))
 	for _, n := range entry.value.Networks {
@@ -1000,9 +938,6 @@ func (m *model) appOverviewFacts(app daemon.AppStatus, width int) []string {
 		fact("URL", urlText),
 		fact("Source", source),
 	)
-	if app.PreviewOf != "" {
-		lines = append(lines, fact("Preview of", app.PreviewOf))
-	}
 	s, _ := m.serverNamed(m.selected.server)
 	return append(lines, needSection(s.status.AllNeeds(s.name), width)...)
 }
@@ -1052,9 +987,8 @@ func (m *model) emptyLines(width int) []string {
 			terminal.Bold.Render("Add a server first."),
 			rule(width),
 			"",
-			terminal.Muted.Render("Create one or connect one you already have:"),
+			terminal.Muted.Render("Connect a server over SSH:"),
 			"",
-			"  " + terminal.Accent.Render(build.Name+" server create"),
 			"  " + terminal.Accent.Render(build.Name+" server add root@<ip>"),
 		}
 	}
@@ -1435,22 +1369,6 @@ func (m *model) catalogPane(width int) []listRow {
 	return append(plainRows(head), m.renderActions(actions, width)...)
 }
 
-func (m *model) cloudSectionHead(title string, width int) ([]string, bool) {
-	lines := []string{
-		terminal.Bold.Render(title),
-		rule(width),
-		"",
-	}
-	if m.cloud.Error != "" {
-		lines = append(lines, terminal.Failed(singleLine(m.cloud.Error)), "")
-	}
-	if !m.cloud.SignedIn {
-		msg := cmp.Or(m.cloud.Message, "Not signed in to "+build.Name+" cloud.")
-		return append(lines, terminal.Wrap(terminal.Muted.Render(msg), width)...), false
-	}
-	return lines, true
-}
-
 func (m *model) cloudFacts(width int) []string {
 	if !m.cloudLoaded {
 		return []string{
@@ -1459,12 +1377,6 @@ func (m *model) cloudFacts(width int) []string {
 			"",
 			terminal.Spinner(m.frame) + " Checking " + build.Name + " cloud…",
 		}
-	}
-	switch m.selectedCloud {
-	case "@status":
-		return m.cloudStatusPagesFacts(width)
-	case "@heartbeats":
-		return m.cloudHeartbeatsFacts(width)
 	}
 	if srv, ok := m.selectedCloudServer(); ok {
 		return m.cloudServerFacts(srv, width)
@@ -1570,63 +1482,6 @@ func (m *model) cloudServerFacts(srv state.CloudServerView, width int) []string 
 	lines = append(lines, cloudOutagesLines(m.cloud.SignedIn, m.cloud.Error, state.FilterCloudOutages(m.cloud.Outages, srv.Name), "All clear. No outages on "+srv.Name+".", width)...)
 	lines = append(lines, cloudBackupsSummaryLines(state.FilterCloudBackups(m.cloud.Backups, srv.Name), m.cloud.KeepBackups, width)...)
 	return lines
-}
-
-func (m *model) cloudStatusPagesFacts(width int) []string {
-	lines, ok := m.cloudSectionHead(build.Name+" cloud · Status pages", width)
-	if !ok {
-		return lines
-	}
-	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Share one link to show live uptime for your sites."), width)...)
-	if len(m.cloud.StatusPages) == 0 {
-		return append(lines, "", terminal.Muted.Render("No status pages yet."))
-	}
-	rows := make([][]string, 0, len(m.cloud.StatusPages))
-	for _, p := range m.cloud.StatusPages {
-		title := cmp.Or(p.Title, terminal.Muted.Render("–"))
-		domains := joinOrMuted(p.Domains, "none")
-		st := terminal.Muted.Render("off")
-		if p.Enabled {
-			st = terminal.Done("public")
-		}
-		pageURL := terminal.Muted.Render("–")
-		if p.URL != "" {
-			pageURL = lipgloss.NewStyle().Hyperlink(p.URL).Render(p.URL)
-		}
-		rows = append(rows, []string{p.Slug, title, domains, st, pageURL})
-	}
-	lines = append(lines, "")
-	return append(lines, strings.Split(terminal.Table([]string{"NAME", "TITLE", "DOMAINS", "STATE", "URL"}, rows, width), "\n")...)
-}
-
-func (m *model) cloudHeartbeatsFacts(width int) []string {
-	lines, ok := m.cloudSectionHead(build.Name+" cloud · Heartbeats", width)
-	if !ok {
-		return lines
-	}
-	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Your scheduled jobs check in on time. If one is late, you get an alert."), width)...)
-	if len(m.cloud.Heartbeats) == 0 {
-		return append(lines, "", terminal.Muted.Render("No heartbeats yet."))
-	}
-	now := time.Now()
-	rows := make([][]string, 0, len(m.cloud.Heartbeats))
-	for _, hb := range m.cloud.Heartbeats {
-		every := human.HeartbeatSchedule(hb.EverySeconds, hb.GraceSeconds)
-		st := terminal.Done("ok")
-		switch hb.State {
-		case "overdue":
-			st = terminal.Failed("overdue")
-		case "waiting":
-			st = terminal.Muted.Render("waiting")
-		}
-		lastPing := terminal.Muted.Render("never")
-		if hb.LastPing != nil && !hb.LastPing.IsZero() {
-			lastPing = terminal.Muted.Render(human.Ago(*hb.LastPing, now))
-		}
-		rows = append(rows, []string{hb.Name, every, st, lastPing})
-	}
-	lines = append(lines, "")
-	return append(lines, strings.Split(terminal.Table([]string{"NAME", "EVERY", "STATE", "LAST PING"}, rows, width), "\n")...)
 }
 
 func cloudServerStatusText(s state.CloudServerView) string {

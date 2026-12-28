@@ -24,28 +24,12 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var cloudThing = Thing{Name: "cloud", Does: "Manage " + cloudName + " monitoring, status pages, and heartbeats", Actions: []Action{
+var cloudThing = Thing{Name: "cloud", Does: "Manage " + cloudName + " monitoring and backups", Actions: []Action{
 	{Reads: true, Does: "Show servers connected to " + cloudName + ", uptime, and your plan", Flags: []Flag{flagJSON}, Run: cloudList},
 	{Name: "billing", Does: "Open billing or manage your subscription in the browser", Flags: []Flag{flagNoOpen, flagJSON}, Run: cloudBilling},
 	{Name: "connect", Needs: []string{"server"}, Does: "Connect a server to " + cloudName + " (signs you in if needed)", Flags: []Flag{flagServer}, Run: cloudConnect},
 	{Name: "disconnect", Needs: []string{"server"}, Confirm: "type", AnyServer: true, Does: "Disconnect a server from " + cloudName, Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
 	{Name: "logout", Does: "Sign this computer out of " + cloudName, Run: cloudLogout},
-	{Name: "status", Reads: true, Does: "List public status pages in " + cloudName, Flags: []Flag{flagJSON}, Run: cloudStatusList},
-	{Name: "status add", Args: "<slug>", Asks: []Ask{{"Short name for the link, like my-app?", ""}}, Does: "Create or update a public status page", Flags: []Flag{
-		{"title", "<title>", "title shown on the status page"},
-		{"domains", "<a,b>", "comma-separated domains shown on the status page"},
-		{"off", "", "keep the status page unpublished"},
-		{"on", "", "publish the status page again"},
-		flagJSON,
-	}, Run: cloudStatusAdd},
-	{Name: "status rm", Args: "<slug>", Asks: []Ask{{"Which status page?", ""}}, Confirm: "simple", Does: "Remove a public status page", Flags: []Flag{flagYes}, Run: cloudStatusRemove},
-	{Name: "heartbeat", Reads: true, Does: "List cron heartbeats in " + cloudName, Flags: []Flag{flagJSON}, Run: cloudHeartbeatList},
-	{Name: "heartbeat add", Args: "<name>", Asks: []Ask{{"Name for this heartbeat, like nightly-job?", ""}}, Does: "Create a cron heartbeat and print its ping URL", Flags: []Flag{
-		{"every", "<1h>", "how often the job must ping, like 1h or 1d"},
-		{"grace", "<5m>", "grace period before alerting, like 5m"},
-		flagJSON,
-	}, Run: cloudHeartbeatAdd},
-	{Name: "heartbeat rm", Args: "<name>", Asks: []Ask{{"Which heartbeat?", ""}}, Confirm: "simple", Does: "Remove a cron heartbeat", Flags: []Flag{flagYes}, Run: cloudHeartbeatRemove},
 }}
 
 const cloudName = build.Name + " cloud"
@@ -194,13 +178,6 @@ func isHTMLResponse(contentType, body string) bool {
 	}
 	lower := strings.ToLower(strings.TrimSpace(body))
 	return strings.HasPrefix(lower, "<!") || strings.HasPrefix(lower, "<html")
-}
-
-func cloudLog(c *Call) io.Writer {
-	if c.JSON() {
-		return colors(os.Stderr)
-	}
-	return c.Stdout
 }
 
 func cloudCall(ctx context.Context, stdin io.Reader, out io.Writer, method, path string, body, result any) (int, error) {
@@ -381,42 +358,22 @@ type cloudBackup struct {
 	At       time.Time `json:"at"`
 }
 
-type cloudStatusPage struct {
-	Slug    string    `json:"slug"`
-	Title   string    `json:"title"`
-	Domains []string  `json:"domains"`
-	Enabled bool      `json:"enabled"`
-	Created time.Time `json:"created"`
-}
-
-type cloudHeartbeat struct {
-	Name         string    `json:"name"`
-	EverySeconds int       `json:"every_seconds"`
-	GraceSeconds int       `json:"grace_seconds"`
-	LastPing     time.Time `json:"last_ping,omitzero"`
-	Down         bool      `json:"down"`
-	DownSince    time.Time `json:"down_since,omitzero"`
-	Created      time.Time `json:"created"`
-}
-
 type cloudWorkspace struct {
-	Mail              string            `json:"mail"`
-	Status            string            `json:"status"`
-	Plan              string            `json:"plan"`
-	TrialEnds         *time.Time        `json:"trial_ends,omitempty"`
-	PaidUntil         *time.Time        `json:"paid_until,omitempty"`
-	TrialDaysLeft     int               `json:"trial_days_left,omitempty"`
-	Billing           string            `json:"billing"`
-	Storage           int64             `json:"storage"`
-	StorageLimit      int64             `json:"storage_limit"`
-	StorageBytes      int64             `json:"storage_bytes"`
-	StorageLimitBytes int64             `json:"storage_limit_bytes"`
-	KeepBackups       int               `json:"keep_backups"`
-	Servers           []cloudServer     `json:"servers"`
-	Outages           []cloudOutage     `json:"outages"`
-	Backups           []cloudBackup     `json:"backups"`
-	StatusPages       []cloudStatusPage `json:"status_pages"`
-	Heartbeats        []cloudHeartbeat  `json:"heartbeats"`
+	Mail              string        `json:"mail"`
+	Status            string        `json:"status"`
+	Plan              string        `json:"plan"`
+	TrialEnds         *time.Time    `json:"trial_ends,omitempty"`
+	PaidUntil         *time.Time    `json:"paid_until,omitempty"`
+	TrialDaysLeft     int           `json:"trial_days_left,omitempty"`
+	Billing           string        `json:"billing"`
+	Storage           int64         `json:"storage"`
+	StorageLimit      int64         `json:"storage_limit"`
+	StorageBytes      int64         `json:"storage_bytes"`
+	StorageLimitBytes int64         `json:"storage_limit_bytes"`
+	KeepBackups       int           `json:"keep_backups"`
+	Servers           []cloudServer `json:"servers"`
+	Outages           []cloudOutage `json:"outages"`
+	Backups           []cloudBackup `json:"backups"`
 }
 
 func trialDaysLeft(space cloudWorkspace, now time.Time) int {
@@ -576,12 +533,6 @@ func loadCloudWorkspace(ctx context.Context) *cloudWorkspace {
 	}
 	if space.Backups == nil {
 		space.Backups = []cloudBackup{}
-	}
-	if space.StatusPages == nil {
-		space.StatusPages = []cloudStatusPage{}
-	}
-	if space.Heartbeats == nil {
-		space.Heartbeats = []cloudHeartbeat{}
 	}
 	if space.StorageBytes == 0 {
 		space.StorageBytes = space.Storage

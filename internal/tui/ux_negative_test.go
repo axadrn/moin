@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -113,8 +112,6 @@ func TestTUIRendersCleanlyAtNarrowAndWideWidths(t *testing.T) {
 		{"backups", backupsTab, appOverviewSubTab, serverOverviewSubTab, ""},
 		{"catalog", catalogTab, appOverviewSubTab, serverOverviewSubTab, ""},
 		{"cloud/account", cloudTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"cloud/status", cloudTab, appOverviewSubTab, serverOverviewSubTab, "@status"},
-		{"cloud/heartbeats", cloudTab, appOverviewSubTab, serverOverviewSubTab, "@heartbeats"},
 		{"cloud/server", cloudTab, appOverviewSubTab, serverOverviewSubTab, "prod-01"},
 	}
 
@@ -152,22 +149,19 @@ func TestTUIRendersCleanlyAtNarrowAndWideWidths(t *testing.T) {
 	}
 }
 
-func TestTUIEmptyServerListAllowsCreateAndAddServer(t *testing.T) {
+func TestTUIEmptyServerListAllowsAddServer(t *testing.T) {
 	m := newModel(context.Background(), CLI{})
 	m.width, m.height = 100, 30
 	m.tab = serversTab
 
 	actions := m.serverActions()
-	if !slices.ContainsFunc(actions, func(a detailAction) bool { return a.label == "Create server" }) {
-		t.Fatalf("empty serverActions missing Create server: %+v", actions)
-	}
 	if !slices.ContainsFunc(actions, func(a detailAction) bool { return a.label == "Add server" }) {
 		t.Fatalf("empty serverActions missing Add server: %+v", actions)
 	}
 
 	screen := ansi.Strip(m.View().Content)
-	if !strings.Contains(screen, "Create server") || !strings.Contains(screen, "Add server") {
-		t.Fatalf("empty Servers view missing Create server / Add server:\n%s", screen)
+	if !strings.Contains(screen, "Add server") {
+		t.Fatalf("empty Servers view missing Add server:\n%s", screen)
 	}
 
 	keys := []tea.KeyPressMsg{
@@ -193,53 +187,5 @@ func TestTUIEmptyServerListAllowsCreateAndAddServer(t *testing.T) {
 	}
 	if m.tab != serversTab {
 		t.Fatalf("tab after full cycle = %d, want serversTab (%d)", m.tab, serversTab)
-	}
-}
-
-func TestTUIPreviewAppNeverOffersEnablePreviews(t *testing.T) {
-	m := testModel()
-	m.servers[0].status.Apps = []daemon.AppStatus{
-		{Name: "shop", Deploy: 5, Running: true},
-		{Name: "shop-pr-9", Deploy: 1, Running: true, PreviewOf: "shop"},
-	}
-	m.tab = appsTab
-	m.appTab = appSettingsSubTab
-
-	m.selected = appKey{server: "prod-01", app: "shop"}
-	m.appSettings[m.selected] = &subCache[state.AppSettings]{loaded: true}
-	parentActions := m.detailActions()
-	if !slices.ContainsFunc(parentActions, func(a detailAction) bool { return a.label == "Enable previews" }) {
-		t.Fatalf("parent app settings should offer Enable previews, got %+v", parentActions)
-	}
-
-	previewKey := appKey{server: "prod-01", app: "shop-pr-9"}
-	m.selected = previewKey
-	previewApp, ok := m.appStatus(previewKey)
-	if !ok {
-		t.Fatal("missing preview app in model")
-	}
-
-	settingsVariants := []state.AppSettings{
-		{},
-		{Preview: &state.PreviewView{Domain: "preview.example.com", Base: "main"}},
-	}
-	for _, sv := range settingsVariants {
-		m.appSettings[previewKey] = &subCache[state.AppSettings]{loaded: true, value: sv}
-		actions := m.detailActions()
-		for _, a := range actions {
-			if a.label == "Enable previews" || a.label == "Disable previews" {
-				t.Errorf("preview app must not offer %q in settings actions", a.label)
-			}
-		}
-		factsText := ansi.Strip(strings.Join(m.appFacts(previewApp, 90), "\n"))
-		if strings.Contains(factsText, "Preview") || strings.Contains(factsText, "preview.example.com") {
-			t.Errorf("preview app Settings must not render preview setup:\n%s", factsText)
-		}
-		m.width, m.height = 100, 30
-		m.focusDetail = true
-		screen := ansi.Strip(m.View().Content)
-		if strings.Contains(screen, "Enable previews") || strings.Contains(screen, "Disable previews") {
-			t.Errorf("preview app Settings screen must not show preview toggle:\n%s", screen)
-		}
 	}
 }

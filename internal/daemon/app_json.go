@@ -16,14 +16,10 @@ type App struct {
 	PendingCount   int                 `json:"pending_count,omitempty"`
 	Containers     map[string][]string `json:"containers,omitempty"`
 	Images         []string            `json:"images,omitempty"`
-	BeforeSQL      *sqlNote            `json:"before_sql,omitempty"`
 	Domains        []Domain            `json:"domains,omitempty"`
 	Networks       []Network           `json:"networks,omitempty"`
 	Password       *Password           `json:"password,omitempty"`
 	Follow         *Follow             `json:"follow,omitempty"`
-	Preview        *Preview            `json:"preview,omitempty"`
-	PreviewOf      string              `json:"preview_of,omitempty"`
-	Branch         string              `json:"branch,omitempty"`
 }
 
 func markPending(state *App, kind string) {

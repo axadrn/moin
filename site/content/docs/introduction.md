@@ -28,6 +28,5 @@ You run moin on your laptop over SSH. There is no web dashboard holding your key
 
 ## More
 
-- **New to servers?** Read [Basics](/docs/basics) for plain-English server fundamentals.
 - **Deploying a framework?** Follow [Guides](/docs/guides) for step-by-step walkthroughs.
-- **Ready-to-run apps?** Browse the [Catalog](/docs/catalog) for Umami, n8n, Grafana, Vaultwarden, and more.
+- **Ready-to-run apps?** Browse the [Catalog](/docs/catalog) for Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, and Infisical.

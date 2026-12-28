@@ -66,8 +66,6 @@ func onServer(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return printJSON(stdout, daemon.TopOnServer(ctx, dir))
 	case "history":
 		return onServerHistory(dir, args, stdout)
-	case "preview":
-		return onServerPreview(ctx, dir, args, stdin, stdout)
 	case "deploy":
 		return onServerDeploy(ctx, dir, args, stdin, stdout)
 	case "rollback":
@@ -114,8 +112,6 @@ func onServer(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return onServerRegistry(ctx, args, stdin, stdout)
 	case "password":
 		return onServerPassword(dir, args, stdin, stdout)
-	case "sql":
-		return onServerSQL(ctx, dir, args, stdin, stdout)
 	}
 	return fmt.Errorf("%s on this server does not know `on-server %s`: put the CLI's version here with `%s server update --server <server>`", build.Name, verb, build.Name)
 }

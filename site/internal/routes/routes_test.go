@@ -20,8 +20,8 @@ func TestPublicRoutes(t *testing.T) {
 		"/docs":                 http.StatusOK,
 		"/docs.md":              http.StatusOK,
 		"/docs/introduction.md": http.StatusOK,
-		"/docs/basics":          http.StatusOK,
-		"/docs/basics.md":       http.StatusOK,
+		"/docs/basics":          http.StatusNotFound,
+		"/docs/basics.md":       http.StatusNotFound,
 		"/docs/guides":          http.StatusOK,
 		"/docs/guides.md":       http.StatusOK,
 		"/docs/getting-started": http.StatusOK,
@@ -67,7 +67,6 @@ func TestPublicRoutes(t *testing.T) {
 
 	for path, wantLocation := range map[string]string{
 		"/docs/":               "/docs",
-		"/docs/basics/":        "/docs/basics",
 		"/docs/guides/":        "/docs/guides",
 		"/guides":              "/docs/guides",
 		"/guides/deploy-astro": "/docs/guides/deploy-astro",
@@ -162,7 +161,6 @@ func TestPublicRoutes(t *testing.T) {
 	}{
 		{"/docs", "https://moin.run/docs", "/docs/introduction.md", "/docs/getting-started", true},
 		{"/docs/guides", "https://moin.run/docs/guides", "/docs/guides/introduction.md", "/docs/guides/deploy-nextjs", true},
-		{"/docs/basics", "https://moin.run/docs/basics", "/docs/basics/introduction.md", "/docs/basics/from-zero-to-live", true},
 	} {
 		rec = httptest.NewRecorder()
 		req = httptest.NewRequest(http.MethodGet, check.path, nil)
@@ -179,9 +177,11 @@ func TestPublicRoutes(t *testing.T) {
 		}
 		docsIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Docs</span>`)
 		guidesIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Guides</span>`)
-		basicsIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Basics</span>`)
-		if docsIdx < 0 || guidesIdx < 0 || basicsIdx < 0 || !(docsIdx < guidesIdx && guidesIdx < basicsIdx) {
-			t.Errorf("GET %s did not render grouped sidebar in order Docs, Guides, Basics", check.path)
+		if docsIdx < 0 || guidesIdx < 0 || !(docsIdx < guidesIdx) {
+			t.Errorf("GET %s did not render grouped sidebar in order Docs, Guides", check.path)
+		}
+		if strings.Contains(body, `<div class="moin-sidebar-label"><span>Basics</span>`) {
+			t.Errorf("GET %s rendered removed Basics sidebar group", check.path)
 		}
 		if !strings.Contains(body, `href="`+check.path+`" class="moin-sidebar-link" aria-current="page">`) {
 			t.Errorf("GET %s did not highlight Introduction in sidebar", check.path)
@@ -243,7 +243,6 @@ func TestPublicRoutes(t *testing.T) {
 	sitemap := rec.Body.String()
 	for _, want := range []string{
 		"<loc>https://moin.run/docs</loc>",
-		"<loc>https://moin.run/docs/basics</loc>",
 		"<loc>https://moin.run/docs/guides</loc>",
 		"<loc>https://moin.run/docs/getting-started</loc>",
 	} {
@@ -253,6 +252,7 @@ func TestPublicRoutes(t *testing.T) {
 	}
 	for _, unwanted := range []string{
 		"<loc>https://moin.run/docs/introduction</loc>",
+		"<loc>https://moin.run/docs/basics</loc>",
 		"<loc>https://moin.run/docs/basics/introduction</loc>",
 		"<loc>https://moin.run/docs/guides/introduction</loc>",
 	} {

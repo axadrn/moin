@@ -726,14 +726,6 @@ func (b *backups) checkIfDue(ctx context.Context, app string, database protocol.
 
 func (b *backups) searchDatabases(ctx context.Context) {
 	for _, app := range b.apps.names() {
-		preview, err := b.apps.isPreview(app)
-		if err != nil {
-			slog.Warn("read app state", "app", app, "error", err)
-			continue
-		}
-		if preview {
-			continue
-		}
 		b.apps.findNewDatabases(ctx, app)
 	}
 }
@@ -988,14 +980,6 @@ func (b *backups) running(ctx context.Context) map[string][]protocol.Database {
 	}
 	found := map[string][]protocol.Database{}
 	for _, app := range b.apps.names() {
-		preview, err := b.apps.isPreview(app)
-		if err != nil {
-			slog.Warn("read app state", "app", app, "error", err)
-			continue
-		}
-		if preview {
-			continue
-		}
 		databases := b.databases(ctx, app)
 		if len(databases) > 0 || len(b.cannotBackUp(app)) > 0 {
 			found[app] = databases

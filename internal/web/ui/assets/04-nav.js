@@ -30,7 +30,7 @@ function reloadTarget(args) {
   if (cmd === "server rm") {
     return withParam("/servers", "refresh", "1");
   }
-  if (cmd === "app rm" || cmd === "preview rm") {
+  if (cmd === "app rm") {
     return withParam("/", "refresh", "1");
   }
   return withParam(location.href, "refresh", "1");

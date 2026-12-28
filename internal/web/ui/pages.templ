@@ -11,7 +11,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/docsurl"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/provider"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/internal/web/model"
 )
@@ -91,7 +90,6 @@ type CloudPageProps struct {
 	PageProps
 	Cloud      model.CloudView
 	Selected   string
-	View       string
 	Loading    bool
 	LazyURL    string
 	RefreshURL string
@@ -522,7 +520,7 @@ templ appsMaster(servers []model.ServerView, selServer, selApp string) {
 								data-item-app={ app.Name }
 								data-item-name={ app.Name }
 								data-item-meta={ srv.Name }
-								data-search={ strings.ToLower(srv.Name + " " + app.Name + " " + app.Catalog + " " + app.Origin + " " + appPreviewSearch(app)) }
+								data-search={ strings.ToLower(srv.Name + " " + app.Name + " " + app.Catalog + " " + app.Origin) }
 								if srv.Name == selServer && app.Name == selApp {
 									aria-current="true"
 								}
@@ -532,9 +530,6 @@ templ appsMaster(servers []model.ServerView, selServer, selApp string) {
 									<span class="moin-sidebar-link-text">{ app.Name }</span>
 								</span>
 								<span class="moin-row moin-none-flex" data-gap="1">
-									if app.PreviewOf != "" {
-										<span class="moin-master-tag" title={ "Preview of " + app.PreviewOf }>preview</span>
-									}
 									<span
 										class="moin-master-tag"
 										data-pending-tag
@@ -564,7 +559,6 @@ templ ServersPage(p ServersPageProps) {
 	@webShell(p.PageProps, "Servers") {
 		@components.Header(components.HeaderProps{Title: "Servers"}) {
 			<div class="moin-row" data-gap="2">
-				@modalButton("Create server", "", createServerModal())
 				@modalButton("Add server", components.Primary, addServerModal())
 			</div>
 		}
@@ -645,7 +639,6 @@ templ ServerDetailPage(p ServerPageProps) {
 	@webShell(p.PageProps, p.Pane.Server.Name) {
 		@components.Header(components.HeaderProps{Title: "Servers"}) {
 			<div class="moin-row" data-gap="2">
-				@modalButton("Create server", "", createServerModal())
 				@modalButton("Add server", components.Primary, addServerModal())
 			</div>
 		}
@@ -1017,9 +1010,6 @@ templ ServerSubTabBody(p ServerPaneProps) {
 										@components.Cell() {
 											<div class="moin-row" data-gap="2">
 												@components.Status(components.StatusProps{State: appState(app), Text: app.Name})
-												if app.PreviewOf != "" {
-													<span class="moin-badge">preview</span>
-												}
 											</div>
 										}
 										@components.Cell() {
@@ -1107,9 +1097,6 @@ templ AppDetailPane(p AppPaneProps) {
 			<div class="moin-stack" data-gap="1">
 				<div class="moin-row" data-gap="2" data-wrap>
 					<h2 class="moin-heading">{ p.App.Name }</h2>
-					if p.App.PreviewOf != "" {
-						<span class="moin-badge" title={ "Preview of " + p.App.PreviewOf }>preview</span>
-					}
 				</div>
 				if hasPending(p.App) {
 					<p class="moin-small moin-muted">{ pendingHeaderLine(p.App) }</p>
@@ -1298,22 +1285,8 @@ templ AppSubTabBody(p AppPaneProps) {
 						@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Follow: " + p.Settings.Follow.Problem})
 					}
 				}
-				if p.App.PreviewOf == "" {
-					@appPreviewsCard(p.App.Server, p.App.Name, p.Settings.Follow, p.Settings.Preview)
-				}
 				@components.Card(components.CardProps{Title: "Tools"}) {
 					@components.Rows(components.RowsProps{Head: []string{"Tool", "About", "Action"}, HideHead: true, Wide: 2}) {
-						@components.Row(components.RowProps{}) {
-							@components.Cell() {
-								{ "Database SQL" }
-							}
-							@components.Cell() {
-								<span class="moin-muted">Run a query on the app's database</span>
-							}
-							@components.Cell() {
-								@modalButton("Open", "", sqlModal(p.App.Server, p.App.Name))
-							}
-						}
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
 								{ "Container command" }
@@ -1391,11 +1364,6 @@ templ AppSubTabBody(p AppPaneProps) {
 								}
 							} else {
 								<span class="moin-muted">none</span>
-							}
-						}
-						if p.App.PreviewOf != "" {
-							@components.Value(components.ValueProps{Name: "Preview of"}) {
-								<a class="moin-link" href={ templ.SafeURL("/servers/" + p.App.Server + "/apps/" + p.App.PreviewOf) }>{ p.App.PreviewOf }</a>
 							}
 						}
 						@components.Value(components.ValueProps{Name: "Source"}) {
@@ -1805,7 +1773,7 @@ templ CloudPage(p CloudPageProps) {
 			if p.Loading {
 				@lazyCard(p.LazyURL, build.Name+" cloud", "Loading "+build.Name+" cloud…")
 			} else {
-				@CloudContent(p.Cloud, p.Selected, p.View)
+				@CloudContent(p.Cloud, p.Selected)
 			}
 		</div>
 	}
@@ -1898,9 +1866,8 @@ templ cloudBackupsSummaryCard(backups []model.CloudBackupView, keepDays int) {
 	}
 }
 
-templ CloudContent(cloud model.CloudView, selected, rawView string) {
+templ CloudContent(cloud model.CloudView, selected string) {
 	{{ selectedSrv, hasSelectedSrv := findCloudServer(cloud.Servers, selected) }}
-	{{ view := NormalizeCloudView(rawView) }}
 	<div class="moin-split">
 		@components.Sidebar(components.SidebarProps{Label: "Cloud menu", Card: true, Class: "moin-master"}) {
 			<input type="search" class="moin-master-search" placeholder="Filter cloud…" autocomplete="off" data-master-filter/>
@@ -1910,7 +1877,7 @@ templ CloudContent(cloud model.CloudView, selected, rawView string) {
 					class="moin-sidebar-link"
 					data-master-item
 					data-search="account plan billing"
-					if !hasSelectedSrv && view == "" {
+					if !hasSelectedSrv {
 						aria-current="true"
 					}
 				>
@@ -1930,42 +1897,6 @@ templ CloudContent(cloud model.CloudView, selected, rawView string) {
 						<span class="moin-sidebar-link-meta moin-failed">error</span>
 					} else {
 						<span class="moin-sidebar-link-meta">signed out</span>
-					}
-				</a>
-				<a
-					href="/cloud?view=status"
-					class="moin-sidebar-link"
-					data-master-item
-					data-search="status pages public"
-					if !hasSelectedSrv && view == "status" {
-						aria-current="true"
-					}
-				>
-					<span class="moin-sidebar-link-main">
-						@components.Dot(components.DotProps{State: cloudStatusPagesDotState(cloud.StatusPages)})
-						<span class="moin-sidebar-link-text">Status pages</span>
-					</span>
-					if len(cloud.StatusPages) > 0 {
-						<span class="moin-sidebar-link-meta moin-digits">{ strconv.Itoa(len(cloud.StatusPages)) }</span>
-					}
-				</a>
-				<a
-					href="/cloud?view=heartbeats"
-					class="moin-sidebar-link"
-					data-master-item
-					data-search="heartbeats cron jobs"
-					if !hasSelectedSrv && view == "heartbeats" {
-						aria-current="true"
-					}
-				>
-					<span class="moin-sidebar-link-main">
-						@components.Dot(components.DotProps{State: cloudHeartbeatsDotState(cloud.Heartbeats)})
-						<span class="moin-sidebar-link-text">Heartbeats</span>
-					</span>
-					if hasOverdueHeartbeat(cloud.Heartbeats) {
-						<span class="moin-sidebar-link-meta moin-failed">overdue</span>
-					} else if len(cloud.Heartbeats) > 0 {
-						<span class="moin-sidebar-link-meta moin-digits">{ strconv.Itoa(len(cloud.Heartbeats)) }</span>
 					}
 				</a>
 			}
@@ -2074,101 +2005,6 @@ templ CloudContent(cloud model.CloudView, selected, rawView string) {
 				}
 				if cloud.SignedIn && cloud.Error == "" {
 					@cloudBackupsSummaryCard(model.FilterCloudBackups(cloud.Backups, selectedSrv.Name), cloud.KeepBackups)
-				}
-			} else if view == "status" {
-				@components.Card(components.CardProps{Title: "Status pages", Action: cardActionsWithDocs(docsurl.URL("status-pages"), modalButton("Add status page", "", addStatusPageModal()))}) {
-					<p class="moin-text moin-muted">Public pages showing live uptime for your sites.</p>
-					if cloud.Error != "" {
-						@components.Empty() {
-							Could not check status pages.
-						}
-					} else if len(cloud.StatusPages) == 0 {
-						@components.Empty() {
-							if !cloud.SignedIn && cloud.Message != "" {
-								{ cloud.Message }
-							} else {
-								No status pages yet.
-							}
-						}
-					} else {
-						@components.Table(components.TableProps{}) {
-							@components.TableHead([]string{"Page", "Domains", "State", "URL", ""})
-							<tbody>
-								for _, page := range cloud.StatusPages {
-									@components.TableRow(nil) {
-										<td>
-											<div class="moin-stack" data-gap="1">
-												<span class="moin-strong">{ page.Slug }</span>
-												if page.Title != "" && page.Title != page.Slug {
-													<span class="moin-small moin-muted">{ page.Title }</span>
-												}
-											</div>
-										</td>
-										<td>
-											if len(page.Domains) > 0 {
-												<span class="moin-muted">{ strings.Join(page.Domains, ", ") }</span>
-											} else {
-												<span class="moin-muted">none</span>
-											}
-										</td>
-										<td>
-											if page.Enabled {
-												@components.Status(components.StatusProps{State: components.StateLive, Text: "public"})
-											} else {
-												@components.Status(components.StatusProps{State: components.StateIdle, Text: "off"})
-											}
-										</td>
-										<td>
-											if safe := safeWebURL(page.URL); safe != "" {
-												<a class="moin-link" href={ templ.SafeURL(safe) } target="_blank" rel="noopener">{ page.URL }</a>
-											} else {
-												<span class="moin-muted">–</span>
-											}
-										</td>
-										<td class="moin-right">
-											@confirmButton("Remove", components.Danger, removeStatusPageConfirm(page.Slug))
-										</td>
-									}
-								}
-							</tbody>
-						}
-					}
-				}
-			} else if view == "heartbeats" {
-				@components.Card(components.CardProps{Title: "Heartbeats", Action: cardActionsWithDocs(docsurl.URL("heartbeats"), modalButton("Add heartbeat", "", addHeartbeatModal()))}) {
-					<p class="moin-text moin-muted">Alerts you when a scheduled job misses its check-in.</p>
-					if cloud.Error != "" {
-						@components.Empty() {
-							Could not check heartbeats.
-						}
-					} else if len(cloud.Heartbeats) == 0 {
-						@components.Empty() {
-							if !cloud.SignedIn && cloud.Message != "" {
-								{ cloud.Message }
-							} else {
-								No heartbeats yet.
-							}
-						}
-					} else {
-						@components.Table(components.TableProps{}) {
-							@components.TableHead([]string{"Name", "Schedule", "State", "Last ping", ""})
-							<tbody>
-								for _, hb := range cloud.Heartbeats {
-									@components.TableRow(nil) {
-										<td><span class="moin-strong">{ hb.Name }</span></td>
-										<td><span class="moin-muted moin-digits">{ human.HeartbeatSchedule(hb.EverySeconds, hb.GraceSeconds) }</span></td>
-										<td>
-											@components.Status(components.StatusProps{State: heartbeatState(hb), Text: heartbeatStateText(hb)})
-										</td>
-										<td><span class="moin-muted">{ heartbeatLastPing(hb) }</span></td>
-										<td class="moin-right">
-											@confirmButton("Remove", components.Danger, removeHeartbeatConfirm(hb.Name))
-										</td>
-									}
-								}
-							</tbody>
-						}
-					}
 				}
 			} else {
 				if cloud.SignedIn {
@@ -2354,51 +2190,6 @@ func addServerModal() actionModal {
 		Fields: []modalField{
 			{Label: "Address", Placeholder: "root@203.0.113.10", Required: true},
 			{Label: "Server name", Placeholder: "my-server", Flag: "name", Hint: "Optional name for this server."},
-		},
-	}
-}
-
-func createServerModal() actionModal {
-	return actionModal{
-		Title:   "Create server",
-		Note:    "Create a new server at your cloud provider and set up " + build.Name + ". You'll be asked for your API token if needed.",
-		Submit:  "Create server",
-		Command: []string{"server", "create"},
-		Fields: []modalField{
-			{Label: "Provider", Value: provider.Names[0], Flag: "provider", Kind: "select", Options: provider.Names, Hint: "Where to create the server."},
-			{Label: "Server name", Placeholder: "my-server", Flag: "name", Hint: "Optional. You'll be asked if left blank."},
-			{Label: "Location", Placeholder: "fsn1", Flag: "place", Hint: "Optional region, like fsn1."},
-			{Label: "Size", Placeholder: "cx22", Flag: "size", Hint: "Optional server size, like cx22."},
-			{Label: "Public SSH key", Placeholder: "~/.ssh/id_ed25519.pub", Flag: "key", Hint: "Optional. Uses ~/.ssh/id_ed25519.pub by default."},
-		},
-	}
-}
-
-func addStatusPageModal() actionModal {
-	return actionModal{
-		Title:   "Add status page",
-		Note:    "Create or update a public status page.",
-		Submit:  "Save status page",
-		Command: []string{"cloud", "status", "add"},
-		Fields: []modalField{
-			{Label: "Page name", Placeholder: "my-app", Required: true, Hint: "Short URL name, like my-app."},
-			{Label: "Title", Placeholder: "My App", Flag: "title"},
-			{Label: "Domains", Placeholder: "my-app.example.com, api.example.com", Flag: "domains", Hint: "Domains to show, separated by commas."},
-			{Label: "Keep private (unpublished)", Flag: "off", Kind: "checkbox"},
-		},
-	}
-}
-
-func addHeartbeatModal() actionModal {
-	return actionModal{
-		Title:   "Add heartbeat",
-		Note:    "Get alerted if a scheduled job stops checking in. The ping URL is shown once in the output.",
-		Submit:  "Create heartbeat",
-		Command: []string{"cloud", "heartbeat", "add"},
-		Fields: []modalField{
-			{Label: "Name", Placeholder: "nightly-job", Required: true},
-			{Label: "Every", Placeholder: "1h", Value: "1h", Flag: "every", Required: true, Hint: "How often the job pings, like 15m, 1h, or 1d."},
-			{Label: "Grace period", Placeholder: "5m", Flag: "grace", Hint: "Optional wait time before alerting, like 5m."},
 		},
 	}
 }
@@ -2643,23 +2434,6 @@ func addRegistryModal(server string) actionModal {
 	}
 }
 
-func sqlModal(server, app string) actionModal {
-	return actionModal{
-		Title:   "Database SQL",
-		Note:    "Run a SQL query on the app's database.",
-		Context: app + " · " + server,
-		Submit:  "Run query",
-		Command: []string{"app", "sql"},
-		Fixed:   []string{"--app", app, "--server", server},
-		Fields: []modalField{
-			{Label: "SQL query", Placeholder: "SELECT * FROM users LIMIT 20"},
-			{Label: "Database", Placeholder: "optional", Flag: "db"},
-			{Label: "List tables only", Flag: "tables", Kind: "checkbox"},
-			{Label: "Allow changes (takes a backup first)", Flag: "write", Kind: "checkbox"},
-		},
-	}
-}
-
 func execModal(server, app string) actionModal {
 	return actionModal{
 		Title:   "Run command",
@@ -2704,36 +2478,6 @@ func setFollowModal(server, app string, f model.FollowView) actionModal {
 			{Label: "Branch", Placeholder: "main", Value: f.Branch, Flag: "branch"},
 			{Label: "Subfolder path", Placeholder: "apps/web", Value: f.Path, Flag: "path", Hint: "Optional, if your app is in a subfolder."},
 			{Label: "Or image tag", Placeholder: "ghcr.io/you/app:main", Value: f.Image, Flag: "image", Hint: "Set either a repo and branch, or an image tag."},
-		},
-	}
-}
-
-func addPreviewModal(server, app string, f model.FollowView, p *model.PreviewView) actionModal {
-	domain, repo, base := "", f.Repo, f.Branch
-	title, submit := "Enable previews", "Enable previews"
-	if p != nil {
-		if p.Domain != "" {
-			domain = p.Domain
-			title, submit = "Edit previews", "Save previews"
-		}
-		if p.Repo != "" {
-			repo = p.Repo
-		}
-		if p.Base != "" {
-			base = p.Base
-		}
-	}
-	return actionModal{
-		Title:   title,
-		Note:    "Give every other branch in the repo its own live preview URL.",
-		Context: app + " · " + server,
-		Submit:  submit,
-		Command: []string{"preview", "add"},
-		Fixed:   []string{"--app", app, "--server", server},
-		Fields: []modalField{
-			{Label: "Preview domain", Placeholder: "preview.example.com", Value: domain, Flag: "domain", Required: true, Hint: "Branches get URLs under *.<domain>."},
-			{Label: "Repository URL", Placeholder: "git@github.com:you/app.git", Value: repo, Flag: "repo", Hint: "Optional. Uses the followed repo by default."},
-			{Label: "Base branch", Placeholder: "main", Value: base, Flag: "base", Hint: "Main branch to skip."},
 		},
 	}
 }
@@ -2924,39 +2668,6 @@ func removeFollowConfirm(server, app string) confirmSpec {
 	}
 }
 
-func removePreviewConfirm(server, app string) confirmSpec {
-	return confirmSpec{
-		Title:  "Disable previews",
-		Note:   "Turn off branch previews for " + app + " and delete all preview apps.",
-		Tier:   "simple",
-		Danger: true,
-		Submit: "Disable previews",
-		Args:   []string{"preview", "rm", "--app", app, "--server", server},
-	}
-}
-
-func removeStatusPageConfirm(slug string) confirmSpec {
-	return confirmSpec{
-		Title:  "Remove status page",
-		Note:   "Delete public status page " + slug + ".",
-		Tier:   "simple",
-		Danger: true,
-		Submit: "Remove",
-		Args:   []string{"cloud", "status", "rm", slug},
-	}
-}
-
-func removeHeartbeatConfirm(name string) confirmSpec {
-	return confirmSpec{
-		Title:  "Remove heartbeat",
-		Note:   "Delete heartbeat " + name + ".",
-		Tier:   "simple",
-		Danger: true,
-		Submit: "Remove",
-		Args:   []string{"cloud", "heartbeat", "rm", name},
-	}
-}
-
 func removeNetworkConfirm(server, app, network string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove from network",
@@ -3040,15 +2751,6 @@ func findCloudServer(servers []model.CloudServerView, name string) (model.CloudS
 		}
 	}
 	return model.CloudServerView{}, false
-}
-
-func NormalizeCloudView(raw string) string {
-	switch view := strings.ToLower(strings.TrimSpace(raw)); view {
-	case "status", "heartbeats":
-		return view
-	default:
-		return ""
-	}
 }
 
 func activeRunID(run *model.RunSnapshot) string {
@@ -3241,69 +2943,6 @@ func backupsURL(server, app, db string) string {
 	return "/backups?" + q.Encode()
 }
 
-func appPreviewSearch(app model.AppView) string {
-	if app.PreviewOf == "" {
-		return ""
-	}
-	return "preview " + app.PreviewOf
-}
-
-func cloudStatusPagesDotState(pages []model.CloudStatusPageView) components.State {
-	for _, p := range pages {
-		if p.Enabled {
-			return components.StateLive
-		}
-	}
-	return components.StateIdle
-}
-
-func hasOverdueHeartbeat(list []model.CloudHeartbeatView) bool {
-	for _, hb := range list {
-		if hb.State == "overdue" {
-			return true
-		}
-	}
-	return false
-}
-
-func cloudHeartbeatsDotState(list []model.CloudHeartbeatView) components.State {
-	hasOK := false
-	for _, hb := range list {
-		if hb.State == "overdue" {
-			return components.StateFailed
-		}
-		if hb.State == "ok" {
-			hasOK = true
-		}
-	}
-	if hasOK {
-		return components.StateLive
-	}
-	return components.StateIdle
-}
-
-func heartbeatState(hb model.CloudHeartbeatView) components.State {
-	switch hb.State {
-	case "overdue":
-		return components.StateFailed
-	case "waiting":
-		return components.StateWaiting
-	default:
-		return components.StateLive
-	}
-}
-
-func heartbeatStateText(hb model.CloudHeartbeatView) string {
-	return firstNonEmpty(hb.State, "ok")
-}
-
-func heartbeatLastPing(hb model.CloudHeartbeatView) string {
-	if hb.LastPing != nil && !hb.LastPing.IsZero() {
-		return human.Ago(*hb.LastPing, time.Now())
-	}
-	return "never"
-}
-
 func historyWhen(entry model.HistoryEntryView) string {
 	if entry.Ago != "" {
 		return entry.Ago
@@ -3324,77 +2963,6 @@ func historyDetail(entry model.HistoryEntryView) string {
 		}
 	}
 	return entry.Detail
-}
-
-templ appPreviewActions(server, app string, f model.FollowView, p *model.PreviewView) {
-	<div class="moin-row" data-gap="2">
-		if p != nil && p.Domain != "" {
-			@modalButton("Edit previews", "", addPreviewModal(server, app, f, p))
-			@confirmButton("Disable previews", components.Danger, removePreviewConfirm(server, app))
-		} else {
-			@modalButton("Enable previews", "", addPreviewModal(server, app, f, p))
-		}
-	</div>
-}
-
-templ appPreviewsCard(server, app string, f model.FollowView, p *model.PreviewView) {
-	@components.Card(components.CardProps{Title: "Previews", Action: appPreviewActions(server, app, f, p)}) {
-		if p == nil || p.Domain == "" {
-			@components.Empty() {
-				Branch previews are off. Turn them on to get a live URL for every branch.
-			}
-		} else {
-			@components.Values() {
-				@components.Value(components.ValueProps{Name: "Preview domain"}) {
-					<code class="moin-mono">{ "*." + p.Domain }</code>
-				}
-				if p.Repo != "" {
-					@components.Value(components.ValueProps{Name: "Repository"}) {
-						{ p.Repo }
-					}
-				}
-				if p.Base != "" {
-					@components.Value(components.ValueProps{Name: "Base branch"}) {
-						{ p.Base }
-					}
-				}
-			}
-			if p.Problem != "" {
-				@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Problem})
-			}
-			if len(p.Items) == 0 {
-				<p class="moin-small moin-muted">No branch previews running yet.</p>
-			} else {
-				@components.Rows(components.RowsProps{Head: []string{"Branch", "URL", "State"}, HideHead: true, Wide: 2}) {
-					for _, item := range p.Items {
-						@components.Row(components.RowProps{}) {
-							@components.Cell() {
-								if item.App != "" {
-									<a class="moin-link" href={ templ.SafeURL("/servers/" + server + "/apps/" + item.App) }>{ item.Branch }</a>
-								} else {
-									<span>{ item.Branch }</span>
-								}
-							}
-							@components.Cell() {
-								if item.Domain != "" {
-									<a class="moin-link" href={ templ.SafeURL("https://" + item.Domain) } target="_blank" rel="noopener">{ "https://" + item.Domain }</a>
-								} else {
-									<span class="moin-muted">–</span>
-								}
-							}
-							@components.Cell() {
-								if item.Running {
-									@components.Status(components.StatusProps{State: components.StateLive, Text: "running"})
-								} else {
-									@components.Status(components.StatusProps{State: components.StateIdle, Text: "stopped"})
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-	}
 }
 
 func serverItemMeta(srv model.ServerView) string {

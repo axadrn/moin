@@ -12,7 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/report"
 )
@@ -389,10 +388,6 @@ func TestCrashedAppStaysMonitoredAndVisible(t *testing.T) {
 	dom := view.Servers[0].Apps[0].Domains[0]
 	if dom.State == "not visited" || dom.Problem == nil || dom.Uptime == nil {
 		t.Fatalf("crashed app domain hidden in view: %+v", dom)
-	}
-	pub := w.PublicStatus(model.StatusPage{Slug: "acme", Title: "Acme", Domains: []string{"shop.example.com"}, Enabled: true}, t0.Add(5*time.Minute))
-	if !pub.AnyDown || pub.Domains[0].Unknown || pub.Domains[0].OK || pub.Domains[0].State != "down" {
-		t.Fatalf("crashed app domain hidden on status page: %+v", pub)
 	}
 
 	stopped := report.App{Name: "shop", Deploy: 3, Running: false, Stopped: true, Domains: []string{"shop.example.com"}}

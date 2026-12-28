@@ -16,9 +16,6 @@ func TestDocsRootAndSectionFallbacks(t *testing.T) {
 		"docs/getting-started.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Quickstart\ngroup: Docs\norder: 1\n---\n\n## One\n\n## Two\n"),
 		},
-		"docs/basics/from-zero-to-live.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: From zero to live\ngroup: Basics\norder: 1\n---\n\n## One\n\n## Two\n"),
-		},
 		"docs/guides/deploy-nextjs.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Next.js\ngroup: Guides\norder: 1\n---\n\n## One\n\n## Two\n"),
 		},
@@ -31,7 +28,6 @@ func TestDocsRootAndSectionFallbacks(t *testing.T) {
 		want string
 	}{
 		{"/docs", "Quickstart"},
-		{"/docs/basics", "From zero to live"},
 		{"/docs/guides", "Next.js"},
 	} {
 		rec := httptest.NewRecorder()
@@ -50,9 +46,6 @@ func TestDocsIntroMarkdownEndpoints(t *testing.T) {
 		"docs/introduction.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Introduction\ngroup: Docs\norder: 0\n---\n\nDocs intro.\n"),
 		},
-		"docs/basics/introduction.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: Introduction\ngroup: Basics\norder: 0\n---\n\nBasics intro.\n"),
-		},
 		"docs/guides/introduction.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Introduction\ngroup: Guides\norder: 0\n---\n\nGuides intro.\n"),
 		},
@@ -66,8 +59,6 @@ func TestDocsIntroMarkdownEndpoints(t *testing.T) {
 	}{
 		{"/docs.md", "# Docs"},
 		{"/docs/introduction.md", "Docs intro."},
-		{"/docs/basics.md", "Basics intro."},
-		{"/docs/basics/introduction.md", "Basics intro."},
 		{"/docs/guides.md", "Guides intro."},
 		{"/docs/guides/introduction.md", "Guides intro."},
 	} {
@@ -99,12 +90,6 @@ func TestDocsGroupedSidebarOrder(t *testing.T) {
 		"docs/guides/deploy-nextjs.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Next.js\ngroup: Guides\norder: 1\n---\n\nNext.\n"),
 		},
-		"docs/basics/introduction.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: Introduction\nnav: Introduction\ngroup: Basics\norder: 0\n---\n\nBasics intro.\n"),
-		},
-		"docs/basics/from-zero-to-live.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: From zero to live\ngroup: Basics\norder: 1\n---\n\nZero.\n"),
-		},
 	}
 	docs := service.NewDocs(files, false)
 	h := Docs(docs)
@@ -117,11 +102,10 @@ func TestDocsGroupedSidebarOrder(t *testing.T) {
 	body := rec.Body.String()
 	docsIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Docs</span>`)
 	guidesIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Guides</span>`)
-	basicsIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Basics</span>`)
-	if docsIdx < 0 || guidesIdx < 0 || basicsIdx < 0 || !(docsIdx < guidesIdx && guidesIdx < basicsIdx) {
-		t.Fatalf("sidebar groups missing or out of order: docs=%d guides=%d basics=%d", docsIdx, guidesIdx, basicsIdx)
+	if docsIdx < 0 || guidesIdx < 0 || !(docsIdx < guidesIdx) {
+		t.Fatalf("sidebar groups missing or out of order: docs=%d guides=%d", docsIdx, guidesIdx)
 	}
-	for _, href := range []string{`href="/docs"`, `href="/docs/guides"`, `href="/docs/basics"`} {
+	for _, href := range []string{`href="/docs"`, `href="/docs/guides"`} {
 		if !strings.Contains(body, href) {
 			t.Errorf("grouped sidebar missing %s", href)
 		}
@@ -158,7 +142,7 @@ func TestRedirectTrailingSlashRejectsOpenRedirects(t *testing.T) {
 		want   string
 	}{
 		{"/docs/", "/docs"},
-		{"/docs/basics/?q=1", "/docs/basics?q=1"},
+		{"/docs/guides/?q=1", "/docs/guides?q=1"},
 		{"/docs/foo%20bar/", "/docs/foo%20bar"},
 	} {
 		t.Run("allow_"+tc.target, func(t *testing.T) {

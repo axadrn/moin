@@ -160,34 +160,14 @@ func TestFollowPathFlag(t *testing.T) {
 	})
 }
 
-func TestFollowRmWithPreviewsKeepsDeployKey(t *testing.T) {
-	t.Run("key kept when previews active", func(t *testing.T) {
-		fakeServer(t, `{"app":"shop","repo":"git@github.com:you/shop.git","branch":"main","key_kept":true}`)
-		var out bytes.Buffer
-		if err := run(context.Background(), []string{"follow", "rm", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
-			t.Fatalf("follow rm with previews: %v", err)
-		}
-		text := out.String()
-		if !strings.Contains(text, "Previews still use the deploy key, so keep it.") {
-			t.Errorf("follow rm output missing key-kept notice: %q", text)
-		}
-		if strings.Contains(text, "The deploy key is gone") || strings.Contains(text, "Remove it from the repo") {
-			t.Errorf("follow rm with previews told user the deploy key is gone: %q", text)
-		}
-	})
-
-	t.Run("key removed when previews off", func(t *testing.T) {
-		fakeServer(t, `{"app":"shop","repo":"git@github.com:you/shop.git","branch":"main"}`)
-		var out bytes.Buffer
-		if err := run(context.Background(), []string{"follow", "rm", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
-			t.Fatalf("follow rm without previews: %v", err)
-		}
-		text := out.String()
-		if !strings.Contains(text, "The deploy key is gone") || !strings.Contains(text, "Remove it from the repo too") {
-			t.Errorf("follow rm without previews missing removal notice: %q", text)
-		}
-		if strings.Contains(text, "Previews still use the deploy key") {
-			t.Errorf("follow rm without previews mentioned previews: %q", text)
-		}
-	})
+func TestFollowRmRemovesDeployKey(t *testing.T) {
+	fakeServer(t, `{"app":"shop","repo":"git@github.com:you/shop.git","branch":"main"}`)
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"follow", "rm", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
+		t.Fatalf("follow rm: %v", err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "The deploy key is gone") || !strings.Contains(text, "Remove it from the repo too") {
+		t.Errorf("follow rm missing removal notice: %q", text)
+	}
 }

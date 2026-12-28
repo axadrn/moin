@@ -65,8 +65,6 @@ func resolveDocPage(all []*model.DocPage, slug string) *model.DocPage {
 	switch slug {
 	case "":
 		return findDocOrGroup(all, "introduction", "Docs")
-	case "basics":
-		return findDocOrGroup(all, "basics/introduction", "Basics")
 	case "guides":
 		return findDocOrGroup(all, "guides/introduction", "Guides")
 	default:

@@ -201,17 +201,6 @@ func CountCloudBackupApps(backups []CloudBackupView) int {
 	return len(seen)
 }
 
-func HeartbeatState(lastPing time.Time, down bool) string {
-	switch {
-	case down:
-		return "overdue"
-	case lastPing.IsZero():
-		return "waiting"
-	default:
-		return "ok"
-	}
-}
-
 func OutageTime(started, ended time.Time, now time.Time) string {
 	if started.IsZero() {
 		return ""

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/protocol"
 )
@@ -135,15 +134,14 @@ func TestPendingChangesAutoClearsWhenDeployAdvances(t *testing.T) {
 	}
 }
 
-func TestAppViewFromStatusOriginAndPreviewOf(t *testing.T) {
+func TestAppViewFromStatusOrigin(t *testing.T) {
 	v := AppViewFromStatus("prod", daemon.AppStatus{
-		Name:      "shop-feat-a",
-		Deploy:    2,
-		Running:   true,
-		Origin:    "github.com/org/shop",
-		PreviewOf: "shop",
+		Name:    "shop",
+		Deploy:  2,
+		Running: true,
+		Origin:  "github.com/org/shop",
 	})
-	if v.Origin != "github.com/org/shop" || v.PreviewOf != "shop" {
+	if v.Origin != "github.com/org/shop" {
 		t.Fatalf("AppView = %+v", v)
 	}
 }
@@ -157,9 +155,7 @@ func writeFakeBinary(t *testing.T, script string) string {
 	return bin
 }
 
-func TestParseCloudUptimeStatusPagesAndHeartbeats(t *testing.T) {
-	pingAt := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
-	downAt := time.Date(2026, 12, 25, 11, 0, 0, 0, time.UTC)
+func TestParseCloudUptime(t *testing.T) {
 	bin := writeFakeBinary(t, `cat <<'EOF'
 {
   "servers": [{"server": "prod", "cloud": true}],
@@ -183,15 +179,7 @@ func TestParseCloudUptimeStatusPagesAndHeartbeats(t *testing.T) {
       }
     ],
     "outages": [],
-    "backups": [],
-    "status_pages": [
-      {"slug": "shop-status", "title": "Shop Status", "domains": ["shop.example.com"], "enabled": true}
-    ],
-    "heartbeats": [
-      {"name": "nightly", "every_seconds": 86400, "grace_seconds": 300, "last_ping": "2026-12-25T10:00:00Z", "down": false},
-      {"name": "hourly", "every_seconds": 3600, "grace_seconds": 300, "down": false},
-      {"name": "billing", "every_seconds": 3600, "grace_seconds": 300, "last_ping": "2026-12-25T10:00:00Z", "down": true, "down_since": "2026-12-25T11:00:00Z"}
-    ]
+    "backups": []
   }
 }
 EOF`)
@@ -206,28 +194,6 @@ EOF`)
 	u := view.Servers[0].Domains[0].Uptime
 	if u.H24 != 100 || u.D7 != 99.98 || u.D30 != 99.95 || u.D90 != 99.90 {
 		t.Fatalf("uptime = %+v", u)
-	}
-	if len(view.StatusPages) != 1 {
-		t.Fatalf("status_pages = %+v", view.StatusPages)
-	}
-	sp := view.StatusPages[0]
-	if sp.Slug != "shop-status" || sp.Title != "Shop Status" || !sp.Enabled || len(sp.Domains) != 1 {
-		t.Fatalf("status_page = %+v", sp)
-	}
-	if sp.URL != "https://status."+build.Name+".run/shop-status" {
-		t.Fatalf("status_page URL = %q", sp.URL)
-	}
-	if len(view.Heartbeats) != 3 {
-		t.Fatalf("heartbeats = %+v", view.Heartbeats)
-	}
-	if view.Heartbeats[0].State != "ok" || view.Heartbeats[0].LastPing == nil || !view.Heartbeats[0].LastPing.Equal(pingAt) || view.Heartbeats[0].DownSince != nil {
-		t.Fatalf("hb[0] = %+v", view.Heartbeats[0])
-	}
-	if view.Heartbeats[1].State != "waiting" || view.Heartbeats[1].LastPing != nil {
-		t.Fatalf("hb[1] = %+v", view.Heartbeats[1])
-	}
-	if view.Heartbeats[2].State != "overdue" || view.Heartbeats[2].DownSince == nil || !view.Heartbeats[2].DownSince.Equal(downAt) {
-		t.Fatalf("hb[2] = %+v", view.Heartbeats[2])
 	}
 }
 
@@ -244,9 +210,6 @@ func TestStoreTopHistorySettingsAndBackups(t *testing.T) {
     ;;
   follow)
     printf '[{"repo":"git@github.com:org/shop.git","branch":"main","path":"apps/web"}]'
-    ;;
-  preview)
-    printf '[{"server":"prod","app":"shop","repo":"git@github.com:org/shop.git","domain":"preview.example.com","base":"main","previews":[{"app":"shop-feat-a","branch":"feat/a","domain":"shop-feat-a.preview.example.com","commit":"abc1234","running":true}]}]'
     ;;
   network)
     printf '[{"server":"prod","networks":[]}]'
@@ -292,9 +255,6 @@ esac`)
 	}
 	if settings.Follow.Path != "apps/web" {
 		t.Fatalf("Follow = %+v", settings.Follow)
-	}
-	if settings.Preview == nil || settings.Preview.Domain != "preview.example.com" || len(settings.Preview.Items) != 1 || settings.Preview.Items[0].Branch != "feat/a" {
-		t.Fatalf("Preview = %+v", settings.Preview)
 	}
 
 	backups := store.AppBackups(context.Background(), "prod", "shop", true)

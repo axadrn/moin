@@ -148,23 +148,20 @@ func verifyMatchCases(t *testing.T, commands []Command) {
 		wantWords []string
 		wantOK    bool
 	}{
-		{"cloud status add", []string{"cloud", "status", "add", "public-page"}, []string{"cloud", "status", "add"}, true},
-		{"cloud status rm", []string{"cloud", "status", "rm", "public-page", "--yes"}, []string{"cloud", "status", "rm"}, true},
-		{"cloud status parent", []string{"cloud", "status", "--json"}, []string{"cloud", "status"}, true},
-		{"cloud heartbeat add", []string{"cloud", "heartbeat", "add", "nightly"}, []string{"cloud", "heartbeat", "add"}, true},
-		{"cloud heartbeat rm", []string{"cloud", "heartbeat", "rm", "nightly", "--yes"}, []string{"cloud", "heartbeat", "rm"}, true},
-		{"cloud heartbeat parent", []string{"cloud", "heartbeat", "--json"}, []string{"cloud", "heartbeat"}, true},
-		{"cloud parent", []string{"cloud", "--json"}, []string{"cloud"}, true},
-		{"backup files", []string{"backup", "files", "snap-1", "--app", "shop"}, []string{"backup", "files"}, true},
+		{"backup files on", []string{"backup", "files", "on", "--app", "shop"}, []string{"backup", "files", "on"}, true},
+		{"backup files off", []string{"backup", "files", "off", "--app", "shop"}, []string{"backup", "files", "off"}, true},
+		{"backup files parent", []string{"backup", "files", "--json"}, []string{"backup", "files"}, true},
 		{"backup parent", []string{"backup", "--json"}, []string{"backup"}, true},
-		{"preview add", []string{"preview", "add", "pr-42"}, []string{"preview", "add"}, true},
-		{"preview parent", []string{"preview", "--json"}, []string{"preview"}, true},
-		{"server create", []string{"server", "create", "web-1"}, []string{"server", "create"}, true},
+		{"cloud connect", []string{"cloud", "connect", "--server", "web-1"}, []string{"cloud", "connect"}, true},
+		{"cloud parent", []string{"cloud", "--json"}, []string{"cloud"}, true},
+		{"follow add", []string{"follow", "add", "--app", "shop"}, []string{"follow", "add"}, true},
+		{"follow parent", []string{"follow", "--json"}, []string{"follow"}, true},
+		{"server add", []string{"server", "add", "root@1.2.3.4"}, []string{"server", "add"}, true},
 		{"server parent", []string{"server", "--json"}, []string{"server"}, true},
 		{"overview empty", []string{}, []string{}, true},
 		{"overview flag only", []string{"--json"}, []string{}, true},
 		{"unknown command", []string{"unknown", "action"}, nil, false},
-		{"partial word no collision", []string{"server-extra", "create"}, nil, false},
+		{"partial word no collision", []string{"server-extra", "add"}, nil, false},
 	}
 
 	for _, tc := range cases {
@@ -183,19 +180,16 @@ func verifyMatchCases(t *testing.T, commands []Command) {
 func TestMatchHandlesMultiWordActionsAndPrefixCollisions(t *testing.T) {
 	commands := []Command{
 		{Words: []string{}, Does: "Overview"},
-		{Words: []string{"cloud"}, Does: "Cloud"},
-		{Words: []string{"cloud", "status"}, Does: "Cloud status"},
-		{Words: []string{"cloud", "status", "add"}, Does: "Add status page"},
-		{Words: []string{"cloud", "status", "rm"}, Does: "Remove status page"},
-		{Words: []string{"cloud", "heartbeat"}, Does: "Cloud heartbeat"},
-		{Words: []string{"cloud", "heartbeat", "add"}, Does: "Add heartbeat"},
-		{Words: []string{"cloud", "heartbeat", "rm"}, Does: "Remove heartbeat"},
 		{Words: []string{"backup"}, Does: "Backup"},
 		{Words: []string{"backup", "files"}, Does: "Backup files"},
-		{Words: []string{"preview"}, Does: "Preview"},
-		{Words: []string{"preview", "add"}, Does: "Add preview"},
+		{Words: []string{"backup", "files", "on"}, Does: "Backup files on"},
+		{Words: []string{"backup", "files", "off"}, Does: "Backup files off"},
+		{Words: []string{"cloud"}, Does: "Cloud"},
+		{Words: []string{"cloud", "connect"}, Does: "Cloud connect"},
+		{Words: []string{"follow"}, Does: "Follow"},
+		{Words: []string{"follow", "add"}, Does: "Add follow"},
 		{Words: []string{"server"}, Does: "Server"},
-		{Words: []string{"server", "create"}, Does: "Create server"},
+		{Words: []string{"server", "add"}, Does: "Add server"},
 	}
 
 	t.Run("prefix_before_subcommand", func(t *testing.T) {

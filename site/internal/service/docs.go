@@ -9,7 +9,7 @@ import (
 	"github.com/axadrn/moin/site/internal/model"
 )
 
-var docsGroups = []string{"Docs", "Guides", "Basics"}
+var docsGroups = []string{"Docs", "Guides"}
 
 type Docs struct {
 	files  fs.FS

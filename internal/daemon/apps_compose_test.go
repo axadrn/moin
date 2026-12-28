@@ -75,35 +75,38 @@ func serviceEnvFiles(t *testing.T, config map[string]any, name string) []string 
 }
 
 func TestFinishAttachesAppEnvToCatalogWorkers(t *testing.T) {
-	for _, slug := range []string{"chatwoot", "twenty"} {
-		t.Run(slug, func(t *testing.T) {
-			a := newApps(t.TempDir())
-			config := loadCatalogConfigForTest(t, slug)
-			detected := protocol.Detected{Kind: "compose", Service: "web", Port: 3000}
-			record := &recorder{DeployRecord: DeployRecord{Catalog: slug}}
-			out := runFinishForTest(t, a, slug, config, detected, record, protocol.DeployStart{Catalog: slug}, nil)
+	a := newApps(t.TempDir())
+	config := map[string]any{
+		"services": map[string]any{
+			"web":    map[string]any{"image": "ghcr.io/example/app:v1.0.0"},
+			"worker": map[string]any{"image": "ghcr.io/example/app:v1.0.0"},
+			"redis":  map[string]any{"image": "redis:8"},
+			"db":     map[string]any{"image": "postgres:17"},
+		},
+	}
+	detected := protocol.Detected{Kind: "compose", Service: "web", Port: 3000}
+	record := &recorder{DeployRecord: DeployRecord{Catalog: "infisical"}}
+	out := runFinishForTest(t, a, "infisical", config, detected, record, protocol.DeployStart{Catalog: "infisical"}, nil)
 
-			wantEnv := a.envFile(slug)
-			for _, appService := range []string{"web", "worker"} {
-				if got := serviceEnvFiles(t, out, appService); !slices.Equal(got, []string{wantEnv}) {
-					t.Errorf("%s service %s env_file = %v, want [%s]", slug, appService, got, wantEnv)
-				}
-			}
-			for _, helperService := range []string{"redis", "db"} {
-				if got := serviceEnvFiles(t, out, helperService); len(got) != 0 {
-					t.Errorf("%s service %s leaked app.env: %v", slug, helperService, got)
-				}
-			}
-			room := appRoom{
-				dataDir:    resolved(filepath.Join(a.appDir(slug), "volumes")),
-				deploysDir: resolved(a.deploysDir(slug)),
-				project:    slug,
-				envFile:    wantEnv,
-			}
-			if reason := room.check(out); reason != "" {
-				t.Errorf("%s failed appRoom.check: %s", slug, reason)
-			}
-		})
+	wantEnv := a.envFile("infisical")
+	for _, appService := range []string{"web", "worker"} {
+		if got := serviceEnvFiles(t, out, appService); !slices.Equal(got, []string{wantEnv}) {
+			t.Errorf("service %s env_file = %v, want [%s]", appService, got, wantEnv)
+		}
+	}
+	for _, helperService := range []string{"redis", "db"} {
+		if got := serviceEnvFiles(t, out, helperService); len(got) != 0 {
+			t.Errorf("service %s leaked app.env: %v", helperService, got)
+		}
+	}
+	room := appRoom{
+		dataDir:    resolved(filepath.Join(a.appDir("infisical"), "volumes")),
+		deploysDir: resolved(a.deploysDir("infisical")),
+		project:    "infisical",
+		envFile:    wantEnv,
+	}
+	if reason := room.check(out); reason != "" {
+		t.Errorf("failed appRoom.check: %s", reason)
 	}
 }
 
@@ -139,19 +142,26 @@ func TestFinishCatalogNeverLeaksAppEnvToHelperServices(t *testing.T) {
 
 func TestFinishCatalogWorkerKeepsEnvOnImageOverrideAndRestart(t *testing.T) {
 	a := newApps(t.TempDir())
-	config := loadCatalogConfigForTest(t, "chatwoot")
-	detected := protocol.Detected{Kind: "compose", Service: "web", Port: 3000}
-	record := &recorder{DeployRecord: DeployRecord{Catalog: "chatwoot"}}
-	start := protocol.DeployStart{Image: "ghcr.io/fork/chatwoot:v2"}
-	running := map[string]string{
-		"web":    "chatwoot/chatwoot:v1.0.0@sha256:1111",
-		"worker": "chatwoot/chatwoot:v1.0.0@sha256:1111",
-		"redis":  "redis:8@sha256:2222",
-		"db":     "pgvector/pgvector:pg17@sha256:3333",
+	config := map[string]any{
+		"services": map[string]any{
+			"web":    map[string]any{"image": "ghcr.io/example/app:v1.0.0"},
+			"worker": map[string]any{"image": "ghcr.io/example/app:v1.0.0"},
+			"redis":  map[string]any{"image": "redis:8"},
+			"db":     map[string]any{"image": "postgres:17"},
+		},
 	}
-	out := runFinishForTest(t, a, "chatwoot", config, detected, record, start, running)
+	detected := protocol.Detected{Kind: "compose", Service: "web", Port: 3000}
+	record := &recorder{DeployRecord: DeployRecord{Catalog: "infisical"}}
+	start := protocol.DeployStart{Image: "ghcr.io/fork/app:v2"}
+	running := map[string]string{
+		"web":    "ghcr.io/example/app:v1.0.0@sha256:1111",
+		"worker": "ghcr.io/example/app:v1.0.0@sha256:1111",
+		"redis":  "redis:8@sha256:2222",
+		"db":     "postgres:17@sha256:3333",
+	}
+	out := runFinishForTest(t, a, "infisical", config, detected, record, start, running)
 
-	wantEnv := a.envFile("chatwoot")
+	wantEnv := a.envFile("infisical")
 	for _, appService := range []string{"web", "worker"} {
 		if got := serviceEnvFiles(t, out, appService); !slices.Equal(got, []string{wantEnv}) {
 			t.Errorf("%s env_file = %v, want [%s]", appService, got, wantEnv)

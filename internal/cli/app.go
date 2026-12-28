@@ -46,20 +46,12 @@ var appThing = Thing{Name: "app", Does: "Manage apps on your servers", Actions: 
 		{"service", "<service>", "compose service to run in (defaults to the main service)"},
 		flagApp, flagServer,
 	}, Run: execCommand},
-	{Name: "sql", Reads: true, Args: `["<query>"]`, Asks: []Ask{{"Which query, like SELECT * FROM users? Enter for none", ""}}, Needs: []string{"app", "server"}, Does: "Run a SQL query against the app's database (--tables lists tables)", Flags: []Flag{
-		{"db", "<name>", "database name, when the app has more than one"},
-		{"limit", "<n>", "max rows to show (default " + strconv.Itoa(daemon.SQLLimit) + ")"},
-		{"tables", "", "list all tables in the database"},
-		{"write", "", "allow queries that change data (asks first and takes a backup)"},
-		{"no-backup", "", "with --write, skip the backup before running the query"},
-		flagApp, flagServer, flagYes, flagJSON,
-	}, Run: sqlCommand},
 	{Name: "compose", Reads: true, Needs: []string{"app", "server"}, Does: "Print the compose file " + build.Name + " runs", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
 	{Name: "update", Needs: []string{"app", "server"}, Does: "Update a catalog app to newer images (--version picks a specific one)", Flags: []Flag{
 		{"version", "<version>", "catalog app version, like 2.15.1 (defaults to the latest for its current version)"},
 		flagApp, flagServer,
 	}, Run: updateApp},
-	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "type", Does: "Remove an app (keeps its volumes and backups; deletes any live previews and their volumes)", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
+	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "type", Does: "Remove an app (keeps its volumes and backups)", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
 }}
 
 func removeApp(ctx context.Context, c *Call) error {
@@ -84,7 +76,7 @@ func removeAppOnServer(ctx context.Context, c *Call, server, app string) error {
 	if err != nil {
 		return err
 	}
-	done(c.Stdout, "%s is gone from %s. Its volumes stay there, with its data: a new deploy of %s finds them. Any live previews and their volumes were removed", app, server, app)
+	done(c.Stdout, "%s is gone from %s. Its volumes stay there, with its data: a new deploy of %s finds them", app, server, app)
 	for _, network := range gone {
 		done(c.Stdout, "Removed the network %s: no app is on it", network)
 	}
@@ -95,7 +87,7 @@ func confirmRemoveApp(ctx context.Context, c *Call, server, app string) error {
 	if c.Yes() {
 		return nil
 	}
-	question := fmt.Sprintf("Remove %s from %s? Its containers, images, env, domains, and any live previews (with their preview volumes) go. The app's own volumes and backups stay.", app, server)
+	question := fmt.Sprintf("Remove %s from %s? Its containers, images, env, and domains go. Its volumes and backups stay.", app, server)
 	if _, ok := onTerminal(ctx); ok {
 		networks, err := appNetworks(ctx, server, app)
 		if err != nil {

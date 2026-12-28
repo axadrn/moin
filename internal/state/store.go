@@ -214,11 +214,6 @@ func cloneAppSettings(in AppSettings) AppSettings {
 	out := in
 	out.Networks = slices.Clone(in.Networks)
 	out.Errors = slices.Clone(in.Errors)
-	if in.Preview != nil {
-		p := *in.Preview
-		p.Items = slices.Clone(p.Items)
-		out.Preview = &p
-	}
 	return out
 }
 
@@ -631,7 +626,6 @@ func AppViewFromStatus(server string, app daemon.AppStatus) AppView {
 		Catalog:        app.Catalog,
 		Version:        app.Version,
 		Origin:         app.Origin,
-		PreviewOf:      app.PreviewOf,
 	}
 }
 
@@ -905,43 +899,6 @@ func (s *Store) AppSettings(ctx context.Context, server, app string, force bool)
 			if len(list) > 0 {
 				f := list[0]
 				settings.Follow = FollowView{Repo: f.Repo, Branch: f.Branch, Path: f.Path, Image: f.Image, Problem: f.Problem}
-			}
-		})
-		wg.Go(func() {
-			var list []struct {
-				Repo     string               `json:"repo"`
-				Domain   string               `json:"domain"`
-				Base     string               `json:"base"`
-				Problem  string               `json:"problem"`
-				Previews []daemon.PreviewItem `json:"previews"`
-			}
-			if err := s.readJSON(ctx, &list, "preview", "--app", app, "--server", server); err != nil {
-				addErr("previews", err)
-				return
-			}
-			if len(list) == 0 {
-				return
-			}
-			p := list[0]
-			if p.Domain == "" && p.Repo == "" && p.Problem == "" && len(p.Previews) == 0 {
-				return
-			}
-			items := make([]PreviewItemView, 0, len(p.Previews))
-			for _, item := range p.Previews {
-				items = append(items, PreviewItemView{
-					App:     item.App,
-					Branch:  item.Branch,
-					Domain:  item.Domain,
-					Commit:  item.Commit,
-					Running: item.Running,
-				})
-			}
-			settings.Preview = &PreviewView{
-				Repo:    p.Repo,
-				Domain:  p.Domain,
-				Base:    p.Base,
-				Problem: p.Problem,
-				Items:   items,
 			}
 		})
 		wg.Go(func() {
@@ -1298,22 +1255,6 @@ type rawCloudBackup struct {
 	At       time.Time `json:"at"`
 }
 
-type rawCloudStatusPage struct {
-	Slug    string   `json:"slug"`
-	Title   string   `json:"title"`
-	Domains []string `json:"domains"`
-	Enabled bool     `json:"enabled"`
-}
-
-type rawCloudHeartbeat struct {
-	Name         string     `json:"name"`
-	EverySeconds int        `json:"every_seconds"`
-	GraceSeconds int        `json:"grace_seconds"`
-	LastPing     *time.Time `json:"last_ping,omitempty"`
-	Down         bool       `json:"down"`
-	DownSince    *time.Time `json:"down_since,omitempty"`
-}
-
 type rawCloudResponse struct {
 	Servers []struct {
 		Server string `json:"server"`
@@ -1321,31 +1262,27 @@ type rawCloudResponse struct {
 		Error  string `json:"error,omitempty"`
 	} `json:"servers"`
 	Cloud *struct {
-		Mail              string               `json:"mail"`
-		Status            string               `json:"status"`
-		Plan              string               `json:"plan"`
-		TrialDaysLeft     int                  `json:"trial_days_left,omitempty"`
-		Billing           string               `json:"billing"`
-		Storage           int64                `json:"storage"`
-		StorageLimit      int64                `json:"storage_limit"`
-		StorageBytes      int64                `json:"storage_bytes"`
-		StorageLimitBytes int64                `json:"storage_limit_bytes"`
-		KeepBackups       int                  `json:"keep_backups"`
-		Servers           []rawCloudServer     `json:"servers"`
-		Outages           []rawCloudOutage     `json:"outages"`
-		Backups           []rawCloudBackup     `json:"backups"`
-		StatusPages       []rawCloudStatusPage `json:"status_pages"`
-		Heartbeats        []rawCloudHeartbeat  `json:"heartbeats"`
+		Mail              string           `json:"mail"`
+		Status            string           `json:"status"`
+		Plan              string           `json:"plan"`
+		TrialDaysLeft     int              `json:"trial_days_left,omitempty"`
+		Billing           string           `json:"billing"`
+		Storage           int64            `json:"storage"`
+		StorageLimit      int64            `json:"storage_limit"`
+		StorageBytes      int64            `json:"storage_bytes"`
+		StorageLimitBytes int64            `json:"storage_limit_bytes"`
+		KeepBackups       int              `json:"keep_backups"`
+		Servers           []rawCloudServer `json:"servers"`
+		Outages           []rawCloudOutage `json:"outages"`
+		Backups           []rawCloudBackup `json:"backups"`
 	} `json:"cloud"`
 }
 
 func ParseCloud(ctx context.Context, binary string) CloudView {
 	var ans rawCloudResponse
 	view := CloudView{
-		Outages:     []CloudOutageView{},
-		Backups:     []CloudBackupView{},
-		StatusPages: []CloudStatusPageView{},
-		Heartbeats:  []CloudHeartbeatView{},
+		Outages: []CloudOutageView{},
+		Backups: []CloudBackupView{},
 	}
 	if err := ReadJSON(ctx, binary, &ans, "cloud"); err != nil {
 		view.Message = "Could not read " + build.Name + " cloud status."
@@ -1380,8 +1317,6 @@ func ParseCloud(ctx context.Context, binary string) CloudView {
 	view.Servers = mergeCloudServers(view.Servers, indexByName, c.Servers)
 	view.Outages = cloudOutagesFromRaw(c.Outages)
 	view.Backups = cloudBackupsFromRaw(c.Backups)
-	view.StatusPages = cloudStatusPagesFromRaw(c.StatusPages)
-	view.Heartbeats = cloudHeartbeatsFromRaw(c.Heartbeats)
 	return view
 }
 
@@ -1463,54 +1398,6 @@ func cloudBackupsFromRaw(raw []rawCloudBackup) []CloudBackupView {
 			Database: b.Database,
 			Size:     b.Size,
 			At:       b.At,
-		})
-	}
-	return out
-}
-
-func cloudStatusPagesFromRaw(raw []rawCloudStatusPage) []CloudStatusPageView {
-	out := make([]CloudStatusPageView, 0, len(raw))
-	base := strings.TrimRight(build.CloudURL(), "/")
-	for _, p := range raw {
-		pageURL := ""
-		if p.Slug != "" {
-			pageURL = build.StatusPageURL(base, p.Slug)
-		}
-		out = append(out, CloudStatusPageView{
-			Slug:    p.Slug,
-			Title:   p.Title,
-			URL:     pageURL,
-			Domains: slices.Clone(p.Domains),
-			Enabled: p.Enabled,
-		})
-	}
-	return out
-}
-
-func copyNonZeroTime(t *time.Time) *time.Time {
-	if t == nil || t.IsZero() {
-		return nil
-	}
-	v := *t
-	return &v
-}
-
-func cloudHeartbeatsFromRaw(raw []rawCloudHeartbeat) []CloudHeartbeatView {
-	out := make([]CloudHeartbeatView, 0, len(raw))
-	for _, hb := range raw {
-		lastPing := copyNonZeroTime(hb.LastPing)
-		downSince := copyNonZeroTime(hb.DownSince)
-		var pingTime time.Time
-		if lastPing != nil {
-			pingTime = *lastPing
-		}
-		out = append(out, CloudHeartbeatView{
-			Name:         hb.Name,
-			State:        HeartbeatState(pingTime, hb.Down),
-			EverySeconds: hb.EverySeconds,
-			GraceSeconds: hb.GraceSeconds,
-			LastPing:     lastPing,
-			DownSince:    downSince,
 		})
 	}
 	return out

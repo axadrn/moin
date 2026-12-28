@@ -91,13 +91,6 @@ func testModel() *model {
 		Backups: []state.CloudBackupView{
 			{ID: "bk-1", Server: "prod-01", App: "umami", Database: "postgres", Size: 4096, At: now},
 		},
-		StatusPages: []state.CloudStatusPageView{
-			{Slug: "acme", Title: "Acme Status", URL: "https://status.moin.run/acme", Domains: []string{"stats.example.com"}, Enabled: true},
-		},
-		Heartbeats: []state.CloudHeartbeatView{
-			{Name: "nightly-job", State: "ok", EverySeconds: 3600, GraceSeconds: 300, LastPing: &now},
-			{Name: "billing-sync", State: "overdue", EverySeconds: 86400},
-		},
 	}
 	return m
 }
@@ -289,8 +282,7 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	m.appTab = appSettingsSubTab
 	assertHas("Apps Settings", labels(), []string{
 		"Set password", "Remove password", "Set follow", "Remove follow",
-		"Enable previews",
-		"Add network", "Remove network: shared", "SQL", "Run a command", "Compose", "Remove app",
+		"Add network", "Remove network: shared", "Run a command", "Compose", "Remove app",
 	})
 
 	m.tab = serversTab
@@ -303,7 +295,7 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 		},
 	}
 	m.serverTab = serverOverviewSubTab
-	assertHas("Servers Overview", labels(), []string{"Secure", "Disconnect cloud", "Create server", "Add server"})
+	assertHas("Servers Overview", labels(), []string{"Secure", "Disconnect cloud", "Add server"})
 	m.serverTab = serverTopSubTab
 	assertHas("Servers Top", labels(), []string{"Watch live"})
 	m.serverTab = serverHistorySubTab
@@ -334,10 +326,6 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	m.tab = cloudTab
 	m.selectedCloud = ""
 	assertHas("Cloud account", labels(), []string{"Billing", "Open Backups", "Sign out"})
-	m.selectedCloud = "@status"
-	assertHas("Cloud status pages", labels(), []string{"Add status page", "Remove: acme"})
-	m.selectedCloud = "@heartbeats"
-	assertHas("Cloud heartbeats", labels(), []string{"Add heartbeat", "Remove: nightly-job", "Remove: billing-sync"})
 	m.selectedCloud = "prod-01"
 	assertHas("Cloud server", labels(), []string{"Open server", "Disconnect", "Open Backups"})
 }
@@ -441,7 +429,7 @@ func TestSubTabSnapshots(t *testing.T) {
 		{appDomainsSubTab, "Domains", []string{"stats.example.com", "Add domain", "Remove domain: stats.example.com"}},
 		{appBackupsSubTab, "Backups", []string{"Schedule", "every 24h, kept 7d", "postgres", "Back up", "Schedule", "Restore"}},
 		{appDeploysSubTab, "Deploys", []string{"v12", "live", "v11", "Rollback to v11"}},
-		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Set password", "SQL", "Run a command", "Compose", "Remove app"}},
+		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Set password", "Run a command", "Compose", "Remove app"}},
 	} {
 		m.tab = appsTab
 		m.appTab = tc.sub
@@ -459,7 +447,7 @@ func TestSubTabSnapshots(t *testing.T) {
 		name string
 		want []string
 	}{
-		{serverOverviewSubTab, "Overview", []string{"prod-01", "Overview", "Top", "History", "Access", "Settings", "Tailscale", "Secure", "Disconnect cloud", "Create server"}},
+		{serverOverviewSubTab, "Overview", []string{"prod-01", "Overview", "Top", "History", "Access", "Settings", "Tailscale", "Secure", "Disconnect cloud", "Add server"}},
 		{serverAccessSubTab, "Access", []string{"anna", "telegram", "ghcr.io", "Add key", "Remove key: anna"}},
 		{serverSettingsSubTab, "Settings", []string{"Destination", "backups-eu", "confirmed", "Set bucket", "Remove server"}},
 	} {
@@ -475,7 +463,7 @@ func TestSubTabSnapshots(t *testing.T) {
 	}
 }
 
-func TestCloudStatusPagesAndHeartbeatsViews(t *testing.T) {
+func TestCloudSidebarItems(t *testing.T) {
 	m := testModel()
 	m.tab = cloudTab
 
@@ -484,44 +472,17 @@ func TestCloudStatusPagesAndHeartbeatsViews(t *testing.T) {
 		sidebar.WriteString(ansi.Strip(r.text))
 		sidebar.WriteByte('\n')
 	}
-	for _, want := range []string{"Account & Plan", "Status pages", "1", "Heartbeats", "1 overdue", "prod-01"} {
+	for _, want := range []string{"Account & Plan", "prod-01"} {
 		if !strings.Contains(sidebar.String(), want) {
 			t.Errorf("cloudRows missing %q:\n%s", want, sidebar.String())
 		}
 	}
-	if !slices.Equal(m.filteredCloudItems(), []string{"", "@status", "@heartbeats", "prod-01"}) {
+	if !slices.Equal(m.filteredCloudItems(), []string{"", "prod-01"}) {
 		t.Errorf("filteredCloudItems = %v", m.filteredCloudItems())
-	}
-
-	m.selectedCloud = "@status"
-	statusText := ansi.Strip(strings.Join(m.cloudFacts(110), "\n"))
-	for _, want := range []string{"Status pages", "NAME", "TITLE", "DOMAINS", "STATE", "URL", "acme", "Acme Status", "stats.example.com", "public", "https://status.moin.run/acme"} {
-		if !strings.Contains(statusText, want) {
-			t.Errorf("cloudStatusPagesFacts missing %q:\n%s", want, statusText)
-		}
-	}
-
-	m.selectedCloud = "@heartbeats"
-	hbText := ansi.Strip(strings.Join(m.cloudFacts(100), "\n"))
-	for _, want := range []string{"Heartbeats", "NAME", "EVERY", "STATE", "LAST PING", "nightly-job", "1h", "ok", "billing-sync", "1d", "overdue", "never"} {
-		if !strings.Contains(hbText, want) {
-			t.Errorf("cloudHeartbeatsFacts missing %q:\n%s", want, hbText)
-		}
-	}
-
-	m.cloud.StatusPages = nil
-	m.cloud.Heartbeats = nil
-	m.selectedCloud = "@status"
-	if got := ansi.Strip(strings.Join(m.cloudFacts(80), "\n")); !strings.Contains(got, "No status pages yet.") {
-		t.Errorf("empty status pages missing message:\n%s", got)
-	}
-	m.selectedCloud = "@heartbeats"
-	if got := ansi.Strip(strings.Join(m.cloudFacts(80), "\n")); !strings.Contains(got, "No heartbeats yet.") {
-		t.Errorf("empty heartbeats missing message:\n%s", got)
 	}
 }
 
-func TestAppOriginPreviewFollowPathAndBackupFiles(t *testing.T) {
+func TestAppOriginFollowPathAndBackupFiles(t *testing.T) {
 	m := testModel()
 	m.tab = appsTab
 	m.appTab = appOverviewSubTab
@@ -530,7 +491,6 @@ func TestAppOriginPreviewFollowPathAndBackupFiles(t *testing.T) {
 		{Name: "umami", Deploy: 12, Running: true, Catalog: "umami", Version: "2.15", Origin: "catalog"},
 		{Name: "shop", Deploy: 5, Running: true, Origin: "follows main"},
 		{Name: "worker", Deploy: 2, Running: true, Origin: "follows ghcr.io/org/worker:latest"},
-		{Name: "shop-pr-42", Deploy: 1, Running: true, Origin: "laptop", PreviewOf: "shop"},
 	}
 
 	for _, tc := range []struct {
@@ -540,7 +500,6 @@ func TestAppOriginPreviewFollowPathAndBackupFiles(t *testing.T) {
 		{"umami", "catalog · umami 2.15"},
 		{"shop", "follows main"},
 		{"worker", "follows ghcr.io/org/worker:latest"},
-		{"shop-pr-42", "laptop"},
 	} {
 		m.selected = appKey{server: "prod-01", app: tc.app}
 		app, _ := m.appStatus(m.selected)
@@ -559,46 +518,21 @@ func TestAppOriginPreviewFollowPathAndBackupFiles(t *testing.T) {
 	}
 	m.filter = ""
 
-	var listText strings.Builder
-	for _, row := range m.listLines(44) {
-		listText.WriteString(ansi.Strip(row.text))
-		listText.WriteByte('\n')
-	}
-	if !strings.Contains(listText.String(), "shop-pr-42") || !strings.Contains(listText.String(), "preview") {
-		t.Errorf("apps list missing preview tag:\n%s", listText.String())
-	}
-
 	m.selected = appKey{server: "prod-01", app: "shop"}
 	m.appTab = appSettingsSubTab
 	m.appSettings[m.selected] = &subCache[state.AppSettings]{
 		loaded: true,
 		value: state.AppSettings{
 			Follow: state.FollowView{Repo: "git@github.com:org/monorepo.git", Branch: "main", Path: "apps/shop", Problem: "ssh key denied"},
-			Preview: &state.PreviewView{
-				Domain: "preview.example.com",
-				Base:   "main",
-				Items: []state.PreviewItemView{
-					{App: "shop-pr-42", Branch: "feat-login", Domain: "feat-login.preview.example.com", Running: true},
-				},
-			},
 		},
 	}
 	app, _ := m.appStatus(m.selected)
 	settingsText := ansi.Strip(strings.Join(m.appFacts(app, 90), "\n"))
-	for _, want := range []string{"main · git@github.com:org/monorepo.git (apps/shop)", "ssh key denied", "*.preview.example.com", "base main", "feat-login", "https://feat-login.preview.example.com", "running"} {
+	for _, want := range []string{"main · git@github.com:org/monorepo.git (apps/shop)", "ssh key denied"} {
 		if !strings.Contains(settingsText, want) {
 			t.Errorf("app settings missing %q:\n%s", want, settingsText)
 		}
 	}
-	if !slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return a.label == "Disable previews" }) {
-		t.Errorf("expected Disable previews action when preview configured, got %+v", m.appActions())
-	}
-
-	m.selected = appKey{server: "prod-01", app: "shop-pr-42"}
-	if slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return a.label == "Enable previews" || a.label == "Disable previews" }) {
-		t.Errorf("preview app must not show preview actions, got %+v", m.appActions())
-	}
-	m.selected = appKey{server: "prod-01", app: "shop"}
 
 	m.appTab = appBackupsSubTab
 	m.appBackups[m.selected] = &subCache[state.AppBackups]{
@@ -621,7 +555,7 @@ func TestAppOriginPreviewFollowPathAndBackupFiles(t *testing.T) {
 	}
 }
 
-func TestServerTopHistoryAndCreateServer(t *testing.T) {
+func TestServerTopHistoryAndAddServer(t *testing.T) {
 	m := testModel()
 	m.tab = serversTab
 	now := time.Now().Add(-5 * time.Minute)
@@ -672,9 +606,8 @@ func TestServerTopHistoryAndCreateServer(t *testing.T) {
 	empty := newModel(context.Background(), CLI{})
 	empty.tab = serversTab
 	emptyActions := empty.serverActions()
-	if !slices.ContainsFunc(emptyActions, func(a detailAction) bool { return a.label == "Create server" }) ||
-		!slices.ContainsFunc(emptyActions, func(a detailAction) bool { return a.label == "Add server" }) {
-		t.Errorf("empty serverActions = %+v, want Create server and Add server", emptyActions)
+	if !slices.ContainsFunc(emptyActions, func(a detailAction) bool { return a.label == "Add server" }) {
+		t.Errorf("empty serverActions = %+v, want Add server", emptyActions)
 	}
 }
 

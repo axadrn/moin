@@ -48,7 +48,6 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"env", "rm", secret, "--app", "shop"},
 		{"app", "logs", secret, "--app", "shop", "--server", "root@prod"},
 		{"app", "exec", "--app", "shop", "--server", "root@prod", "--", "--app", secret},
-		{"app", "sql", "select '" + secret + "'", "--app", "shop"},
 		{"alert", "add", "slack", "--url", "https://hooks.example.com/" + secret},
 		{"alert", "add", "telegram", "--token", secret, "--server", "root@prod"},
 		{"registry", "add", "ghcr.io", "you", secret},

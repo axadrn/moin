@@ -47,14 +47,7 @@ func (m *model) contextDocsURL() string {
 	case catalogTab:
 		return docsurl.URL("catalog")
 	case cloudTab:
-		switch m.selectedCloud {
-		case "@status":
-			return docsurl.URL("status-pages")
-		case "@heartbeats":
-			return docsurl.URL("heartbeats")
-		default:
-			return docsurl.URL("cloud")
-		}
+		return docsurl.URL("cloud")
 	default:
 		return docsurl.URL("")
 	}

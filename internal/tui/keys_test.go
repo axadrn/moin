@@ -556,8 +556,6 @@ func TestContextDocsShortcut(t *testing.T) {
 		{backupsTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/backups"},
 		{catalogTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/catalog"},
 		{cloudTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/cloud"},
-		{cloudTab, appOverviewSubTab, serverOverviewSubTab, "@status", "https://" + build.Name + ".run/docs/cloud#public-status-pages"},
-		{cloudTab, appOverviewSubTab, serverOverviewSubTab, "@heartbeats", "https://" + build.Name + ".run/docs/cloud#cron-heartbeats"},
 	}
 	for _, tc := range cases {
 		m.tab = tc.tab

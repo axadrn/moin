@@ -36,7 +36,6 @@ type Follow struct {
 	ImageID   string `json:"image_id,omitempty"`
 	Problem   string `json:"problem,omitempty"`
 	PublicKey string `json:"public_key,omitempty"`
-	KeyKept   bool   `json:"key_kept,omitempty"`
 }
 
 func (f Follow) from() string { return cmp.Or(f.Image, f.Branch) }
@@ -178,22 +177,17 @@ func FollowImageOnServer(dir, app, image string) (Follow, error) {
 	}
 	defer unlock()
 	var f Follow
-	removeKey := true
 	err = a.change(app, func(state *App) error {
 		if old := state.Follow; old == nil || old.Image != image {
 			state.Follow = &Follow{Image: image}
 		}
 		f = *state.Follow
-		removeKey = state.Preview == nil
 		return nil
 	})
 	if err != nil {
 		return Follow{}, err
 	}
 	f.App = app
-	if !removeKey {
-		return f, nil
-	}
 	return f, a.removeDeployKey(app)
 }
 
@@ -223,28 +217,21 @@ func UnfollowOnServer(dir, app string) (Follow, error) {
 	if !ok {
 		return Follow{}, fmt.Errorf("%s follows nothing", app)
 	}
-	keyKept, err := a.stopFollowing(app)
-	if err != nil {
+	if err := a.stopFollowing(app); err != nil {
 		return Follow{}, err
 	}
-	f.KeyKept = keyKept
 	return f, nil
 }
 
-func (a *apps) stopFollowing(app string) (bool, error) {
-	keyKept := false
+func (a *apps) stopFollowing(app string) error {
 	err := a.change(app, func(state *App) error {
 		state.Follow = nil
-		keyKept = state.Preview != nil
 		return nil
 	})
 	if err != nil {
-		return false, err
+		return err
 	}
-	if keyKept {
-		return true, nil
-	}
-	return false, a.removeDeployKey(app)
+	return a.removeDeployKey(app)
 }
 
 var (
@@ -348,16 +335,12 @@ type followDeploy struct {
 }
 
 type follower struct {
-	apps             *apps
-	head             func(ctx context.Context, f Follow) (string, error)
-	deploy           func(ctx context.Context, f Follow) (followDeploy, error)
-	runDeploy        func(ctx context.Context, start protocol.DeployStart) (Result, error)
-	heads            func(ctx context.Context, p Preview) (map[string]string, error)
-	deployPreview    func(ctx context.Context, p Preview, branch, previewApp, host string) (string, error)
-	runPreviewDeploy func(ctx context.Context, start protocol.DeployStart) (Result, error)
-	removePreview    func(ctx context.Context, parentApp, previewApp string) error
-	gitProtocol      string
-	alert            func(ctx context.Context, message alert.Message)
+	apps        *apps
+	head        func(ctx context.Context, f Follow) (string, error)
+	deploy      func(ctx context.Context, f Follow) (followDeploy, error)
+	runDeploy   func(ctx context.Context, start protocol.DeployStart) (Result, error)
+	gitProtocol string
+	alert       func(ctx context.Context, message alert.Message)
 }
 
 func newFollower(a *apps, b *backups) *follower {
@@ -379,14 +362,6 @@ func newFollower(a *apps, b *backups) *follower {
 	fw.runDeploy = func(ctx context.Context, start protocol.DeployStart) (Result, error) {
 		return a.deployOnServer(ctx, b, start, io.Discard)
 	}
-	fw.heads = func(ctx context.Context, p Preview) (map[string]string, error) {
-		return fw.lsRemoteHeads(ctx, p.App, p.Repo)
-	}
-	fw.runPreviewDeploy = func(ctx context.Context, start protocol.DeployStart) (Result, error) {
-		return a.deployOnServer(ctx, nil, start, io.Discard)
-	}
-	fw.deployPreview = fw.deployPreviewBranch
-	fw.removePreview = a.removePreview
 	fw.deploy = func(ctx context.Context, f Follow) (followDeploy, error) {
 		if f.Image != "" {
 			return fw.deployImage(ctx, a, f)
@@ -430,7 +405,6 @@ func (fw *follower) round(ctx context.Context) {
 			slog.Error("follow", "app", f.App, "error", err)
 		}
 	}
-	fw.roundPreviews(ctx)
 }
 
 func (fw *follower) save(f, next Follow) error {

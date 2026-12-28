@@ -108,17 +108,6 @@ func Every(seconds int) string {
 	return out.String()
 }
 
-func HeartbeatSchedule(everySec, graceSec int) string {
-	every := Every(everySec)
-	if every == "" {
-		return ""
-	}
-	if grace := Every(graceSec); grace != "" {
-		return every + " (+" + grace + ")"
-	}
-	return every
-}
-
 func Percent(v float64) string {
 	return fmt.Sprintf("%.1f%%", v)
 }

@@ -45,8 +45,6 @@ func TestAuditCallNeverRecordsSecrets(t *testing.T) {
 		{"password", []string{"rm", "shop"}, "shop", "password rm", ""},
 		{"follow", []string{"set", "shop"}, "shop", "follow set", ""},
 		{"follow", []string{"rm", "shop"}, "shop", "follow rm", ""},
-		{"preview", []string{"set", "shop"}, "shop", "preview add", ""},
-		{"preview", []string{"rm", "shop"}, "shop", "preview rm", ""},
 		{"backup", []string{"shop"}, "shop", "backup", ""},
 		{"schedule", []string{"shop", "--every", "1h", "--keep", "7d"}, "shop", "schedule", "every 1h keep 7d"},
 		{"schedule", []string{"--files", "on", "shop"}, "shop", "schedule", "files on"},
@@ -70,7 +68,6 @@ func TestAuditCallNeverRecordsSecrets(t *testing.T) {
 		{"secure", nil, "", "secure", ""},
 		{"secure", []string{"confirm"}, "", "secure confirm", ""},
 		{"tailnet", []string{"up"}, "", "tailnet join", ""},
-		{"sql", []string{"shop", "--write", "--db", "main"}, "shop", "sql write", "main"},
 		{"setup", []string{"web-1"}, "", "setup", "web-1"},
 	}
 
@@ -112,14 +109,10 @@ func TestAuditCallNeverRecordsSecrets(t *testing.T) {
 		{"tailnet", nil},
 		{"follow", []string{"show", "shop"}},
 		{"follow", []string{"check", "shop"}},
-		{"preview", []string{"show", "shop"}},
-		{"preview", []string{"check", "shop"}},
 		{"registry", nil},
 		{"registry", []string{"pull", "nginx:latest"}},
 		{"registry", []string{"digest", "nginx:latest"}},
 		{"password", []string{"show", "shop"}},
-		{"sql", []string{"shop", "--tables"}},
-		{"sql", []string{"shop"}},
 		{"registry", []string{"add"}},
 		{"tailnet", []string{"join"}},
 		{"history", []string{"--limit", "20"}},
@@ -235,7 +228,6 @@ func TestRecordOnServerAuditSanitizesAndCapsErrors(t *testing.T) {
 		verb string
 		args []string
 	}{
-		{"sql", []string{"shop", "--write", "--db", "main"}},
 		{"env", []string{"set", "shop", "API_KEY"}},
 		{"password", []string{"set", "shop", "--user", "admin"}},
 		{"bucket", []string{"set"}},

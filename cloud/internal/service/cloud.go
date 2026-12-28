@@ -13,7 +13,6 @@ import (
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/docsurl"
-	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/report"
 )
 
@@ -32,7 +31,6 @@ type Cloud struct {
 	counts  *Counts
 	mailer  Mailer
 	visitor *Visitor
-	started time.Time
 
 	mu          sync.Mutex
 	byWorkspace map[string]*WorkspaceCloud
@@ -47,7 +45,6 @@ func NewCloud(store *Store, counts *Counts, mailer Mailer) *Cloud {
 		counts:      counts,
 		mailer:      mailer,
 		visitor:     NewVisitor(visitsAtOnce),
-		started:     time.Now().UTC().Truncate(time.Second),
 		byWorkspace: map[string]*WorkspaceCloud{},
 	}
 }
@@ -135,15 +132,6 @@ func (c *Cloud) alertsOn(id string, m alert.Message) (bool, error) {
 	return true, nil
 }
 
-func (c *Cloud) alertWorkspace(workspaceID string, msg alert.Message) {
-	w, err := c.of(workspaceID)
-	if err != nil {
-		slog.Error("load cloud for alert", "workspace", workspaceID, "error", err)
-		return
-	}
-	w.AlertAll(msg)
-}
-
 func (c *Cloud) Receive(token string, r report.Report) error {
 	id, name, err := c.store.ServerByToken(token)
 	if errors.Is(err, ErrNotFound) {
@@ -197,100 +185,6 @@ func (c *Cloud) View(id string) (model.CloudView, error) {
 	return w.View(), nil
 }
 
-func (c *Cloud) PublicStatus(slug string) (model.PublicStatusView, error) {
-	page, err := c.store.StatusPageBySlug(slug)
-	if err != nil {
-		return model.PublicStatusView{}, err
-	}
-	if !page.Enabled {
-		return model.PublicStatusView{}, ErrNotFound
-	}
-	w, err := c.of(page.WorkspaceID)
-	if err != nil {
-		return model.PublicStatusView{}, err
-	}
-	return w.PublicStatus(page, time.Now()), nil
-}
-
-func (c *Cloud) PingHeartbeat(token string) error {
-	return c.pingHeartbeatAt(token, time.Now())
-}
-
-func (c *Cloud) pingHeartbeatAt(token string, now time.Time) error {
-	hb, recovered, downFor, err := c.store.PingHeartbeat(token, now)
-	if errors.Is(err, ErrNotFound) {
-		return ErrUnknownToken
-	}
-	if err != nil {
-		return err
-	}
-	if err := c.store.StartTrial(hb.WorkspaceID, now); err != nil {
-		return err
-	}
-	if !recovered {
-		return nil
-	}
-	c.alertWorkspace(hb.WorkspaceID, alert.Message{
-		Event: "heartbeat",
-		Title: hb.Name + " pinged again",
-		OK:    true,
-		Text:  "It was overdue for " + human.Duration(downFor) + ".",
-	})
-	return nil
-}
-
-func (c *Cloud) checkHeartbeatsAt(now time.Time) {
-	overdue, err := c.store.OverdueHeartbeats(now, c.started)
-	if err != nil {
-		slog.Error("check overdue heartbeats", "error", err)
-		return
-	}
-	workspaces, byWorkspace := groupHeartbeatsByWorkspace(overdue)
-	for _, workspaceID := range workspaces {
-		c.alertWorkspace(workspaceID, overdueHeartbeatMessage(byWorkspace[workspaceID]))
-	}
-}
-
-func groupHeartbeatsByWorkspace(list []model.Heartbeat) ([]string, map[string][]model.Heartbeat) {
-	byWorkspace := map[string][]model.Heartbeat{}
-	var workspaces []string
-	for _, hb := range list {
-		if _, seen := byWorkspace[hb.WorkspaceID]; !seen {
-			workspaces = append(workspaces, hb.WorkspaceID)
-		}
-		byWorkspace[hb.WorkspaceID] = append(byWorkspace[hb.WorkspaceID], hb)
-	}
-	return workspaces, byWorkspace
-}
-
-func overdueHeartbeatMessage(list []model.Heartbeat) alert.Message {
-	if len(list) == 1 {
-		hb := list[0]
-		lead := "No ping yet since " + human.Date(hb.Created)
-		if !hb.LastPing.IsZero() {
-			lead = "No ping since " + human.Date(hb.LastPing)
-		}
-		text := lead + ". Expected every " + human.Every(hb.EverySeconds)
-		if grace := human.Every(hb.GraceSeconds); grace != "" {
-			text += " with " + grace + " grace"
-		}
-		return alert.Message{
-			Event: "heartbeat",
-			Title: hb.Name + " missed its ping",
-			Text:  text + ".",
-		}
-	}
-	names := make([]string, len(list))
-	for i, hb := range list {
-		names[i] = hb.Name
-	}
-	return alert.Message{
-		Event: "heartbeat",
-		Title: fmt.Sprintf("%d heartbeats missed their ping", len(list)),
-		Text:  "Missed their ping: " + joinSome(names, 10) + ".",
-	}
-}
-
 func (c *Cloud) Run(ctx context.Context) {
 	ticks := time.NewTicker(tickEvery)
 	visits := time.NewTicker(visitEvery)
@@ -309,7 +203,6 @@ func (c *Cloud) Run(ctx context.Context) {
 			c.tick(ctx)
 		case <-visits.C:
 			c.startVisit(ctx)
-			c.checkHeartbeatsAt(time.Now())
 			c.tick(ctx)
 			c.mailTrials(ctx)
 		}

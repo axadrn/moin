@@ -37,23 +37,21 @@ func plan(space model.Workspace) string {
 }
 
 type cliWorkspace struct {
-	Mail              string             `json:"mail"`
-	Status            string             `json:"status"`
-	Plan              string             `json:"plan"`
-	TrialEnds         *time.Time         `json:"trial_ends,omitempty"`
-	PaidUntil         *time.Time         `json:"paid_until,omitempty"`
-	Billing           string             `json:"billing"`
-	NeedsYou          []string           `json:"needs_you"`
-	Servers           []cliServer        `json:"servers"`
-	Outages           []cliOutage        `json:"outages"`
-	Backups           []cliBackup        `json:"backups"`
-	StatusPages       []model.StatusPage `json:"status_pages"`
-	Heartbeats        []model.Heartbeat  `json:"heartbeats"`
-	Storage           int64              `json:"storage"`
-	StorageLimit      int64              `json:"storage_limit"`
-	StorageBytes      int64              `json:"storage_bytes"`
-	StorageLimitBytes int64              `json:"storage_limit_bytes"`
-	KeepBackups       int                `json:"keep_backups"`
+	Mail              string      `json:"mail"`
+	Status            string      `json:"status"`
+	Plan              string      `json:"plan"`
+	TrialEnds         *time.Time  `json:"trial_ends,omitempty"`
+	PaidUntil         *time.Time  `json:"paid_until,omitempty"`
+	Billing           string      `json:"billing"`
+	NeedsYou          []string    `json:"needs_you"`
+	Servers           []cliServer `json:"servers"`
+	Outages           []cliOutage `json:"outages"`
+	Backups           []cliBackup `json:"backups"`
+	Storage           int64       `json:"storage"`
+	StorageLimit      int64       `json:"storage_limit"`
+	StorageBytes      int64       `json:"storage_bytes"`
+	StorageLimitBytes int64       `json:"storage_limit_bytes"`
+	KeepBackups       int         `json:"keep_backups"`
 }
 
 type cliBackup struct {
@@ -129,16 +127,6 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 		renderError(w, "list the backups", err)
 		return
 	}
-	statusPages, err := c.store.ListStatusPages(space.ID)
-	if err != nil {
-		renderError(w, "list the status pages", err)
-		return
-	}
-	heartbeats, err := c.store.ListHeartbeats(space.ID)
-	if err != nil {
-		renderError(w, "list the heartbeats", err)
-		return
-	}
 	limit := service.StorageLimit(space)
 	needsYou := view.NeedsYou
 	if needsYou == nil {
@@ -152,8 +140,6 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 		Servers:           cliServers(view.Servers),
 		Outages:           cliOutages(view.Outages),
 		Backups:           cliBackups(backups),
-		StatusPages:       statusPages,
-		Heartbeats:        heartbeats,
 		Storage:           storage,
 		StorageLimit:      limit,
 		StorageBytes:      storage,

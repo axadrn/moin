@@ -50,7 +50,6 @@ var things = []Thing{
 	networkThing,
 	passwordThing,
 	followThing,
-	previewThing,
 	catalogThing,
 	backupThing,
 	keyThing,

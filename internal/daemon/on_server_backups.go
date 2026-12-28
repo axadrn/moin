@@ -114,12 +114,6 @@ func restoreOnServer(ctx context.Context, b *backups, r Restore, out io.Writer) 
 			return Restored{}, err
 		}
 	}
-	if r.To == BeforeSQL {
-		var err error
-		if r.Database, r.To, err = b.apps.beforeSQLBackup(r.App); err != nil {
-			return Restored{}, err
-		}
-	}
 	b.other = r.From
 	if r.Key != "" {
 		key, err := parseBackupKey(r.Key)

@@ -11,8 +11,8 @@ func TestDocsGroupsConcurrent(t *testing.T) {
 		"docs/getting-started.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Get started\ngroup: Docs\norder: 1\n---\n\nHello.\n"),
 		},
-		"docs/basics/from-zero-to-live.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: From zero to live\ngroup: Basics\norder: 1\n---\n\nStep 1.\n"),
+		"docs/guides/deploy-nextjs.md": &fstest.MapFile{
+			Data: []byte("---\ntitle: Next.js\ngroup: Guides\norder: 1\n---\n\nStep 1.\n"),
 		},
 	}
 

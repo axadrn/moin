@@ -51,7 +51,6 @@ type AppStatus struct {
 	Image          string    `json:"image,omitempty"`
 	Branch         string    `json:"branch,omitempty"`
 	Origin         string    `json:"origin,omitempty"`
-	PreviewOf      string    `json:"preview_of,omitempty"`
 }
 
 func PendingSummary(kinds []string, count int) string {
@@ -180,10 +179,6 @@ func (a *apps) appStatus(ctx context.Context, app string) (AppStatus, bool) {
 		entry.Branch = f.Branch
 	}
 	state, _ := a.load(app)
-	if state.PreviewOf != "" {
-		entry.PreviewOf = state.PreviewOf
-		entry.Branch = state.Branch
-	}
 	entry.Stopped = !entry.Running && state.Stopped
 	entry.PendingChanges = slices.Clone(state.PendingChanges)
 	entry.PendingCount = state.PendingCount

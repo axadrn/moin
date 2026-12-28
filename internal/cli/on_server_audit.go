@@ -31,7 +31,7 @@ func auditError(verb string, err error) error {
 		return nil
 	}
 	switch verb {
-	case "sql", "env", "password", "bucket", "alerts", "registry", "cloud", "cloud-restore", "restore", "tailnet", "secure":
+	case "env", "password", "bucket", "alerts", "registry", "cloud", "cloud-restore", "restore", "tailnet", "secure":
 		return errors.New("failed")
 	}
 	msg := strings.TrimSpace(err.Error())
@@ -62,8 +62,6 @@ func auditCall(verb string, args []string) (app, action, detail string, mutates 
 		return auditPassword(args)
 	case "follow":
 		return auditSubApp("follow", args)
-	case "preview":
-		return auditPreview(args)
 	case "schedule":
 		return auditSchedule(args)
 	case "restore":
@@ -84,8 +82,6 @@ func auditCall(verb string, args []string) (app, action, detail string, mutates 
 		return auditSecure(args)
 	case "tailnet":
 		return auditTailnet(args)
-	case "sql":
-		return auditSQL(args)
 	case "setup":
 		flags := auditFlags()
 		_ = parseAnywhere(flags, args)
@@ -184,16 +180,6 @@ func auditPassword(args []string) (string, string, string, bool) {
 		flags := auditFlags()
 		_ = parseAnywhere(flags, args[1:])
 		return firstArg(flags), "password rm", "", true
-	}
-	return "", "", "", false
-}
-
-func auditPreview(args []string) (string, string, string, bool) {
-	switch argAt(args, 0) {
-	case "set":
-		return argAt(args, 1), "preview add", "", true
-	case "rm":
-		return argAt(args, 1), "preview rm", "", true
 	}
 	return "", "", "", false
 }
@@ -319,20 +305,6 @@ func auditTailnet(args []string) (string, string, string, bool) {
 		return "", "tailnet join", "", true
 	}
 	return "", "", "", false
-}
-
-func auditSQL(args []string) (string, string, string, bool) {
-	flags := auditFlags()
-	database := flags.String("db", "", "")
-	flags.Int("limit", 0, "")
-	flags.Bool("tables", false, "")
-	write := flags.Bool("write", false, "")
-	flags.Bool("no-backup", false, "")
-	_ = parseAnywhere(flags, args)
-	if !*write {
-		return "", "", "", false
-	}
-	return firstArg(flags), "sql write", *database, true
 }
 
 func auditFlags() *flag.FlagSet {

@@ -77,10 +77,10 @@ func TestKillPageRedesign(t *testing.T) {
 	for _, want := range []string{
 		`Kill your SaaS subscriptions.`,
 		`You pay every month for tools you can run yourself. Tick your bills and copy the commands.`,
-		`<p class="moin-receipt-total moin-digits"><span data-kill-year>$3,800.88</span> <small>a year. Gone.</small></p>`,
-		`<span data-kill-total>$316.74</span> a month`,
+		`<p class="moin-receipt-total moin-digits"><span data-kill-year>$1,835.88</span> <small>a year. Gone.</small></p>`,
+		`<span data-kill-total>$152.99</span> a month`,
 		`<details class="moin-expand" data-quiet>`,
-		`11 more bills`,
+		`2 more bills`,
 		`>$0<`,
 		`$49 a year`,
 		`from about $5 a month`,
@@ -109,18 +109,18 @@ func TestKillPageRedesign(t *testing.T) {
 			t.Errorf("kill page should not contain %q", unwanted)
 		}
 	}
-	if strikes := strings.Count(body, `moin-tick-strike`); strikes != 21 {
-		t.Errorf("moin-tick-strike count = %d, want 21 (price only)", strikes)
+	if strikes := strings.Count(body, `moin-tick-strike`); strikes != 9 {
+		t.Errorf("moin-tick-strike count = %d, want 9 (price only)", strikes)
 	}
 }
 
 func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 	swaps := []pages.KillSwap{
 		{
-			Price:   model.Price{Tool: "Slack", USD: 8.75, PerSeat: true, Checked: "2026-11-28", App: "rocketchat", Ticked: true},
-			ID:      "slack",
-			Name:    "Rocket.Chat",
-			Command: "moin app deploy --app rocketchat --server my-server --catalog rocketchat",
+			Price:   model.Price{Tool: "Doppler", USD: 21, PerSeat: true, Checked: "2026-11-28", App: "infisical", Ticked: true},
+			ID:      "doppler",
+			Name:    "Infisical",
+			Command: "moin app deploy --app infisical --server my-server --catalog infisical",
 		},
 		{
 			Price:   model.Price{Tool: "UptimeRobot", USD: 12, Checked: "2026-12-25", Ticked: false},
@@ -148,7 +148,7 @@ func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 	}
 	wantCopy := strings.Join([]string{
 		"moin cloud connect --server my-server",
-		"moin app deploy --app rocketchat --server my-server --catalog rocketchat",
+		"moin app deploy --app infisical --server my-server --catalog infisical",
 		"moin cloud heartbeat add nightly-job --every 1d",
 	}, " && \\\n")
 	wantAttr := `data-copy="` + html.EscapeString(wantCopy) + `"`
