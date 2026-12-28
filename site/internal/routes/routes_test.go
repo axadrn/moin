@@ -91,10 +91,12 @@ func TestPublicRoutes(t *testing.T) {
 		t.Errorf("GET / did not render alternating surface sections")
 	}
 	for _, want := range []string{
-		`v2 is out →`,
+		`v2 · Open-source app deployment for your Linux VPS →`,
 		`Deploy anything.`,
 		`Lose nothing.`,
-		`Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, Netcup`,
+		`Ship your apps to your own VPS over SSH.`,
+		`Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, and Netcup.`,
+		`Born and raised in Hamburg`,
 		`Add your Linux VPS`,
 		`Deploy your app`,
 		`Turn on verified backups`,

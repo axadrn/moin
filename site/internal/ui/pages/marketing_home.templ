@@ -95,7 +95,7 @@ templ HomeHero() {
 			<div class="moin-stack" data-gap="6" data-center>
 				<a href="/changelog" class="moin-hero-kicker">
 					@components.Dot(components.DotProps{State: components.StateLive})
-					<span>v2 is out →</span>
+					<span>v2 · Open-source app deployment for your Linux VPS →</span>
 				</a>
 				<div class="moin-hero-mark">
 					@components.Wordmark(components.WordmarkProps{Size: "1em"})
@@ -113,6 +113,7 @@ templ HomeHero() {
 					@homePrimary()
 					@homeStar()
 				</div>
+				<p class="moin-small moin-muted moin-center">Works with Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, and Netcup.</p>
 			</div>
 		</div>
 	</section>
@@ -280,7 +281,7 @@ templ HomeLoseNothing() {
 					<div class="moin-step-row">
 						<span class="moin-step-num moin-small moin-mono moin-muted">02</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Daily test restores</h3>
+							<h3 class="moin-heading">Hourly backups, daily test restores</h3>
 							<p class="moin-text moin-muted">Postgres, SQLite, MySQL, MariaDB, MongoDB, ClickHouse encrypted to S3.</p>
 						</div>
 					</div>
@@ -334,7 +335,7 @@ templ HomeStory() {
 					</p>
 				</div>
 				<p class="moin-lead moin-foreground moin-center" data-large>
-					I'm Axel, from Hamburg. Millions of containers pass through our port. Packed once. Shipped anywhere. Your apps are containers too. So I built { build.Name }.
+					I'm Axel. Born and raised in Hamburg, next to one of Europe's busiest ports. Millions of containers. Packed once. Shipped anywhere. Nothing goes missing. Your apps are containers too. So I built { build.Name }, and named it after home.
 				</p>
 			</div>
 			@homeGulls()
