@@ -165,20 +165,20 @@ func (a *apps) stopAndRemoveContainer(ctx context.Context, id string) {
 }
 
 type deployRun struct {
-	start           protocol.DeployStart
-	server          Config
-	dir             string
-	composeJSON     string
-	config          map[string]any
-	detected        protocol.Detected
-	running         map[string]string
-	envFile         string
-	env             map[string]string
-	removedNetworks []Network
-	deployKey       string
-	followRepo      string
-	logf            func(string, ...any)
-	record          *recorder
+	start       protocol.DeployStart
+	server      Config
+	dir         string
+	composeJSON string
+	config      map[string]any
+	detected    protocol.Detected
+	running     map[string]string
+	envFile     string
+	env         map[string]string
+	manifest    *preparedManifest
+	deployKey   string
+	followRepo  string
+	logf        func(string, ...any)
+	record      *recorder
 }
 
 func hasSource(start protocol.DeployStart) bool {
@@ -351,7 +351,7 @@ func (a *apps) fetchSource(ctx context.Context, d *deployRun) error {
 	if err != nil {
 		return err
 	}
-	return a.syncManifest(ctx, d, src)
+	return a.prepareManifest(d, src)
 }
 
 func copyIfThere(from, to string) error {
@@ -587,6 +587,9 @@ func (a *apps) startPreviousAgain(ctx context.Context, d *deployRun, previous in
 }
 
 func (a *apps) afterStart(ctx context.Context, d *deployRun) {
+	if err := a.commitManifest(ctx, d); err != nil {
+		d.logf("commit %s settings: %s", manifestFileName(), err)
+	}
 	databases, noBackup, err := a.scanDatabases(ctx, d.composeJSON)
 	if err != nil {
 		d.logf("scan for databases: %s", err)
@@ -601,12 +604,6 @@ func (a *apps) afterStart(ctx context.Context, d *deployRun) {
 	logDatabases(d.detected, d.logf)
 	a.prune(d.start.App)
 	a.cleanup(ctx, d.start.App)
-	if len(d.removedNetworks) > 0 {
-		if unlock, err := fileLock(a.networksLockFile()); err == nil {
-			a.pruneLocked(ctx, d.removedNetworks)
-			unlock()
-		}
-	}
 }
 
 func logDatabases(detected protocol.Detected, logf func(string, ...any)) {

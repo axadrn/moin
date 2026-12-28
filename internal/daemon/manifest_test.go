@@ -10,7 +10,7 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-func TestSyncManifestAppliesDomainsBackupsAndFollow(t *testing.T) {
+func TestPrepareAndCommitManifestIsTwoPhaseAtomic(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(t.TempDir(), "config.yml")
 	t.Setenv(strings.ToUpper(build.Name)+"_CONFIG", configPath)
@@ -38,8 +38,24 @@ follow:
 		config:   map[string]any{"services": map[string]any{"web": map[string]any{}, "api": map[string]any{}}},
 		detected: protocol.Detected{Service: "web", Port: 8080},
 	}
-	if err := a.syncManifest(t.Context(), d, src); err != nil {
-		t.Fatalf("syncManifest: %v", err)
+	if err := a.prepareManifest(d, src); err != nil {
+		t.Fatalf("prepareManifest: %v", err)
+	}
+	if domains, _ := a.domainList("shop"); len(domains) != 0 {
+		t.Fatalf("prepareManifest mutated app.json domains before commit: %+v", domains)
+	}
+	if _, ok := a.following("shop"); ok {
+		t.Fatal("prepareManifest mutated follow before commit")
+	}
+	if cfg, _ := LoadConfig(); cfg.Backups.Apps["shop"] != (Schedule{}) {
+		t.Fatalf("prepareManifest mutated config.yml before commit: %+v", cfg.Backups.Apps["shop"])
+	}
+	if d.start.Domains == nil || len(d.start.Domains.Domains) != 2 || d.start.Domains.Domains[0] != "www.shop.example.com" {
+		t.Fatalf("prepareManifest did not populate in-memory d.start.Domains: %+v", d.start.Domains)
+	}
+
+	if err := a.commitManifest(t.Context(), d); err != nil {
+		t.Fatalf("commitManifest: %v", err)
 	}
 	domains, err := a.domainList("shop")
 	if err != nil {
@@ -68,8 +84,11 @@ backups: off
 	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest2), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.syncManifest(t.Context(), d, src); err != nil {
-		t.Fatalf("syncManifest clear: %v", err)
+	if err := a.prepareManifest(d, src); err != nil {
+		t.Fatalf("prepareManifest clear: %v", err)
+	}
+	if err := a.commitManifest(t.Context(), d); err != nil {
+		t.Fatalf("commitManifest clear: %v", err)
 	}
 	domains, _ = a.domainList("shop")
 	if len(domains) != 0 {
@@ -84,7 +103,55 @@ backups: off
 	}
 }
 
-func TestSyncManifestRejectsDomainOwnedByAnotherApp(t *testing.T) {
+func TestPrepareManifestCustomFileAndPathGuard(t *testing.T) {
+	a := newApps(t.TempDir())
+	src := t.TempDir()
+	staging := "app: shop-staging\nserver: staging\ndomains:\n  - staging.example.com\n"
+	if err := os.WriteFile(filepath.Join(src, "staging.yml"), []byte(staging), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte("app: shop\nserver: prod\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := &deployRun{
+		start:    protocol.DeployStart{App: "shop-staging", Manifest: "staging.yml"},
+		config:   map[string]any{"services": map[string]any{"web": map[string]any{}}},
+		detected: protocol.Detected{Service: "web", Port: 8080},
+	}
+	if err := a.prepareManifest(d, src); err != nil {
+		t.Fatalf("prepareManifest custom file: %v", err)
+	}
+	if len(d.manifest.domains) != 1 || d.manifest.domains[0].Domain != "staging.example.com" {
+		t.Fatalf("custom manifest domains = %+v", d.manifest.domains)
+	}
+
+	d.start.Manifest = "../escape.yml"
+	if err := a.prepareManifest(d, src); err == nil || !strings.Contains(err.Error(), "inside the repository") {
+		t.Fatalf("expected traversal rejection, got %v", err)
+	}
+}
+
+func TestPrepareManifestFollowDefaultsToMonorepoFolder(t *testing.T) {
+	a := newApps(t.TempDir())
+	src := t.TempDir()
+	manifest := "app: web\nserver: prod\nfollow:\n  repo: git@github.com:me/mono.git\n  branch: main\n"
+	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := &deployRun{
+		start:    protocol.DeployStart{App: "web", Folder: "apps/web"},
+		config:   map[string]any{"services": map[string]any{"web": map[string]any{}}},
+		detected: protocol.Detected{Service: "web", Port: 8080},
+	}
+	if err := a.prepareManifest(d, src); err != nil {
+		t.Fatalf("prepareManifest: %v", err)
+	}
+	if d.manifest.follow == nil || d.manifest.follow.Path != "apps/web" {
+		t.Fatalf("follow = %+v, want Path=apps/web", d.manifest.follow)
+	}
+}
+
+func TestPrepareManifestRejectsDomainOwnedByAnotherApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	if err := a.addDomain("blog", Domain{Domain: "taken.example.com"}); err != nil {
@@ -100,13 +167,13 @@ func TestSyncManifestRejectsDomainOwnedByAnotherApp(t *testing.T) {
 		config:   map[string]any{"services": map[string]any{"web": map[string]any{}}},
 		detected: protocol.Detected{Service: "web", Port: 8080},
 	}
-	err := a.syncManifest(t.Context(), d, src)
+	err := a.prepareManifest(d, src)
 	if err == nil || !strings.Contains(err.Error(), "belongs to blog already") {
 		t.Fatalf("err = %v, want domain collision error", err)
 	}
 }
 
-func TestSyncManifestRejectsAppMismatch(t *testing.T) {
+func TestPrepareManifestRejectsAppMismatch(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	src := t.TempDir()
@@ -119,42 +186,8 @@ func TestSyncManifestRejectsAppMismatch(t *testing.T) {
 		config:   map[string]any{"services": map[string]any{"web": map[string]any{}}},
 		detected: protocol.Detected{Service: "web", Port: 8080},
 	}
-	err := a.syncManifest(t.Context(), d, src)
+	err := a.prepareManifest(d, src)
 	if err == nil || !strings.Contains(err.Error(), `names app "other"`) {
 		t.Fatalf("err = %v, want app mismatch error", err)
-	}
-}
-
-func TestResolveRejectsManifestVolumesWithComposeFile(t *testing.T) {
-	a := newApps(t.TempDir())
-	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "compose.yml"), []byte("services:\n  web:\n    image: nginx:alpine\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte("app: shop\nserver: prod-01\nvolumes:\n  - /app/db\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, _, err := a.resolve(t.Context(), "shop", src, "")
-	if err == nil || !strings.Contains(err.Error(), "only for apps without compose.yml") {
-		t.Fatalf("err = %v, want compose conflict error", err)
-	}
-}
-
-func TestGenerateComposeIncludesExplicitManifestVolumes(t *testing.T) {
-	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "Dockerfile"), []byte("FROM alpine\nEXPOSE 3000\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	kind, err := generate(src, "shop", []string{"/app/db", "/uploads"})
-	if err != nil || kind != "dockerfile" {
-		t.Fatalf("generate = (%q, %v)", kind, err)
-	}
-	body, err := os.ReadFile(filepath.Join(src, "compose.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(body)
-	if !strings.Contains(text, "./vol-app-db:/app/db") || !strings.Contains(text, "./vol-uploads:/uploads") {
-		t.Fatalf("unexpected generated compose.yml:\n%s", text)
 	}
 }

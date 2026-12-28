@@ -207,16 +207,17 @@ func onServerRestore(ctx context.Context, dir string, args []string, stdin io.Re
 }
 
 func onServerDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newOnServerFlags("on-server deploy", "on-server deploy <app> [--folder <folder>] [--image <image>] [--no-backup] [--message <message>]")
+	flags := newOnServerFlags("on-server deploy", "on-server deploy <app> [--folder <folder>] [--manifest <file>] [--image <image>] [--no-backup] [--message <message>]")
 	noBackup := flags.Bool("no-backup", false, "no backup of the databases before it")
 	folder := flags.String("folder", "", "the folder of the repo the source comes from")
+	manifest := flags.String("manifest", "", "relative path to the manifest file inside the deployed folder")
 	image := flags.String("image", "", "a loaded image")
 	message := flags.String("message", "", "the first line of the commit's message")
 	app, err := onServerApp(flags, args)
 	if err != nil {
 		return err
 	}
-	deploy := daemon.Deploy{App: app, Folder: *folder, Message: *message, Image: *image, NoBackup: *noBackup, Source: stdin}
+	deploy := daemon.Deploy{App: app, Folder: *folder, Manifest: *manifest, Message: *message, Image: *image, NoBackup: *noBackup, Source: stdin}
 	value, err := daemon.DeployOnServer(ctx, dir, deploy, os.Stderr)
 	return respond(stdout, value, err)
 }

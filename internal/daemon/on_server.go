@@ -23,6 +23,7 @@ type Deploy struct {
 	App      string
 	Source   io.Reader
 	Folder   string
+	Manifest string
 	Message  string
 	Image    string
 	Catalog  string
@@ -67,7 +68,7 @@ func DeployOnServer(ctx context.Context, dir string, d Deploy, out io.Writer) (R
 			return Result{}, err
 		}
 		defer os.Remove(file)
-		start.SourceFile, start.Folder, start.Message = file, d.Folder, d.Message
+		start.SourceFile, start.Folder, start.Manifest, start.Message = file, d.Folder, d.Manifest, d.Message
 		start.Source = "computer"
 	}
 	if d.Image != "" {

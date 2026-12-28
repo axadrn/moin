@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -274,5 +275,59 @@ func TestInitInteractiveWithServerPicker(t *testing.T) {
 	}
 	if len(got.Domains) != 1 || got.Domains[0] != "shop.example.com" {
 		t.Fatalf("domains = %v", got.Domains)
+	}
+}
+
+func TestInitCatalogHandlesAppURL(t *testing.T) {
+	dir := t.TempDir()
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"init", "--catalog", "plausible", "--server", "web-1", "--domain", "stats.example.com", "--dir", dir, "--yes", "--json"}, strings.NewReader(""), &out)
+	if err != nil {
+		t.Fatalf("init plausible with domain: %v", err)
+	}
+	compose, err := os.ReadFile(filepath.Join(dir, "compose.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(compose), "${APP_URL:-https://stats.example.com}") {
+		t.Fatalf("expected APP_URL default in compose.yml:\n%s", string(compose))
+	}
+
+	dir2 := t.TempDir()
+	var out2 bytes.Buffer
+	err = run(context.Background(), []string{"init", "--catalog", "plausible", "--server", "web-1", "--dir", dir2, "--yes", "--json"}, strings.NewReader(""), &out2)
+	if err != nil {
+		t.Fatalf("init plausible without domain: %v", err)
+	}
+	var res initResult
+	if err := json.Unmarshal(out2.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(res.Secrets, "APP_URL") {
+		t.Fatalf("expected APP_URL in secrets when no domain given, got %v", res.Secrets)
+	}
+}
+
+func TestInitRejectsSymlinkAndConflictingComposeYaml(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside.yml")
+	if err := os.Symlink(outside, filepath.Join(dir, build.Name+".yml")); err != nil {
+		t.Fatal(err)
+	}
+	err := run(context.Background(), []string{"init", "--app", "shop", "--server", "web-1", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("expected symlink rejection, got %v", err)
+	}
+	if _, statErr := os.Stat(outside); !os.IsNotExist(statErr) {
+		t.Fatal("dangling symlink target was created")
+	}
+
+	dir2 := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir2, "compose.yaml"), []byte("services:\n  web:\n    image: nginx\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = run(context.Background(), []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", dir2, "--yes", "--force"}, strings.NewReader(""), &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "compose.yaml") {
+		t.Fatalf("expected compose.yaml conflict error, got %v", err)
 	}
 }

@@ -114,7 +114,7 @@ func untarFile(archive []byte, name string) ([]byte, error) {
 	}
 }
 
-func railpackCompose(app string, volumes []string) string {
+func railpackCompose(app string) string {
 	return fmt.Sprintf(`services:
   web:
     build:
@@ -125,7 +125,7 @@ func railpackCompose(app string, volumes []string) string {
         cache-key: %s
     environment:
       PORT: "%d"
-%s`, railpackPlan, railpackFrontend, app, railpackPort, composeVolumesBlock(volumes))
+`, railpackPlan, railpackFrontend, app, railpackPort)
 }
 
 func railpackPrepareArgs(src, dir string, env map[string]string) []string {

@@ -17,19 +17,12 @@ import (
 
 func (a *apps) resolve(ctx context.Context, app, src, image string) (map[string]any, protocol.Detected, error) {
 	detected := protocol.Detected{Kind: "compose"}
-	volumes, err := manifestVolumes(src)
-	if err != nil {
-		return nil, detected, err
-	}
-	if composePath(src) != "" && len(volumes) > 0 {
-		return nil, detected, fmt.Errorf("%s: volumes is only for apps without compose.yml; define volumes in compose.yml instead", manifestFileName())
-	}
 	if composePath(src) == "" {
 		env, err := a.env(app)
 		if err != nil {
 			return nil, detected, err
 		}
-		detected.Kind, detected.Builder, err = a.generateCompose(ctx, app, src, env, image, volumes)
+		detected.Kind, detected.Builder, err = a.generateCompose(ctx, app, src, env, image)
 		if err != nil {
 			return nil, detected, err
 		}
@@ -55,11 +48,11 @@ func (a *apps) resolve(ctx context.Context, app, src, image string) (map[string]
 	return config, detected, nil
 }
 
-func (a *apps) generateCompose(ctx context.Context, app, src string, env map[string]string, image string, volumes []string) (string, string, error) {
+func (a *apps) generateCompose(ctx context.Context, app, src string, env map[string]string, image string) (string, string, error) {
 	if image != "" {
-		return "image", "", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(imageCompose(image, a.imagePort(ctx, image, src), volumes)), 0o644)
+		return "image", "", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(imageCompose(image, a.imagePort(ctx, image, src))), 0o644)
 	}
-	kind, err := generate(src, app, volumes)
+	kind, err := generate(src, app)
 	if err != nil {
 		return kind, "", err
 	}
@@ -68,52 +61,6 @@ func (a *apps) generateCompose(ctx context.Context, app, src string, env map[str
 	}
 	builder, err := a.railpackPrepare(ctx, src, filepath.Dir(src), env)
 	return kind, builder, err
-}
-
-func manifestVolumes(src string) ([]string, error) {
-	body, err := os.ReadFile(filepath.Join(src, manifestFileName()))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	m, err := protocol.ParseManifest(body)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", manifestFileName(), err)
-	}
-	return m.Volumes, nil
-}
-
-func composeVolumesBlock(volumes []string) string {
-	if len(volumes) == 0 {
-		return ""
-	}
-	used := map[string]bool{}
-	var b strings.Builder
-	b.WriteString("    volumes:\n")
-	for i, target := range volumes {
-		dir := volumeHostDir(target)
-		if used[dir] {
-			dir = fmt.Sprintf("%s-%d", dir, i+1)
-		}
-		used[dir] = true
-		b.WriteString(fmt.Sprintf("      - ./%s:%s\n", dir, target))
-	}
-	return b.String()
-}
-
-func volumeHostDir(target string) string {
-	trimmed := strings.TrimPrefix(target, "/")
-	var b strings.Builder
-	for _, r := range trimmed {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
-			b.WriteRune(r)
-		} else {
-			b.WriteByte('-')
-		}
-	}
-	return "vol-" + b.String()
 }
 
 func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, filled map[string]any, err error) {
@@ -527,9 +474,9 @@ func composePath(src string) string {
 	return ""
 }
 
-func generate(src, app string, volumes []string) (string, error) {
+func generate(src, app string) (string, error) {
 	if _, err := os.Stat(filepath.Join(src, "Dockerfile")); err != nil {
-		return "railpack", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(railpackCompose(app, volumes)), 0o644)
+		return "railpack", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(railpackCompose(app)), 0o644)
 	}
 	port := exposedPort(src)
 	if port == 0 {
@@ -540,18 +487,18 @@ func generate(src, app string, volumes []string) (string, error) {
     build: .
     environment:
       PORT: "%d"
-%s`, port, composeVolumesBlock(volumes))
+`, port)
 	return "dockerfile", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(compose), 0o644)
 }
 
-func imageCompose(image string, port int, volumes []string) string {
+func imageCompose(image string, port int) string {
 	return fmt.Sprintf(`services:
   web:
     image: %q
     expose: ["%d"]
     environment:
       PORT: "%d"
-%s`, image, port, port, composeVolumesBlock(volumes))
+`, image, port, port)
 }
 
 func (a *apps) imagePort(ctx context.Context, image, src string) int {

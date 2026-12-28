@@ -45,7 +45,7 @@ Where a step says "Go code", moin performs the file, S3, TLS, or `age` operation
 ### Deploy steps
 
 1. Unpacks `git archive HEAD` to `/var/lib/moin/apps/my-app/deploys/<n>/src`.
-2. Resolves `deploys/<n>/compose.json`: uses your `compose.yml` if present (rejecting `volumes:` in `moin.yml` to prevent duplicate config), otherwise generates a Compose file from `Dockerfile`, `--image`, or `Railpack` with only the explicit `volumes:` listed in `moin.yml` (zero hidden mounts).
+2. Resolves `deploys/<n>/compose.json`: uses your `compose.yml` if present, otherwise generates a stateless Compose file from `Dockerfile`, `--image`, or `Railpack` (zero hidden mounts).
 3. Parses `moin.yml` and declaratively syncs `domains`, `service_domains`, `networks` (`docker network create --label moin.network=true`), `backups`/`keep`/`files` (into `/etc/moin/config.yml`), and `follow` (creating or removing `deploy.key` as needed).
 4. Backs up detected databases when the server has a bucket (`--no-backup` skips), then runs `docker compose -p my-app -f … build` (or pulls/pins images).
 5. Starts `traefik:v3.8.3` if needed, runs zero-downtime swap (below) or `docker compose -p my-app -f … up -d --remove-orphans --wait --wait-timeout 120`.
@@ -81,7 +81,7 @@ After every deploy (and periodically in `moin-daemon`), moin detects databases t
    - MySQL / MariaDB: `mysql`, `mariadb`, `bitnami/mysql`, `bitnami/mariadb`
    - MongoDB: `mongo`, `bitnami/mongodb`
    - ClickHouse: `clickhouse`, `clickhouse/clickhouse-server`, `bitnami/clickhouse`
-2. **100-byte SQLite header check:** moin walks every mounted volume (declared in `compose.yml`, or in `moin.yml` `volumes:` when deploying without `compose.yml`) and reads the first 100 bytes of each regular file, matching the 16-byte `"SQLite format 3\0"` magic header and a valid SQLite page size. Zero hidden mounts.
+2. **100-byte SQLite header check:** moin walks every mounted volume declared in `compose.yml` (bind mounts and named Docker volumes) and reads the first 100 bytes of each regular file, matching the 16-byte `"SQLite format 3\0"` magic header and a valid SQLite page size. Deploys without `compose.yml` are strictly stateless with zero hidden mounts.
 
 ## server
 

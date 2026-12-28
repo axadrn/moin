@@ -33,6 +33,13 @@ func deploy(ctx context.Context, c *Call) error {
 	noBackup := c.On("no-backup")
 	force := c.On("force")
 	manifestFile := cmp.Or(c.Flag("file"), manifestFileName())
+	if c.Flag("file") != "" {
+		cleanFile, err := cleanRelativeManifestFile(manifestFile)
+		if err != nil {
+			return err
+		}
+		manifestFile = cleanFile
+	}
 	manifest, ok, err := loadDeployManifest(ctx, c, manifestFile)
 	if err != nil || !ok {
 		return err
@@ -79,7 +86,7 @@ func deploy(ctx context.Context, c *Call) error {
 			return err
 		}
 	}
-	result, err := runDeploy(ctx, server, app, folder, image, noBackup, log)
+	result, err := runDeploy(ctx, server, app, folder, manifestFile, image, noBackup, log)
 	if err != nil {
 		return err
 	}
@@ -227,10 +234,24 @@ func folderName(folder string) string {
 	return folder
 }
 
-func runDeploy(ctx context.Context, server, app, folder, image string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
+func cleanRelativeManifestFile(raw string) (string, error) {
+	if filepath.IsAbs(raw) || strings.Contains(raw, "\\") || strings.HasPrefix(raw, "-") {
+		return "", fmt.Errorf("--file %q must be a relative path inside this folder", raw)
+	}
+	cleaned := path.Clean(filepath.ToSlash(raw))
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return "", fmt.Errorf("--file %q must stay inside this folder", raw)
+	}
+	return cleaned, nil
+}
+
+func runDeploy(ctx context.Context, server, app, folder, manifestFile, image string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
 	args := []string{"deploy", app}
 	if folder != "" {
 		args = append(args, "--folder", folder)
+	}
+	if manifestFile != "" && manifestFile != manifestFileName() {
+		args = append(args, "--manifest", manifestFile)
 	}
 	if noBackup {
 		args = append(args, "--no-backup")

@@ -106,6 +106,8 @@ func runInitForFile(ctx context.Context, on tty, manifestPath string, stdout io.
 	return writeInitFiles(stdout, manifestPath, manifest, "", nil, "", existed, false)
 }
 
+var composeFileNames = []string{"compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"}
+
 func prepareInitCatalog(dir, slug string, force bool) ([]byte, string, error) {
 	if slug == "" {
 		return nil, "", nil
@@ -115,17 +117,46 @@ func prepareInitCatalog(dir, slug string, force bool) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("the catalog has no %s: see them with `%s catalog`", slug, build.Name)
 	}
 	composePath := filepath.Join(dir, "compose.yml")
-	_, err := os.Stat(composePath)
-	if err == nil && !force {
-		return nil, "", fmt.Errorf("%s already exists: pass --force to overwrite it", composePath)
-	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, "", err
+	for _, name := range composeFileNames {
+		candidate := filepath.Join(dir, name)
+		info, err := os.Lstat(candidate)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil, "", fmt.Errorf("%s is a symlink: remove it first", candidate)
+		}
+		if name != "compose.yml" {
+			return nil, "", fmt.Errorf("%s already exists and would take precedence over compose.yml: remove it first", candidate)
+		}
+		if !force {
+			return nil, "", fmt.Errorf("%s already exists: pass --force to overwrite it", candidate)
+		}
 	}
 	return compose, composePath, nil
 }
 
+func checkRegularOrMissing(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || info.IsDir() {
+		return fmt.Errorf("%s must be a regular file, not a symlink or directory", path)
+	}
+	return nil
+}
+
 func readExistingManifest(path string) (protocol.Manifest, bool, error) {
+	if err := checkRegularOrMissing(path); err != nil {
+		return protocol.Manifest{}, false, err
+	}
 	body, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return protocol.Manifest{}, false, nil
@@ -320,13 +351,19 @@ func writeInitFiles(stdout io.Writer, manifestPath string, manifest protocol.Man
 			return err
 		}
 	}
+	if err := checkRegularOrMissing(manifestPath); err != nil {
+		return err
+	}
 	var secrets []string
 	if catalogSlug != "" {
-		rendered := bytes.ReplaceAll(compose, []byte("${VERSION}"), []byte("${VERSION:-latest}"))
+		if err := checkRegularOrMissing(composePath); err != nil {
+			return err
+		}
+		rendered, needed := renderCatalogCompose(compose, normalized.Domains)
 		if err := os.WriteFile(composePath, rendered, 0o644); err != nil {
 			return err
 		}
-		secrets = catalog.Secrets(compose)
+		secrets = needed
 	}
 	if err := os.WriteFile(manifestPath, formatted, 0o644); err != nil {
 		return err
@@ -393,6 +430,25 @@ func sanitizeAppName(raw string) string {
 		return ""
 	}
 	return name
+}
+
+func renderCatalogCompose(compose []byte, domains []string) ([]byte, []string) {
+	rendered := bytes.ReplaceAll(compose, []byte("${VERSION}"), []byte("${VERSION:-latest}"))
+	secrets := catalog.Secrets(compose)
+	if len(domains) > 0 {
+		primary := domains[0]
+		rendered = bytes.ReplaceAll(rendered, []byte("${APP_URL}"), []byte("${APP_URL:-https://"+primary+"}"))
+		rendered = bytes.ReplaceAll(rendered, []byte("${APP_DOMAIN}"), []byte("${APP_DOMAIN:-"+primary+"}"))
+		return rendered, secrets
+	}
+	if bytes.Contains(rendered, []byte("${APP_URL}")) && !slices.Contains(secrets, catalog.URLVar) {
+		secrets = append(secrets, catalog.URLVar)
+	}
+	if bytes.Contains(rendered, []byte("${APP_DOMAIN}")) && !slices.Contains(secrets, catalog.DomainVar) {
+		secrets = append(secrets, catalog.DomainVar)
+	}
+	slices.Sort(secrets)
+	return rendered, secrets
 }
 
 func parseCommaDomains(raw string) []string {
