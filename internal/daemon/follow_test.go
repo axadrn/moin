@@ -274,6 +274,29 @@ func TestFollowDoesNotSwitchByItself(t *testing.T) {
 	}
 }
 
+func TestFollowAlertsWhenTheRepoStaysUnreadable(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("a", "1")
+	one := ft.repo.commit("one")
+	ft.repo.git("branch", "-m", "main", "other")
+	ft.next(t)
+	ft.clock = ft.clock.Add(unreadableAfter - time.Second)
+	if f := ft.next(t); len(ft.alerts) != 0 || f.Problem != "" {
+		t.Fatalf("a short outage alerted: %+v", ft.alerts)
+	}
+	ft.clock = ft.clock.Add(time.Second)
+	ft.next(t)
+	ft.next(t)
+	if len(ft.alerts) != 1 {
+		t.Fatalf("alerts = %+v, want one", ft.alerts)
+	}
+	ft.repo.git("branch", "-m", "other", "main")
+	if f := ft.next(t); f.Problem != "" || f.Unread != 0 || !ft.alerts[len(ft.alerts)-1].OK {
+		t.Fatalf("follow = %+v, alerts = %+v, want it over", f, ft.alerts)
+	}
+	ft.wantDeployed(t, one)
+}
+
 func TestFollowSaveNeverGoesBackToAnOlderCommit(t *testing.T) {
 	ft := newFollowTest(t, Follow{Branch: "main", Commit: "one"})
 	f, _ := ft.apps.following("shop")
@@ -423,6 +446,8 @@ func TestFollowNeedsGit(t *testing.T) {
 	}
 	ft := newFollowTest(t, Follow{Branch: "main"})
 	t.Setenv("PATH", t.TempDir())
+	ft.next(t)
+	ft.clock = ft.clock.Add(unreadableAfter)
 	f := ft.next(t)
 	if f.Problem == "" || len(ft.alerts) != 1 || !strings.Contains(ft.alerts[0].Text, "git is not installed") {
 		t.Fatalf("problem = %q, alerts = %+v", f.Problem, ft.alerts)

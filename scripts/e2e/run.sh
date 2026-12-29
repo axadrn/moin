@@ -861,7 +861,7 @@ eventually 120 "the app from the private registry answers" "Hostname:" get "$git
 expect "web and worker run the image of the first commit" "^2 1\\.10\\.2$" image_of "$git_app"
 followed() { moin follow --app "$1" --server prod --json; }
 eventually 60 "the server reads the repo with its key" "\"commit\": *\"$(git rev-parse HEAD)\"" followed "$git_app"
-refuse "and reports no problem" '"problem"' followed "$git_app"
+refuse "a key added after the deploy raises no alarm" '"problem"' followed "$git_app"
 commit_empty() { git -c user.name=ada -c user.email=ada@example.com commit -q --allow-empty -m "$1"; }
 commit_empty v2 && git push -q origin main || fail "push a second commit"
 eventually 90 "the server waits for the image of the new commit" "\"waiting\": *\"$registry/e2e/whoami:$(git rev-parse HEAD)\"" followed "$git_app"

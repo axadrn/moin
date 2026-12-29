@@ -25,6 +25,7 @@ import (
 const (
 	followEvery     = 15 * time.Second
 	alertAfter      = 30 * time.Minute
+	unreadableAfter = 5 * time.Minute
 	parallelLooks   = 4
 	parallelDeploys = 2
 )
@@ -40,6 +41,7 @@ type Follow struct {
 	Version   string  `json:"version,omitempty"`
 	Tree      string  `json:"tree,omitempty"`
 	Waiting   Waiting `json:"waiting,omitzero"`
+	Unread    int64   `json:"unread_since,omitempty"`
 	Problem   string  `json:"problem,omitempty"`
 	PublicKey string  `json:"public_key,omitempty"`
 }
@@ -364,8 +366,13 @@ func (fw *follower) look(ctx context.Context, f Follow) Follow {
 	}
 	cannotRead := fmt.Sprintf("%s: %s cannot read %s of its repo", f.App, build.Name, f.from())
 	if err != nil {
+		f.Unread = cmp.Or(f.Unread, fw.now().Unix())
+		if fw.now().Sub(time.Unix(f.Unread, 0)) < unreadableAfter {
+			return f
+		}
 		return fw.problem(ctx, f, cannotRead, err)
 	}
+	f.Unread = 0
 	if f.Problem == cannotRead {
 		f = fw.over(ctx, f)
 	}
