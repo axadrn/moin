@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
@@ -43,8 +42,6 @@ type AppStatus struct {
 	PendingCount   int       `json:"pending_count,omitempty"`
 	Addresses      []string  `json:"addresses"`
 	Password       bool      `json:"password,omitempty"`
-	Catalog        string    `json:"catalog,omitempty"`
-	Version        string    `json:"version,omitempty"`
 	Commit         string    `json:"commit,omitempty"`
 	Folder         string    `json:"folder,omitempty"`
 	Deployed       time.Time `json:"deployed,omitzero"`
@@ -168,12 +165,11 @@ func (a *apps) appStatus(ctx context.Context, app string) (AppStatus, bool) {
 		Running:   a.running(ctx, app),
 		Addresses: a.addresses(detected),
 		Password:  a.hasPassword(app),
-		Catalog:   record.Catalog,
 		Commit:    record.Commit,
 		Folder:    record.Folder,
 		Deployed:  record.At,
 		Image:     record.Image,
-		Origin:    a.appOrigin(app, record),
+		Origin:    a.appOrigin(app),
 	}
 	if f, ok := a.following(app); ok {
 		entry.Branch = f.Branch
@@ -183,10 +179,6 @@ func (a *apps) appStatus(ctx context.Context, app string) (AppStatus, bool) {
 	entry.PendingChanges = slices.Clone(state.PendingChanges)
 	entry.PendingCount = state.PendingCount
 	entry.NeedsRestart = state.NeedsRestart || state.PendingCount > 0 || len(state.PendingChanges) > 0
-	if entry.Catalog != "" {
-		env, _ := a.env(app)
-		entry.Version = env[catalog.VersionVar]
-	}
 	return entry, true
 }
 

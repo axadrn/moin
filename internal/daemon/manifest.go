@@ -1,13 +1,13 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
-	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -21,7 +21,6 @@ func manifestFileName() string {
 
 type preparedManifest struct {
 	domains  []Domain
-	networks []Network
 	schedule Schedule
 	follow   *Follow
 }
@@ -30,86 +29,75 @@ func (a *apps) domainsLockFile() string {
 	return a.lockFile(".domains")
 }
 
-func resolveManifestPath(src, rel string) (string, string, error) {
-	name := manifestFileName()
-	if rel != "" {
-		if strings.Contains(rel, "\\") || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, "-") {
-			return "", "", fmt.Errorf("manifest path %q must be a relative path inside the repository", rel)
-		}
-		cleaned := path.Clean(rel)
-		if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
-			return "", "", fmt.Errorf("manifest path %q must stay inside the repository", rel)
-		}
-		name = cleaned
+func readManifest(src, rel string) (protocol.Manifest, string, error) {
+	name, err := protocol.CleanSubpath(cmp.Or(rel, manifestFileName()))
+	if err != nil {
+		return protocol.Manifest{}, "", fmt.Errorf("manifest path: %w", err)
 	}
-	full := filepath.Join(src, filepath.FromSlash(name))
-	info, err := os.Lstat(full)
+	root, err := os.OpenRoot(src)
+	if err != nil {
+		return protocol.Manifest{}, name, err
+	}
+	defer root.Close()
+	info, err := root.Lstat(name)
 	if errors.Is(err, os.ErrNotExist) {
-		if rel != "" {
-			return "", name, fmt.Errorf("%s not found in deployed commit", name)
-		}
-		return "", name, nil
+		return protocol.Manifest{}, name, fmt.Errorf("%s is not in the deployed commit: run `%s init` and commit it", name, build.Name)
 	}
 	if err != nil {
-		return "", name, err
+		return protocol.Manifest{}, name, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 || info.IsDir() {
-		return "", name, fmt.Errorf("%s must be a regular file", name)
+	if !info.Mode().IsRegular() {
+		return protocol.Manifest{}, name, fmt.Errorf("%s must be a regular file", name)
 	}
-	return full, name, nil
-}
-
-func (a *apps) prepareManifest(d *deployRun, src string) error {
-	full, name, err := resolveManifestPath(src, d.start.Manifest)
-	if err != nil || full == "" {
-		return err
-	}
-	body, err := os.ReadFile(full)
+	file, err := root.Open(name)
 	if err != nil {
-		return fmt.Errorf("read %s: %w", name, err)
+		return protocol.Manifest{}, name, err
+	}
+	defer file.Close()
+	body, err := io.ReadAll(io.LimitReader(file, protocol.MaxManifestBytes+1))
+	if err != nil {
+		return protocol.Manifest{}, name, fmt.Errorf("read %s: %w", name, err)
 	}
 	manifest, err := protocol.ParseManifest(body)
 	if err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return protocol.Manifest{}, name, fmt.Errorf("%s: %w", name, err)
+	}
+	return manifest, name, nil
+}
+
+func (a *apps) prepareManifest(d *deployRun, src string) error {
+	manifest, name, err := readManifest(src, d.start.Manifest)
+	if err != nil {
+		return err
 	}
 	if manifest.App != d.start.App {
 		return fmt.Errorf("%s names app %q, not %q", name, manifest.App, d.start.App)
 	}
-	prepared, err := a.buildPreparedManifest(d, manifest, name)
+	services, _ := d.config["services"].(map[string]any)
+	domains, err := manifestDomains(manifest, d.detected.Service, slices.Sorted(maps.Keys(services)), name)
 	if err != nil {
 		return err
 	}
-	d.manifest = prepared
-	d.start.Domains = domainsFromList(prepared.domains)
-	return nil
-}
-
-func (a *apps) buildPreparedManifest(d *deployRun, m protocol.Manifest, name string) (*preparedManifest, error) {
-	services, _ := d.config["services"].(map[string]any)
-	serviceNames := slices.Sorted(maps.Keys(services))
-	domains, err := buildManifestDomains(m, d.detected.Service, serviceNames, name)
+	if err := a.checkDomainsFree(d.start.App, domains); err != nil {
+		return err
+	}
+	networks, err := a.manifestNetworks(d.start.App, manifest.Networks)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := a.checkManifestDomains(d.start.App, domains); err != nil {
-		return nil, err
-	}
-	networks, err := a.prepareManifestNetworks(d.start.App, m.Networks)
+	follow, err := manifestFollow(d.start, manifest.Follow)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	every, off := protocol.ManifestBackupEvery(m.Backups)
-	schedule := Schedule{Every: every, Keep: m.Keep, Files: m.Files, Off: off}
-	follow, err := prepareManifestFollow(d.start.Folder, m.Follow)
-	if err != nil {
-		return nil, err
-	}
-	return &preparedManifest{
+	every, off := protocol.ManifestBackupEvery(manifest.Backups)
+	d.manifest = &preparedManifest{
 		domains:  domains,
-		networks: networks,
-		schedule: schedule,
+		schedule: Schedule{Every: every, Keep: manifest.Keep, Files: manifest.Files, Off: off},
 		follow:   follow,
-	}, nil
+	}
+	d.networks = networks
+	d.start.Domains = domainsFromList(domains)
+	return nil
 }
 
 func domainsFromList(list []Domain) *protocol.Domains {
@@ -127,12 +115,7 @@ func domainsFromList(list []Domain) *protocol.Domains {
 	return domains
 }
 
-func (a *apps) checkManifestDomains(app string, want []Domain) error {
-	unlock, err := fileLock(a.domainsLockFile())
-	if err != nil {
-		return err
-	}
-	defer unlock()
+func (a *apps) checkDomainsFree(app string, want []Domain) error {
 	for _, line := range want {
 		owner, err := a.findDomainOwner(line.Domain)
 		if err != nil {
@@ -145,14 +128,14 @@ func (a *apps) checkManifestDomains(app string, want []Domain) error {
 	return nil
 }
 
-func buildManifestDomains(m protocol.Manifest, mainService string, services []string, name string) ([]Domain, error) {
+func manifestDomains(m protocol.Manifest, mainService string, services []string, name string) ([]Domain, error) {
 	list := make([]Domain, 0, len(m.Domains))
 	for _, domain := range m.Domains {
 		list = append(list, Domain{Domain: domain})
 	}
 	for _, svc := range slices.Sorted(maps.Keys(m.ServiceDomains)) {
-		if len(services) > 0 && !slices.Contains(services, svc) {
-			return nil, fmt.Errorf("%s: service_domains references unknown service %s (have: %s)", name, svc, strings.Join(services, ", "))
+		if !slices.Contains(services, svc) {
+			return nil, fmt.Errorf("%s: service_domains names the service %s, but the app only has %s", name, svc, strings.Join(services, ", "))
 		}
 		target := svc
 		if target == mainService {
@@ -165,11 +148,11 @@ func buildManifestDomains(m protocol.Manifest, mainService string, services []st
 	return list, nil
 }
 
-func (a *apps) prepareManifestNetworks(app string, names []string) ([]Network, error) {
+func (a *apps) manifestNetworks(app string, names []string) ([]Network, error) {
 	want := make([]Network, 0, len(names))
 	for _, name := range names {
 		line := Network{Name: name}
-		if err := a.checkManifestNetwork(app, line); err != nil {
+		if err := a.checkNetworkFree(app, line); err != nil {
 			return nil, err
 		}
 		want = append(want, line)
@@ -177,40 +160,39 @@ func (a *apps) prepareManifestNetworks(app string, names []string) ([]Network, e
 	return want, nil
 }
 
-func prepareManifestFollow(folder string, f *protocol.ManifestFollow) (*Follow, error) {
-	if f == nil {
+func manifestFollow(start protocol.DeployStart, want *protocol.ManifestFollow) (*Follow, error) {
+	if want == nil {
 		return nil, nil
 	}
-	if f.Image != "" {
-		return &Follow{Image: f.Image}, nil
+	if want.Image != "" {
+		if !validImage(want.Image) {
+			return nil, fmt.Errorf("follow.image: %q is not an image", want.Image)
+		}
+		return &Follow{Image: want.Image}, nil
 	}
-	if err := CheckRepo(f.Repo); err != nil {
+	if err := CheckRepo(want.Repo); err != nil {
 		return nil, err
 	}
-	if !validBranch(f.Branch) {
-		return nil, fmt.Errorf("%q is not a branch name", f.Branch)
+	if !validBranch(want.Branch) {
+		return nil, fmt.Errorf("%q is not a branch name", want.Branch)
 	}
-	followPath := f.Path
-	if followPath == "" && folder != "" && folder != "." {
-		followPath = folder
+	folder := want.Path
+	if folder == "" && start.Folder != "." {
+		folder = start.Folder
 	}
-	return &Follow{Repo: SSHRepo(f.Repo), Branch: f.Branch, Path: followPath}, nil
+	return &Follow{Repo: SSHRepo(want.Repo), Branch: want.Branch, Path: folder, Manifest: start.Manifest}, nil
 }
 
 func (a *apps) commitManifest(ctx context.Context, d *deployRun) error {
 	if d.manifest == nil {
 		return nil
 	}
-	if err := a.commitManifestDomains(d.start.App, d.manifest.domains); err != nil {
-		return err
-	}
-	if err := a.commitManifestNetworks(ctx, d, d.manifest.networks); err != nil {
-		return err
-	}
-	if err := a.commitManifestBackups(d, d.manifest.schedule); err != nil {
-		return err
-	}
-	return a.commitManifestFollow(d, d.manifest.follow)
+	return errors.Join(
+		a.commitManifestDomains(d.start.App, d.manifest.domains),
+		a.commitManifestNetworks(ctx, d.start.App, d.networks),
+		a.commitManifestBackups(d, d.manifest.schedule),
+		a.commitManifestFollow(d.start.App, d.manifest.follow),
+	)
 }
 
 func (a *apps) commitManifestDomains(app string, want []Domain) error {
@@ -219,14 +201,8 @@ func (a *apps) commitManifestDomains(app string, want []Domain) error {
 		return err
 	}
 	defer unlock()
-	for _, line := range want {
-		owner, err := a.findDomainOwner(line.Domain)
-		if err != nil {
-			return err
-		}
-		if owner != "" && owner != app {
-			return fmt.Errorf("%s belongs to %s already", line.Domain, owner)
-		}
+	if err := a.checkDomainsFree(app, want); err != nil {
+		return err
 	}
 	return a.change(app, func(state *App) error {
 		state.Domains = want
@@ -234,8 +210,8 @@ func (a *apps) commitManifestDomains(app string, want []Domain) error {
 	})
 }
 
-func (a *apps) commitManifestNetworks(ctx context.Context, d *deployRun, want []Network) error {
-	old := a.networkList(d.start.App)
+func (a *apps) commitManifestNetworks(ctx context.Context, app string, want []Network) error {
+	old := a.networkList(app)
 	if slices.Equal(old, want) {
 		return nil
 	}
@@ -244,22 +220,18 @@ func (a *apps) commitManifestNetworks(ctx context.Context, d *deployRun, want []
 		return err
 	}
 	defer unlock()
-	if err := a.ensureManifestNetworks(ctx, want); err != nil {
+	err = a.change(app, func(state *App) error {
+		state.Networks = want
+		return nil
+	})
+	if err != nil {
 		return err
 	}
-	if err := a.saveNetworks(d.start.App, want); err != nil {
-		return err
-	}
-	if err := a.joinLocked(ctx, d.start.App, d.detected.Service); err != nil {
-		return err
-	}
-	if removed := diffRemovedNetworks(old, want); len(removed) > 0 {
-		a.pruneLocked(ctx, removed)
-	}
+	a.pruneLocked(ctx, old)
 	return nil
 }
 
-func (a *apps) checkManifestNetwork(app string, line Network) error {
+func (a *apps) checkNetworkFree(app string, line Network) error {
 	if err := protocol.CheckName(line.Name); err != nil {
 		return err
 	}
@@ -274,35 +246,6 @@ func (a *apps) checkManifestNetwork(app string, line Network) error {
 		return fmt.Errorf("%s answers to %s on %s already", owner, answers, line.Name)
 	}
 	return nil
-}
-
-func (a *apps) ensureManifestNetworks(ctx context.Context, want []Network) error {
-	if len(want) == 0 {
-		return nil
-	}
-	ours, err := a.ourNetworks(ctx)
-	if err != nil {
-		return err
-	}
-	for _, line := range want {
-		if slices.Contains(ours, line.Name) {
-			continue
-		}
-		if _, err := a.output(ctx, "docker", "network", "create", "--label", labelNetwork+"=true", line.Name); err != nil {
-			return fmt.Errorf("make the network %s: %w", line.Name, err)
-		}
-	}
-	return nil
-}
-
-func diffRemovedNetworks(old, want []Network) []Network {
-	var removed []Network
-	for _, line := range old {
-		if !slices.Contains(want, line) {
-			removed = append(removed, line)
-		}
-	}
-	return removed
 }
 
 func (a *apps) commitManifestBackups(d *deployRun, want Schedule) error {
@@ -332,57 +275,19 @@ func (a *apps) commitManifestBackups(d *deployRun, want Schedule) error {
 	return nil
 }
 
-func (a *apps) commitManifestFollow(d *deployRun, want *Follow) error {
-	if want == nil {
-		return a.clearManifestFollow(d.start.App)
-	}
-	if want.Image != "" {
-		return a.setManifestFollowImage(d.start.App, want.Image)
-	}
-	return a.setManifestFollowRepo(d, want)
-}
-
-func (a *apps) clearManifestFollow(app string) error {
-	if _, ok := a.following(app); !ok {
-		return nil
-	}
-	if err := a.change(app, func(state *App) error {
-		state.Follow = nil
-		return nil
-	}); err != nil {
-		return err
-	}
-	return a.removeDeployKey(app)
-}
-
-func (a *apps) setManifestFollowImage(app, image string) error {
-	if err := a.change(app, func(state *App) error {
-		if old := state.Follow; old == nil || old.Image != image || old.Repo != "" {
-			state.Follow = &Follow{Image: image}
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	return a.removeDeployKey(app)
-}
-
-func (a *apps) setManifestFollowRepo(d *deployRun, want *Follow) error {
-	publicKey, err := a.ensureDeployKey(d.start.App)
-	if err != nil {
-		return err
-	}
-	err = a.change(d.start.App, func(state *App) error {
-		old := state.Follow
-		if old == nil || old.Image != "" || old.Repo != want.Repo || old.Branch != want.Branch || old.Path != want.Path {
-			state.Follow = &Follow{Repo: want.Repo, Branch: want.Branch, Path: want.Path}
+func (a *apps) commitManifestFollow(app string, want *Follow) error {
+	err := a.change(app, func(state *App) error {
+		if want == nil || !want.sameTarget(state.Follow) {
+			state.Follow = want
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	d.deployKey = publicKey
-	d.followRepo = want.Repo
-	return nil
+	if want == nil || want.Image != "" {
+		return a.removeDeployKey(app)
+	}
+	_, err = a.ensureDeployKey(app)
+	return err
 }

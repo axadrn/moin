@@ -118,13 +118,13 @@ func (a *apps) connectProxy(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected protocol.Detected, logf func(string, ...any), args ...string) error {
+func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected protocol.Detected, networks []Network, logf func(string, ...any), args ...string) error {
 	if a.changesNetworks(app, composeJSON, detected) {
 		if err := a.leaveProject(ctx, app); err != nil {
 			return err
 		}
 	}
-	if len(a.networkList(app)) > 0 {
+	if len(networks) > 0 {
 		var err error
 		args, err = a.createBeforeNetworkJoin(ctx, app, composeJSON, logf, args)
 		if err != nil {
@@ -135,7 +135,7 @@ func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected prot
 	if err != nil {
 		return err
 	}
-	err = a.joinLocked(ctx, app, detected.Service)
+	err = a.joinLocked(ctx, app, detected.Service, networks)
 	unlock()
 	if err != nil {
 		return fmt.Errorf("networks: %w", err)

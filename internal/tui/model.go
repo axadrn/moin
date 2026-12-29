@@ -425,7 +425,7 @@ func (m *model) filteredApps() []appKey {
 			continue
 		}
 		for _, app := range srv.status.Apps {
-			if !m.matchesFilter(app.Name, srv.name, app.Catalog, app.Origin) {
+			if !m.matchesFilter(app.Name, srv.name, app.Origin) {
 				continue
 			}
 			keys = append(keys, appKey{srv.name, app.Name})

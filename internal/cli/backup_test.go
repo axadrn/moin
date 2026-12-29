@@ -398,3 +398,15 @@ func TestDownloadBackupIgnoresPredictablePartSymlink(t *testing.T) {
 		t.Fatalf("decoy was modified via .part symlink: %q, %v", gotDecoy, err)
 	}
 }
+
+func TestPrintAppBackupsSaysWhenBackupsAreOff(t *testing.T) {
+	var out strings.Builder
+	printAppBackups(&out, appBackup{
+		App:       "shop",
+		Schedule:  daemon.BackupSchedule{Off: true},
+		Databases: []databaseBackups{{DatabaseBackup: protocol.DatabaseBackup{Database: protocol.DatabaseFiles, Kind: protocol.DatabaseFiles}}},
+	})
+	if !strings.Contains(out.String(), "Backups of shop are off") || strings.Contains(out.String(), "A backup every") {
+		t.Errorf("printAppBackups = %q", out.String())
+	}
+}

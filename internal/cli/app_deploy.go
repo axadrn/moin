@@ -34,9 +34,9 @@ func deploy(ctx context.Context, c *Call) error {
 	force := c.On("force")
 	manifestFile := cmp.Or(c.Flag("file"), manifestFileName())
 	if c.Flag("file") != "" {
-		cleanFile, err := cleanRelativeManifestFile(manifestFile)
+		cleanFile, err := protocol.CleanSubpath(manifestFile)
 		if err != nil {
-			return err
+			return fmt.Errorf("--file: %w", err)
 		}
 		manifestFile = cleanFile
 	}
@@ -222,12 +222,10 @@ func forward(ctx context.Context, server, app, folder string, wantsFollow, force
 		}
 		return fmt.Errorf("%s runs %s of %s, deployed %s. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `%s`",
 			server, live.Commit[:min(len(live.Commit), 7)], app, human.Ago(live.Deployed, time.Now()), again)
-	case live.Catalog != "":
-		return fmt.Errorf("%s on %s runs the catalog app %s. Deploying this folder replaces it: `%s`", app, server, live.Catalog, again)
 	case live.Image != "":
 		return fmt.Errorf("%s on %s runs the image %s. Deploying this folder replaces it: `%s`", app, server, live.Image, again)
 	}
-	return nil
+	return fmt.Errorf("%s on %s was not deployed from git. Deploying this folder replaces it: `%s`", app, server, again)
 }
 
 func folderName(folder string) string {
@@ -235,17 +233,6 @@ func folderName(folder string) string {
 		return "the root of the repo"
 	}
 	return folder
-}
-
-func cleanRelativeManifestFile(raw string) (string, error) {
-	if filepath.IsAbs(raw) || strings.Contains(raw, "\\") || strings.HasPrefix(raw, "-") {
-		return "", fmt.Errorf("--file %q must be a relative path inside this folder", raw)
-	}
-	cleaned := path.Clean(filepath.ToSlash(raw))
-	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
-		return "", fmt.Errorf("--file %q must stay inside this folder", raw)
-	}
-	return cleaned, nil
 }
 
 func runDeploy(ctx context.Context, server, app, folder, manifestFile, image string, noBackup bool, stdout io.Writer) (daemon.Result, error) {

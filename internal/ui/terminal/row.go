@@ -16,13 +16,6 @@ const (
 	RowFocused
 )
 
-func Row(text string, selected bool) string {
-	if selected {
-		return paintRow(text, Border, true)
-	}
-	return " " + text + " "
-}
-
 func FillRow(text string, width int, state RowState) string {
 	inner := max(width-2, 1)
 	content := Pad(Fit(text, inner), inner)

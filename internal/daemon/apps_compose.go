@@ -362,20 +362,18 @@ func finish(d *deployRun) error {
 	}
 	detected := d.detected
 	env := d.env
-	madeByMoin := detected.Kind != "compose" || d.record != nil && d.record.Catalog != ""
+	madeByMoin := detected.Kind != "compose"
 	services, _ := config["services"].(map[string]any)
 	for name, domains := range detected.ServiceDomains {
 		if services[name] == nil {
-			return fmt.Errorf("%s is for the service %s, which the compose file no longer has: %s", domains[0], name, appCommand(d.start.App, "domain", "rm", domains[0]))
+			return fmt.Errorf("%s is for the service %s, which this deploy does not have: change service_domains in %s", domains[0], name, manifestFileName())
 		}
 	}
-	mainImage := servicePlainImage(services[detected.Service])
 	for name, item := range services {
 		service, _ := item.(map[string]any)
 		isMain := name == detected.Service
-		getsEnv := madeByMoin && (isMain || sameAppImage(mainImage, service))
 		setImage(d, name, service)
-		if getsEnv {
+		if madeByMoin && isMain {
 			attachEnvFile(service, d.envFile)
 		}
 		if isMain && detected.Kind == "railpack" {
@@ -393,22 +391,6 @@ func finish(d *deployRun) error {
 		return err
 	}
 	return os.WriteFile(d.composeJSON, body, 0o600)
-}
-
-func servicePlainImage(item any) string {
-	service, _ := item.(map[string]any)
-	image, _ := service["image"].(string)
-	if image == "" {
-		return ""
-	}
-	return plainImage(image)
-}
-
-func sameAppImage(mainImage string, service map[string]any) bool {
-	if mainImage == "" {
-		return false
-	}
-	return servicePlainImage(service) == mainImage
 }
 
 func attachEnvFile(service map[string]any, envFile string) {

@@ -131,30 +131,6 @@ func pullImage(ctx context.Context, server, image string) (why string, err error
 	return cmp.Or(strings.TrimSuffix(why, "."), err.Error()), nil
 }
 
-func startFollowImage(ctx context.Context, server, app, image string, stdout io.Writer) error {
-	body, _ := json.Marshal(map[string]string{"image": image})
-	var f daemon.Follow
-	if err := sshJSON(ctx, server, []string{"follow", "set", app}, bytes.NewReader(body), &f); err != nil {
-		return err
-	}
-	var check struct {
-		Head string `json:"head"`
-	}
-	err := sshJSON(ctx, server, []string{"follow", "check", app}, nil, &check)
-	if err != nil {
-		var said exitCode
-		if !errors.As(err, &said) {
-			printError(stdout, err)
-		}
-		hint(stdout, server+" tries again every minute, and alerts once while it cannot pull it. A private registry needs a login:", build.Name+" registry add <registry> <user> --server "+server)
-		return errReported
-	}
-	id := strings.TrimPrefix(check.Head, "sha256:")
-	done(stdout, "%s follows %s. It deploys %s within a minute, then each new image under that tag", app, image, id[:min(len(id), 12)])
-	note(stdout, "Whoever can push to "+image+" deploys to "+server+". A deploy that fails alerts.")
-	return nil
-}
-
 func onServerRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 0:

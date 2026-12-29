@@ -213,20 +213,6 @@ func TestStateDisplayHelpersHandleEdgeCases(t *testing.T) {
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 
 	for _, tc := range []struct {
-		origin, catalog, version, want string
-	}{
-		{"", "", "", "computer"},
-		{"", "umami", "", "catalog · umami"},
-		{"catalog", "umami", "2.15", "catalog · umami 2.15"},
-		{"follows main", "umami", "2.15", "follows main"},
-		{"computer", "", "1.0", "computer"},
-	} {
-		if got := AppSourceLabel(tc.origin, tc.catalog, tc.version); got != tc.want {
-			t.Errorf("AppSourceLabel(%q, %q, %q) = %q, want %q", tc.origin, tc.catalog, tc.version, got, tc.want)
-		}
-	}
-
-	for _, tc := range []struct {
 		in   FollowView
 		want string
 	}{

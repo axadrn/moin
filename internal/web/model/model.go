@@ -52,7 +52,6 @@ type ServerAccess = state.ServerAccess
 type CatalogEntry = state.CatalogEntry
 
 var (
-	AppSourceLabel       = state.AppSourceLabel
 	FollowLabel          = state.FollowLabel
 	CloudPlanLabel       = state.CloudPlanLabel
 	CloudPlanShort       = state.CloudPlanShort

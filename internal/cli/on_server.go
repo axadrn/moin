@@ -182,7 +182,7 @@ func onServerSchedule(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	value, err := daemon.ScheduleOnServer(app, daemon.Schedule{})
+	value, err := daemon.ScheduleOnServer(app)
 	return respond(stdout, value, err)
 }
 

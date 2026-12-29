@@ -16,54 +16,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-func TestCleanFollowPath(t *testing.T) {
-	valid := map[string]string{
-		"":              "",
-		".":             "",
-		"./":            "",
-		"./.":           "",
-		"apps/web":      "apps/web",
-		"apps/web/":     "apps/web",
-		"./apps/web":    "apps/web",
-		"./apps/web/":   "apps/web",
-		"apps//web":     "apps/web",
-		"apps/./web":    "apps/web",
-		"services/v1.2": "services/v1.2",
-	}
-	for raw, want := range valid {
-		got, err := CleanFollowPath(raw)
-		if err != nil || got != want {
-			t.Errorf("CleanFollowPath(%q) = (%q, %v), want (%q, nil)", raw, got, err, want)
-		}
-	}
-
-	invalid := []string{
-		"/",
-		"/apps/web",
-		"-apps",
-		"./-apps",
-		"..",
-		"../apps",
-		"apps/../web",
-		"apps/..",
-		"apps\\web",
-		"apps:web",
-		"apps web",
-		" apps/web",
-		"apps/web ",
-		"apps/\tweb",
-		"apps/\nweb",
-		"apps/\x00web",
-		"apps/\x1bweb",
-	}
-	for _, raw := range invalid {
-		got, err := CleanFollowPath(raw)
-		if err == nil {
-			t.Errorf("CleanFollowPath(%q) = %q, nil; want error", raw, got)
-		}
-	}
-}
-
 func TestFollowMonorepoSubfolder(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

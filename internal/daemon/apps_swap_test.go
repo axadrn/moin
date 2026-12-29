@@ -426,7 +426,7 @@ esac
 `)
 
 	started := time.Now()
-	if err := a.start(t.Context(), "shop", d.composeJSON, detected, false, d.logf); err != nil {
+	if err := a.start(t.Context(), d, false); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	if time.Since(started) > 2*time.Second {
@@ -1917,5 +1917,33 @@ esac
 	}
 	if state.Current != 2 || !slices.Equal(state.Containers["web"], []string{"shop-web-2", "shop-web-3"}) {
 		t.Fatalf("final state = %+v, want Current=2 web=[shop-web-2 shop-web-3]", state)
+	}
+}
+
+func TestStartJoinsNetworksBeforeTheContainersRun(t *testing.T) {
+	compose := map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}}
+	detected := protocol.Detected{Service: "web", Port: 8080}
+	a, d := setupSwapFixture(t, compose, compose, detected, App{Current: 1})
+	d.networks = []Network{{Name: "shared"}}
+	bin := fakeCommand(t, "docker", `echo "$*" >> "$(dirname "$0")/calls"
+case "$*" in
+"ps -a"*) echo "shop-web-1 web" ;;
+*"ps --status running -q web") echo "cid-1" ;;
+*"State.Health"*) echo "yes" ;;
+esac
+`)
+	if err := a.start(t.Context(), d, false); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	body, err := os.ReadFile(filepath.Join(bin, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := string(body)
+	create := strings.Index(calls, "network create")
+	connect := strings.Index(calls, "network connect")
+	up := strings.Index(calls, " --wait ")
+	if create < 0 || connect < create || up < connect {
+		t.Fatalf("want network create, connect, then up:\n%s", calls)
 	}
 }

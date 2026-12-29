@@ -10,13 +10,11 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
@@ -30,6 +28,7 @@ type Follow struct {
 	Repo      string `json:"repo,omitempty"`
 	Branch    string `json:"branch,omitempty"`
 	Path      string `json:"path,omitempty"`
+	Manifest  string `json:"manifest,omitempty"`
 	Image     string `json:"image,omitempty"`
 	Commit    string `json:"commit,omitempty"`
 	Tree      string `json:"tree,omitempty"`
@@ -50,7 +49,7 @@ func (f Follow) what() string {
 func (f Follow) tried() string { return cmp.Or(f.ImageID, f.Commit) }
 
 func (f Follow) sameTarget(other *Follow) bool {
-	return other != nil && other.Repo == f.Repo && other.Branch == f.Branch && other.Path == f.Path && other.Image == f.Image
+	return other != nil && other.Repo == f.Repo && other.Branch == f.Branch && other.Path == f.Path && other.Manifest == f.Manifest && other.Image == f.Image
 }
 
 var errFollowStopped = errors.New("follow is no longer active")
@@ -116,111 +115,6 @@ func (a *apps) ensureDeployKey(app string) (string, error) {
 		return "", fmt.Errorf("read the deploy key: %w", err)
 	}
 	return strings.TrimSpace(string(public)), nil
-}
-
-func FollowOnServer(dir, app, repo, branch, subdir string) (Follow, error) {
-	a := newApps(dir)
-	if err := a.mustHave(app); err != nil {
-		return Follow{}, err
-	}
-	if err := CheckRepo(repo); err != nil {
-		return Follow{}, err
-	}
-	if !validBranch(branch) {
-		return Follow{}, fmt.Errorf("%q is not a branch name", branch)
-	}
-	keepPath := subdir == ""
-	cleaned, err := CleanFollowPath(subdir)
-	if err != nil {
-		return Follow{}, err
-	}
-	unlock, err := a.lockApp(app)
-	if err != nil {
-		return Follow{}, err
-	}
-	defer unlock()
-	publicKey, err := a.ensureDeployKey(app)
-	if err != nil {
-		return Follow{}, err
-	}
-	var f Follow
-	err = a.change(app, func(state *App) error {
-		nextPath := cleaned
-		if keepPath && state.Follow != nil && state.Follow.Image == "" && state.Follow.Repo == repo {
-			nextPath = state.Follow.Path
-		}
-		if old := state.Follow; old == nil || old.Image != "" || old.Repo != repo || old.Branch != branch || old.Path != nextPath {
-			state.Follow = &Follow{Repo: repo, Branch: branch, Path: nextPath}
-		}
-		f = *state.Follow
-		return nil
-	})
-	if err != nil {
-		return Follow{}, err
-	}
-	f.App = app
-	f.PublicKey = publicKey
-	return f, nil
-}
-
-func FollowImageOnServer(dir, app, image string) (Follow, error) {
-	a := newApps(dir)
-	if err := a.mustHave(app); err != nil {
-		return Follow{}, err
-	}
-	if !validImage(image) {
-		return Follow{}, fmt.Errorf("%q is not an image", image)
-	}
-	unlock, err := a.lockApp(app)
-	if err != nil {
-		return Follow{}, err
-	}
-	defer unlock()
-	var f Follow
-	err = a.change(app, func(state *App) error {
-		if old := state.Follow; old == nil || old.Image != image {
-			state.Follow = &Follow{Image: image}
-		}
-		f = *state.Follow
-		return nil
-	})
-	if err != nil {
-		return Follow{}, err
-	}
-	f.App = app
-	return f, a.removeDeployKey(app)
-}
-
-func CheckFollowOnServer(ctx context.Context, dir, app string) (string, error) {
-	if err := protocol.CheckName(app); err != nil {
-		return "", err
-	}
-	a := newApps(dir)
-	f, ok := a.following(app)
-	if !ok {
-		return "", fmt.Errorf("%s follows nothing", app)
-	}
-	return newFollower(a, newBackups(a)).head(ctx, f)
-}
-
-func UnfollowOnServer(dir, app string) (Follow, error) {
-	if err := protocol.CheckName(app); err != nil {
-		return Follow{}, err
-	}
-	a := newApps(dir)
-	unlock, err := a.lockApp(app)
-	if err != nil {
-		return Follow{}, err
-	}
-	defer unlock()
-	f, ok := a.following(app)
-	if !ok {
-		return Follow{}, fmt.Errorf("%s follows nothing", app)
-	}
-	if err := a.stopFollowing(app); err != nil {
-		return Follow{}, err
-	}
-	return f, nil
 }
 
 func (a *apps) stopFollowing(app string) error {
@@ -304,28 +198,6 @@ func SSHRepo(repo string) string {
 
 func validBranch(name string) bool {
 	return name != "" && !strings.HasPrefix(name, "-") && !strings.ContainsAny(name, " \t\n~^:?*[\\") && !strings.Contains(name, "..")
-}
-
-func CleanFollowPath(raw string) (string, error) {
-	if raw == "" {
-		return "", nil
-	}
-	if strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "-") || strings.Contains(raw, "..") || strings.ContainsAny(raw, "\\:") {
-		return "", fmt.Errorf("%q is not a repo subfolder path", raw)
-	}
-	for _, r := range raw {
-		if unicode.IsSpace(r) || unicode.IsControl(r) {
-			return "", fmt.Errorf("%q is not a repo subfolder path", raw)
-		}
-	}
-	cleaned := path.Clean(raw)
-	if cleaned == "." {
-		return "", nil
-	}
-	if strings.HasPrefix(cleaned, "/") || strings.HasPrefix(cleaned, "-") || strings.HasPrefix(cleaned, "..") {
-		return "", fmt.Errorf("%q is not a repo subfolder path", raw)
-	}
-	return cleaned, nil
 }
 
 type followDeploy struct {
@@ -494,7 +366,7 @@ func (fw *follower) deployBranch(ctx context.Context, a *apps, f Follow) (follow
 		return deployed, err
 	}
 	start := a.newStart(f.App)
-	start.SourceFile, start.Message = source, message
+	start.SourceFile, start.Message, start.Manifest = source, message, f.Manifest
 	start.Source = "follow"
 	if f.Path != "" {
 		start.Folder, start.Commit = f.Path, deployed.tried

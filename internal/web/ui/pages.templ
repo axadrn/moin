@@ -519,7 +519,7 @@ templ appsMaster(servers []model.ServerView, selServer, selApp string) {
 								data-item-app={ app.Name }
 								data-item-name={ app.Name }
 								data-item-meta={ srv.Name }
-								data-search={ strings.ToLower(srv.Name + " " + app.Name + " " + app.Catalog + " " + app.Origin) }
+								data-search={ strings.ToLower(srv.Name + " " + app.Name + " " + app.Origin) }
 								if srv.Name == selServer && app.Name == selApp {
 									aria-current="true"
 								}
@@ -1339,7 +1339,7 @@ templ AppSubTabBody(p AppPaneProps) {
 							}
 						}
 						@components.Value(components.ValueProps{Name: "Source"}) {
-							{ model.AppSourceLabel(p.App.Origin, p.App.Catalog, p.App.Version) }
+							{ p.App.Origin }
 						}
 					}
 				}
@@ -1374,7 +1374,7 @@ templ AppBackupsCard(server, app string, ab model.AppBackups) {
 		if ab.Error != "" {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: ab.Error})
 		} else {
-			if sched := backupScheduleText(ab.Every, ab.Keep); sched != "" {
+			if sched := backupScheduleText(ab); sched != "" {
 				<p class="moin-small moin-muted">{ sched }</p>
 			}
 			@components.Rows(components.RowsProps{Head: []string{"Setting", "State", "Note"}, HideHead: true, Wide: 2}) {
@@ -2498,17 +2498,14 @@ func lockedBackupsPhrase(keepDays int) string {
 	return "locked backups"
 }
 
-func backupScheduleText(every, keep string) string {
+func backupScheduleText(ab model.AppBackups) string {
 	switch {
-	case every != "" && keep != "":
-		return "Every " + every + ", kept " + keep
-	case every != "":
-		return "Every " + every
-	case keep != "":
-		return "Kept " + keep
-	default:
+	case ab.Off:
+		return "Backups are off"
+	case ab.Every == "":
 		return ""
 	}
+	return "Every " + ab.Every + ", kept " + ab.Keep
 }
 
 func serverOfflineMessage(srv model.ServerView) string {

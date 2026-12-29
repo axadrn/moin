@@ -14,9 +14,6 @@ func TestDocsGroupsConcurrent(t *testing.T) {
 		"docs/extra.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Extra\norder: 2\n---\n\nMore.\n"),
 		},
-		"docs/guides/deploy-nextjs.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: Next.js\ngroup: Guides\norder: 1\n---\n\nIgnored.\n"),
-		},
 	}
 
 	for _, live := range []bool{false, true} {

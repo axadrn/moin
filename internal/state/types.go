@@ -109,8 +109,6 @@ type AppView struct {
 	PendingCount   int
 	Addresses      []string
 	Password       bool
-	Catalog        string
-	Version        string
 	Origin         string
 }
 
@@ -301,6 +299,7 @@ type FollowView struct {
 }
 
 type AppBackups struct {
+	Off     bool
 	Every   string
 	Keep    string
 	Files   bool

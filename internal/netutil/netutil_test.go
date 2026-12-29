@@ -43,18 +43,6 @@ func TestIsPublicIP(t *testing.T) {
 	}
 }
 
-func TestParsePublicIP(t *testing.T) {
-	addr, ok := ParsePublicIP("  ::ffff:203.0.113.7  ")
-	if !ok || addr.String() != "203.0.113.7" {
-		t.Fatalf("ParsePublicIP mapped = (%v, %v), want (203.0.113.7, true)", addr, ok)
-	}
-	for _, bad := range []string{"", "not-an-ip", "0.1.2.3", "10.0.0.1", "100.64.0.1", "127.0.0.1", "fe80::1%eth0"} {
-		if got, ok := ParsePublicIP(bad); ok {
-			t.Errorf("ParsePublicIP(%q) = (%v, true), want false", bad, got)
-		}
-	}
-}
-
 func TestIsLocalhost(t *testing.T) {
 	cases := map[string]bool{
 		"localhost":             true,

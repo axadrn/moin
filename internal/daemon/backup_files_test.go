@@ -713,29 +713,11 @@ func TestFilesRestoreAndRecoverStopAllServicesIncludingFiles(t *testing.T) {
 	}
 }
 
-func TestFilesBackupSkipsCloudAndSetBackupFiles(t *testing.T) {
+func TestFilesBackupSkipsCloud(t *testing.T) {
 	b, bindData, _, _ := setupFilesApp(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(bindData, "doc.txt"), []byte("important"), 0o644); err != nil {
 		t.Fatal(err)
-	}
-
-	if _, err := ScheduleOnServer("shop", Schedule{Every: "2h", Keep: "14d"}); err != nil {
-		t.Fatal(err)
-	}
-	s, err := SetBackupFilesOnServer("shop", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !s.Files || s.Every != "2h" || s.Keep != "14d" {
-		t.Fatalf("after on: %+v", s)
-	}
-	s, err = SetBackupFilesOnServer("shop", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.Files || s.Every != "2h" || s.Keep != "14d" {
-		t.Fatalf("after off: %+v", s)
 	}
 
 	cloudHit := false

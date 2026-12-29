@@ -36,7 +36,7 @@ func TestAppPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := a.newStart(app)
-	start.SourceFile = sourceFile(t, map[string]string{"compose.yml": `services:
+	start.SourceFile = sourceFile(t, map[string]string{"moin.yml": "app: " + app + "\nserver: prod\ndomains:\n  - " + domain + "\n", "compose.yml": `services:
   web:
     image: busybox:latest
     command: ["sh", "-c", "mkdir -p /www && echo ok > /www/index.html && httpd -f -p 8080 -h /www"]

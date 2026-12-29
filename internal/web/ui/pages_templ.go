@@ -2017,9 +2017,9 @@ func appsMaster(servers []model.ServerView, selServer, selApp string) templ.Comp
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var86 string
-						templ_7745c5c3_Var86, templ_7745c5c3_Err = templruntime.NewAttributeExpression(strings.ToLower(srv.Name + " " + app.Name + " " + app.Catalog + " " + app.Origin)).Resolve(ctx)
+						templ_7745c5c3_Var86, templ_7745c5c3_Err = templruntime.NewAttributeExpression(strings.ToLower(srv.Name + " " + app.Name + " " + app.Origin)).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/ui/pages.templ`, Line: 522, Col: 103}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/ui/pages.templ`, Line: 522, Col: 83}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var86)
 						if templ_7745c5c3_Err != nil {
@@ -7045,9 +7045,9 @@ func AppSubTabBody(p AppPaneProps) templ.Component {
 							}
 							ctx = templ.InitializeContext(ctx)
 							var templ_7745c5c3_Var332 string
-							templ_7745c5c3_Var332, templ_7745c5c3_Err = templ.JoinStringErrs(model.AppSourceLabel(p.App.Origin, p.App.Catalog, p.App.Version))
+							templ_7745c5c3_Var332, templ_7745c5c3_Err = templ.JoinStringErrs(p.App.Origin)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/ui/pages.templ`, Line: 1342, Col: 73}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/ui/pages.templ`, Line: 1342, Col: 21}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var332))
 							if templ_7745c5c3_Err != nil {
@@ -7200,7 +7200,7 @@ func AppBackupsCard(server, app string, ab model.AppBackups) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				if sched := backupScheduleText(ab.Every, ab.Keep); sched != "" {
+				if sched := backupScheduleText(ab); sched != "" {
 					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 306, "<p class=\"moin-small moin-muted\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
@@ -11529,17 +11529,14 @@ func lockedBackupsPhrase(keepDays int) string {
 	return "locked backups"
 }
 
-func backupScheduleText(every, keep string) string {
+func backupScheduleText(ab model.AppBackups) string {
 	switch {
-	case every != "" && keep != "":
-		return "Every " + every + ", kept " + keep
-	case every != "":
-		return "Every " + every
-	case keep != "":
-		return "Kept " + keep
-	default:
+	case ab.Off:
+		return "Backups are off"
+	case ab.Every == "":
 		return ""
 	}
+	return "Every " + ab.Every + ", kept " + ab.Keep
 }
 
 func serverOfflineMessage(srv model.ServerView) string {

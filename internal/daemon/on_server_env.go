@@ -96,7 +96,7 @@ func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved
 		return saved, err
 	}
 	if saved.Live {
-		if err := a.markAppPending(app, "env"); err != nil {
+		if err := a.change(app, func(state *App) error { markPending(state, "env"); return nil }); err != nil {
 			return EnvSaved{}, errors.Join(err, a.restoreEnvFile(app, oldRaw, hadEnv))
 		}
 	}

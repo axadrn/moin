@@ -481,7 +481,7 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 
 	var appSettingsBuf bytes.Buffer
 	if err := ui.AppSubTabBody(ui.AppPaneProps{
-		App: model.AppView{Server: "alpha", Name: "web", Running: true, Catalog: "umami", Origin: "follows main"},
+		App: model.AppView{Server: "alpha", Name: "web", Running: true, Origin: "follows main"},
 		Tab: "settings",
 		Settings: model.AppSettings{
 			Follow:   model.FollowView{Repo: "git@github.com:you/app.git", Branch: "main", Path: "apps/web"},
@@ -527,12 +527,12 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 
 	var appOverviewBuf bytes.Buffer
 	if err := ui.AppDetailPane(ui.AppPaneProps{
-		App: model.AppView{Server: "alpha", Name: "web", Running: true, Origin: "catalog", Catalog: "umami", Version: "v2"},
+		App: model.AppView{Server: "alpha", Name: "web", Running: true, Origin: "ghcr.io/me/web:v2"},
 		Tab: "overview",
 	}).Render(context.Background(), &appOverviewBuf); err != nil {
 		t.Fatalf("render AppDetailPane overview: %v", err)
 	}
-	if !strings.Contains(appOverviewBuf.String(), "catalog · umami v2") {
+	if !strings.Contains(appOverviewBuf.String(), "ghcr.io/me/web:v2") {
 		t.Errorf("AppDetailPane overview missing catalog origin")
 	}
 

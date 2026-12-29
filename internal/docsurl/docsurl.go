@@ -1,10 +1,6 @@
 package docsurl
 
-import (
-	"maps"
-
-	"github.com/axadrn/moin/internal/build"
-)
+import "github.com/axadrn/moin/internal/build"
 
 const Site = "https://" + build.Name + ".run"
 
@@ -45,8 +41,4 @@ func Path(section string) string {
 
 func URL(section string) string {
 	return Site + Path(section)
-}
-
-func Sections() map[string]string {
-	return maps.Clone(sections)
 }

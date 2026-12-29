@@ -58,7 +58,7 @@ func (a *apps) swapBlocker(d *deployRun, previous int, restart bool) string {
 		return "domains on multiple services"
 	case a.changesNetworks(app, d.composeJSON, d.detected):
 		return "networks changed"
-	case len(a.networkList(app)) > 0:
+	case len(d.networks) > 0 || len(a.networkList(app)) > 0:
 		return "shared networks"
 	}
 	state, err := a.load(app)
@@ -222,7 +222,7 @@ func (a *apps) swapStart(ctx context.Context, d *deployRun, oldID string) error 
 	app := d.start.App
 	main := d.detected.Service
 	a.removeOtherContainers(ctx, app, main, oldID)
-	err := a.upApp(ctx, app, d.composeJSON, d.detected, d.logf, "up", "-d", "--no-recreate", "--no-deps", "--scale", main+"=2", main)
+	err := a.upApp(ctx, app, d.composeJSON, d.detected, d.networks, d.logf, "up", "-d", "--no-recreate", "--no-deps", "--scale", main+"=2", main)
 	if err != nil {
 		a.cleanupOtherContainers(ctx, app, main, oldID)
 		return fmt.Errorf("start: %w", err)

@@ -37,16 +37,12 @@ type DeployRecord struct {
 	Folder  string    `json:"folder,omitempty"`
 	Image   string    `json:"image,omitempty"`
 	ImageID string    `json:"image_id,omitempty"`
-	Catalog string    `json:"catalog,omitempty"`
 	From    int       `json:"from,omitempty"`
 	Backups []string  `json:"backups,omitempty"`
 	Live    bool      `json:"live,omitempty"`
 }
 
 func (r DeployRecord) What() string {
-	if r.Catalog != "" {
-		return "catalog " + r.Catalog
-	}
 	parts := []string{}
 	if r.Commit != "" {
 		parts = append(parts, r.Commit[:min(len(r.Commit), 7)])
@@ -157,26 +153,24 @@ func (a *apps) startRecord(start protocol.DeployStart, out func(string, ...any))
 
 func (a *apps) newRecord(start protocol.DeployStart) DeployRecord {
 	record := DeployRecord{
-		Number:  start.Number,
-		Source:  start.Source,
-		At:      time.Now(),
-		Status:  deployRunning,
-		Catalog: start.Catalog,
-		From:    start.FromNumber,
-		Image:   start.ImageName,
+		Number: start.Number,
+		Source: start.Source,
+		At:     time.Now(),
+		Status: deployRunning,
+		From:   start.FromNumber,
+		Image:  start.ImageName,
 	}
 	if start.ImageName != "" {
 		record.ImageID = strings.TrimPrefix(start.Image, start.App+":")
 	}
-	switch {
-	case start.SourceFile != "":
+	if start.SourceFile != "" {
 		record.Commit, record.Folder, record.Message = cmp.Or(start.Commit, archiveCommit(start.SourceFile)), start.Folder, commitLine(start.Message)
-	case start.Catalog == "":
-		base := a.record(start.App, cmp.Or(start.FromNumber, a.current(start.App)))
-		record.Commit, record.Folder, record.Catalog, record.Message = base.Commit, base.Folder, base.Catalog, base.Message
-		if record.Image == "" {
-			record.Image, record.ImageID = base.Image, base.ImageID
-		}
+		return record
+	}
+	base := a.record(start.App, cmp.Or(start.FromNumber, a.current(start.App)))
+	record.Commit, record.Folder, record.Message = base.Commit, base.Folder, base.Message
+	if record.Image == "" {
+		record.Image, record.ImageID = base.Image, base.ImageID
 	}
 	return record
 }

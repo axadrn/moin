@@ -58,9 +58,6 @@ func (s *Docs) loadGroups() ([]model.DocGroup, error) {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() && path == "docs/guides" {
-			return fs.SkipDir
-		}
 		if entry.IsDir() || !strings.HasSuffix(path, ".md") {
 			return nil
 		}

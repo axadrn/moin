@@ -333,7 +333,6 @@ func TestRollbackChoicesExcludesFailedDeploys(t *testing.T) {
 
 func TestAppSettingsAndBackupsOmitDeclarativeDriftActions(t *testing.T) {
 	m := testModel()
-	m.servers[0].status.Apps[0].Catalog = "umami"
 	m.appDomains[m.selected] = &subCache[[]state.DomainView]{
 		loaded: true,
 		value:  []state.DomainView{{Domain: "stats.example.com"}},

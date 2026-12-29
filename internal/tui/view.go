@@ -387,7 +387,7 @@ func (m *model) matchedServerApps(s server) []daemon.AppStatus {
 	}
 	var matched []daemon.AppStatus
 	for _, app := range s.status.Apps {
-		if m.matchesFilter(app.Name, s.name, app.Catalog, app.Origin) {
+		if m.matchesFilter(app.Name, s.name, app.Origin) {
 			matched = append(matched, app)
 		}
 	}
@@ -830,6 +830,9 @@ func (m *model) appBackupsFacts(width int) []string {
 	var lines []string
 	if ab, ok := m.appBackups[m.selected]; ok && ab.loaded && ab.err == "" && ab.value.Error == "" {
 		var parts []string
+		if ab.value.Off {
+			parts = append(parts, terminal.Warning.Render("off"))
+		}
 		if ab.value.Every != "" {
 			parts = append(parts, "every "+ab.value.Every)
 		}
@@ -950,7 +953,7 @@ func (m *model) appOverviewFacts(app daemon.AppStatus, width int) []string {
 	if len(app.Addresses) > 0 {
 		urlText = lipgloss.NewStyle().Hyperlink(app.Addresses[0]).Render(app.Addresses[0])
 	}
-	source := state.AppSourceLabel(app.Origin, app.Catalog, app.Version)
+	source := app.Origin
 	if source == "computer" {
 		source = terminal.Muted.Render(source)
 	}

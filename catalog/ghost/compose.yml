@@ -1,6 +1,6 @@
 services:
   web:
-    image: ghost:${VERSION}
+    image: ghost:${VERSION:-latest}
     expose: ["2368"]
     environment:
       url: ${APP_URL}
@@ -23,8 +23,8 @@ services:
       retries: 30
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-ghost}
-      MYSQL_USER: ${MYSQL_USER:-ghost}
+      MYSQL_DATABASE: ghost
+      MYSQL_USER: ghost
       MYSQL_PASSWORD: ${DB_PASSWORD}
     volumes:
       - ./data/mysql:/var/lib/mysql

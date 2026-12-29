@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	catalogfiles "github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/protocol"
 	"github.com/axadrn/moin/site/internal/model"
 )
@@ -80,8 +79,8 @@ func validateEntry(e model.CatalogEntry) error {
 		return errors.New("name and pitch are required")
 	case !imagePattern.MatchString(e.Image):
 		return fmt.Errorf("image %q is not an image without a tag", e.Image)
-	case !strings.Contains(string(e.Compose), e.Image+":${"+catalogfiles.VersionVar+"}"):
-		return fmt.Errorf("compose.yml must run %s:${%s}", e.Image, catalogfiles.VersionVar)
+	case !strings.Contains(string(e.Compose), e.Image+":${VERSION:-latest}"):
+		return fmt.Errorf("compose.yml must run %s:${VERSION:-latest}", e.Image)
 	case e.Database != "" && e.DatabaseName() == "":
 		return errors.New("database is postgres, sqlite, mysql, mongodb, clickhouse or empty")
 	case !strings.HasPrefix(e.Website, "https://"):

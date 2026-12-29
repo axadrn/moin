@@ -79,27 +79,12 @@ func initManifest(ctx context.Context, c *Call) error {
 }
 
 func runInitForFile(ctx context.Context, on tty, manifestPath string, stdout io.Writer) error {
-	dir := filepath.Dir(manifestPath)
-	existing, existed, err := readExistingManifest(manifestPath)
+	manifest, existed, err := readExistingManifest(manifestPath)
 	if err != nil {
 		return err
 	}
-	defaultApp := cmp.Or(existing.App, defaultInitAppName(dir, ""))
-	defaultBackups := cmp.Or(existing.Backups, "hourly")
-	manifest := existing
-	manifest.App, err = askInitApp(ctx, on, defaultApp)
-	if err != nil {
-		return err
-	}
-	manifest.Server, err = askInitServer(ctx, on, existing.Server)
-	if err != nil {
-		return err
-	}
-	manifest.Domains, err = askInitDomains(ctx, on, existing.Domains)
-	if err != nil {
-		return err
-	}
-	manifest.Backups, err = askInitBackups(ctx, on, defaultBackups)
+	manifest.App = cmp.Or(manifest.App, defaultInitAppName(filepath.Dir(manifestPath), ""))
+	manifest, err = promptInitManifest(ctx, on, &Call{}, manifest)
 	if err != nil {
 		return err
 	}
@@ -171,27 +156,21 @@ func readExistingManifest(path string) (protocol.Manifest, bool, error) {
 	return m, true, nil
 }
 
-func collectInitManifest(ctx context.Context, c *Call, dir, catalogSlug string, existing protocol.Manifest, existed bool) (protocol.Manifest, error) {
-	manifest := existing
-	defaultApp := cmp.Or(c.App(), existing.App, defaultInitAppName(dir, catalogSlug))
-	defaultServer := cmp.Or(c.Server(), existing.Server)
-	defaultDomains := existing.Domains
+func collectInitManifest(ctx context.Context, c *Call, dir, catalogSlug string, manifest protocol.Manifest, existed bool) (protocol.Manifest, error) {
+	manifest.App = cmp.Or(c.App(), manifest.App, defaultInitAppName(dir, catalogSlug))
+	manifest.Server = cmp.Or(c.Server(), manifest.Server)
 	if c.given("domain") {
-		defaultDomains = parseCommaDomains(c.Flag("domain"))
+		manifest.Domains = parseCommaDomains(c.Flag("domain"))
 	}
-	defaultBackups := existing.Backups
+	if !existed {
+		manifest.Backups = "hourly"
+	}
 	if c.given("backups") {
-		defaultBackups = c.Flag("backups")
-	} else if !existed && defaultBackups == "" {
-		defaultBackups = "hourly"
+		manifest.Backups = c.Flag("backups")
 	}
 	if on, ok := onTerminal(ctx); ok && !c.Yes() {
-		return promptInitManifest(ctx, on, c, manifest, defaultApp, defaultServer, defaultDomains, defaultBackups)
+		return promptInitManifest(ctx, on, c, manifest)
 	}
-	manifest.App = defaultApp
-	manifest.Server = defaultServer
-	manifest.Domains = defaultDomains
-	manifest.Backups = defaultBackups
 	if manifest.App == "" {
 		return protocol.Manifest{}, errors.New("app name is required: pass --app <name>")
 	}
@@ -201,39 +180,34 @@ func collectInitManifest(ctx context.Context, c *Call, dir, catalogSlug string, 
 	return manifest, nil
 }
 
-func promptInitManifest(ctx context.Context, on tty, c *Call, manifest protocol.Manifest, defaultApp, defaultServer string, defaultDomains []string, defaultBackups string) (protocol.Manifest, error) {
+func promptInitManifest(ctx context.Context, on tty, c *Call, manifest protocol.Manifest) (protocol.Manifest, error) {
 	var err error
-	manifest.App = defaultApp
 	if !c.given("app") {
-		if manifest.App, err = askInitApp(ctx, on, defaultApp); err != nil {
+		if manifest.App, err = askInitName(ctx, on, "App name:", manifest.App); err != nil {
 			return protocol.Manifest{}, err
 		}
 	}
-	manifest.Server = defaultServer
 	if !c.given("server") {
-		if manifest.Server, err = askInitServer(ctx, on, defaultServer); err != nil {
+		if manifest.Server, err = askInitServer(ctx, on, manifest.Server); err != nil {
 			return protocol.Manifest{}, err
 		}
 	}
-	manifest.Domains = defaultDomains
 	if !c.given("domain") {
-		if manifest.Domains, err = askInitDomains(ctx, on, defaultDomains); err != nil {
+		if manifest.Domains, err = askInitDomains(ctx, on, manifest.Domains); err != nil {
 			return protocol.Manifest{}, err
 		}
 	}
-	manifest.Backups = defaultBackups
 	if !c.given("backups") {
-		if manifest.Backups, err = askInitBackups(ctx, on, cmp.Or(defaultBackups, "hourly")); err != nil {
+		if manifest.Backups, err = pickInit(ctx, on, "Backups:", initBackupChoices, cmp.Or(manifest.Backups, "hourly")); err != nil {
 			return protocol.Manifest{}, err
 		}
 	}
 	return manifest, nil
 }
 
-func askInitApp(ctx context.Context, on tty, fallback string) (string, error) {
-	value := fallback
+func askInitName(ctx context.Context, on tty, question, value string) (string, error) {
 	for {
-		answer, err := on.input(ctx, "App name:", value)
+		answer, err := on.input(ctx, question, value)
 		if err != nil {
 			return "", err
 		}
@@ -248,38 +222,21 @@ func askInitApp(ctx context.Context, on tty, fallback string) (string, error) {
 
 func askInitServer(ctx context.Context, on tty, fallback string) (string, error) {
 	servers, _ := loadServers()
-	if len(servers) > 0 {
-		return pickInitServer(ctx, on, servers, fallback)
+	if len(servers) == 0 {
+		return askInitName(ctx, on, "Server name:", fallback)
 	}
-	value := fallback
-	for {
-		answer, err := on.input(ctx, "Server name:", value)
-		if err != nil {
-			return "", err
-		}
-		if err := protocol.CheckName(answer); err != nil {
-			warn(on.out, err.Error())
-			value = answer
-			continue
-		}
-		return answer, nil
-	}
+	return pickInit(ctx, on, "Server:", servers, fallback)
 }
 
-func pickInitServer(ctx context.Context, on tty, servers []string, fallback string) (string, error) {
-	options := slices.Clone(servers)
+func pickInit(ctx context.Context, on tty, question string, options []string, fallback string) (string, error) {
 	if fallback != "" && !slices.Contains(options, fallback) {
 		options = append([]string{fallback}, options...)
 	}
 	choices := make([]terminal.Choice, 0, len(options))
-	cursor := 0
-	for i, name := range options {
-		if name == fallback {
-			cursor = i
-		}
-		choices = append(choices, terminal.Choice{Name: name})
+	for _, option := range options {
+		choices = append(choices, terminal.Choice{Name: option})
 	}
-	index, err := on.pick(ctx, "Server:", choices, cursor)
+	index, err := on.pick(ctx, question, choices, max(slices.Index(options, fallback), 0))
 	if err != nil {
 		return "", err
 	}
@@ -315,26 +272,6 @@ func validateInitDomains(domains []string) error {
 		seen[d] = true
 	}
 	return nil
-}
-
-func askInitBackups(ctx context.Context, on tty, fallback string) (string, error) {
-	options := slices.Clone(initBackupChoices)
-	if fallback != "" && !slices.Contains(options, fallback) {
-		options = append([]string{fallback}, options...)
-	}
-	choices := make([]terminal.Choice, 0, len(options))
-	cursor := 0
-	for i, each := range options {
-		if each == fallback {
-			cursor = i
-		}
-		choices = append(choices, terminal.Choice{Name: each})
-	}
-	index, err := on.pick(ctx, "Backups:", choices, cursor)
-	if err != nil {
-		return "", err
-	}
-	return options[index], nil
 }
 
 func writeInitFiles(stdout io.Writer, manifestPath string, manifest protocol.Manifest, catalogSlug string, compose []byte, composePath string, existed, asJSON bool) error {
@@ -401,12 +338,16 @@ func printInitSummary(stdout io.Writer, manifestPath string, manifest protocol.M
 		fmt.Fprintln(stdout)
 		note(stdout, "Set required secrets before deploying:")
 		for _, name := range secrets {
-			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" env set "+name+" --app "+manifest.App+" --server "+manifest.Server))
+			fmt.Fprintln(stdout, "  "+command(stdout, secretLine(name, manifest.App, manifest.Server)))
 		}
 	}
 	fmt.Fprintln(stdout)
 	hint(stdout, "Commit it:", fmt.Sprintf("git add %s && git commit -m \"%s %s\"", filesToAdd, commitVerb, filepath.Base(manifestPath)))
-	hint(stdout, "Then deploy:", build.Name+" app deploy")
+	deploy := build.Name + " app deploy"
+	if dir := filepath.Dir(manifestPath); dir != "." {
+		deploy = "cd " + dir + " && " + deploy
+	}
+	hint(stdout, "Then deploy:", deploy)
 }
 
 func defaultInitAppName(dir, catalogSlug string) string {
@@ -444,22 +385,26 @@ func hasAnyComposeFile(dir string) bool {
 }
 
 func renderCatalogCompose(compose []byte, domains []string) ([]byte, []string) {
-	rendered := bytes.ReplaceAll(compose, []byte("${VERSION}"), []byte("${VERSION:-latest}"))
 	secrets := catalog.Secrets(compose)
+	url := []byte("${" + catalog.URLVar + "}")
 	if len(domains) > 0 {
-		primary := domains[0]
-		rendered = bytes.ReplaceAll(rendered, []byte("${APP_URL}"), []byte("${APP_URL:-https://"+primary+"}"))
-		rendered = bytes.ReplaceAll(rendered, []byte("${APP_DOMAIN}"), []byte("${APP_DOMAIN:-"+primary+"}"))
-		return rendered, secrets
+		return bytes.ReplaceAll(compose, url, []byte("${"+catalog.URLVar+":-https://"+domains[0]+"}")), secrets
 	}
-	if bytes.Contains(rendered, []byte("${APP_URL}")) && !slices.Contains(secrets, catalog.URLVar) {
+	if bytes.Contains(compose, url) {
 		secrets = append(secrets, catalog.URLVar)
 	}
-	if bytes.Contains(rendered, []byte("${APP_DOMAIN}")) && !slices.Contains(secrets, catalog.DomainVar) {
-		secrets = append(secrets, catalog.DomainVar)
+	return compose, secrets
+}
+
+func secretLine(name, app, server string) string {
+	set := build.Name + " env set " + name + " --app " + app + " --server " + server
+	switch {
+	case name == catalog.URLVar || name == "ADMIN_PASSWORD":
+		return set
+	case strings.HasSuffix(name, "_HEX16"):
+		return "openssl rand -hex 16 | " + set
 	}
-	slices.Sort(secrets)
-	return rendered, secrets
+	return "openssl rand -hex 32 | " + set
 }
 
 func parseCommaDomains(raw string) []string {

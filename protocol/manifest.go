@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -161,11 +162,7 @@ func cleanServiceDomainList(svc string, list []string, seen map[string]bool) ([]
 
 func cleanManifestBackups(m *Manifest) error {
 	switch m.Backups {
-	case "", "off":
-	case "hourly":
-		m.Backups = "hourly"
-	case "daily":
-		m.Backups = "daily"
+	case "", "off", "hourly", "daily":
 	default:
 		if err := validateManifestSpan(m.Backups, 5, 'm'); err != nil {
 			return fmt.Errorf("backups: %w", err)
@@ -256,7 +253,7 @@ func cleanManifestFollow(m *Manifest) error {
 		return errors.New("follow: repo and branch must not contain whitespace")
 	}
 	if f.Path != "" {
-		cleaned, err := cleanFollowSubdir(f.Path)
+		cleaned, err := CleanSubpath(f.Path)
 		if err != nil {
 			return fmt.Errorf("follow.path: %w", err)
 		}
@@ -265,13 +262,15 @@ func cleanManifestFollow(m *Manifest) error {
 	return nil
 }
 
-func cleanFollowSubdir(raw string) (string, error) {
-	if strings.Contains(raw, "\\") || strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "-") {
-		return "", fmt.Errorf("%q must be a relative subfolder path", raw)
+func CleanSubpath(raw string) (string, error) {
+	odd := func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }
+	if strings.ContainsAny(raw, "\\:") || strings.ContainsFunc(raw, odd) {
+		return "", fmt.Errorf("%q must be a relative path without spaces, colons or backslashes", raw)
 	}
 	cleaned := path.Clean(raw)
-	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
-		return "", fmt.Errorf("%q must stay inside the repository", raw)
+	outside := path.IsAbs(raw) || strings.Contains(raw, "..") || strings.HasPrefix(raw, "-") || strings.HasPrefix(cleaned, "-")
+	if cleaned == "." || outside {
+		return "", fmt.Errorf("%q must be a relative path inside the repository", raw)
 	}
 	return cleaned, nil
 }

@@ -305,7 +305,7 @@ func (w *watch) send(ctx context.Context, config Config, cloud Cloud) error {
 func (w *watch) reportApp(app string, containers appContainers, statuses []protocol.DatabaseBackup) report.App {
 	detected := w.apps.live(app)
 	number := w.apps.current(app)
-	a := report.App{Name: app, Deploy: number, Running: containers.running, Origin: w.apps.appOrigin(app, w.apps.record(app, number)), Domains: w.apps.reachable(detected), Databases: []report.Database{}}
+	a := report.App{Name: app, Deploy: number, Running: containers.running, Origin: w.apps.appOrigin(app), Domains: w.apps.reachable(detected), Databases: []report.Database{}}
 	a.Stopped = !a.Running && w.apps.stoppedOnPurpose(app)
 	for _, status := range statuses {
 		a.Databases = append(a.Databases, reportDatabase(status))

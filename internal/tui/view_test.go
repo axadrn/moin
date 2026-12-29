@@ -495,7 +495,7 @@ func TestAppOriginFollowPathAndBackupFiles(t *testing.T) {
 	m.appTab = appOverviewSubTab
 
 	m.servers[0].status.Apps = []daemon.AppStatus{
-		{Name: "umami", Deploy: 12, Running: true, Catalog: "umami", Version: "2.15", Origin: "catalog"},
+		{Name: "umami", Deploy: 12, Running: true, Origin: "computer"},
 		{Name: "shop", Deploy: 5, Running: true, Origin: "follows main"},
 		{Name: "worker", Deploy: 2, Running: true, Origin: "follows ghcr.io/org/worker:latest"},
 	}
@@ -504,7 +504,7 @@ func TestAppOriginFollowPathAndBackupFiles(t *testing.T) {
 		app  string
 		want string
 	}{
-		{"umami", "catalog · umami 2.15"},
+		{"umami", "computer"},
 		{"shop", "follows main"},
 		{"worker", "follows ghcr.io/org/worker:latest"},
 	} {

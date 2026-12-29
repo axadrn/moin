@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -123,4 +124,34 @@ func matchDocCommandFlags(typed []string) (int, []string) {
 func startsWith(typed []string, words string) bool {
 	command := strings.Fields(words)
 	return len(typed) >= len(command) && slices.Equal(typed[:len(command)], command)
+}
+
+func TestDaemonHintsNameRealCommands(t *testing.T) {
+	files, err := filepath.Glob("../daemon/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no daemon files: %v", err)
+	}
+	hint := regexp.MustCompile(`(?:appCommand|serverCommand)\(\w+(?:\.\w+)*, "([a-z]+)"(?:, "([a-z]+)")?`)
+	found := 0
+	for _, file := range files {
+		body, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range hint.FindAllStringSubmatch(string(body), -1) {
+			found++
+			if !hasCommand(match[1], match[2]) {
+				t.Errorf("%s tells people to run `moin %s %s`, which does not exist", file, match[1], match[2])
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("found no hints: the pattern no longer matches the code")
+	}
+}
+
+func hasCommand(thing, action string) bool {
+	return slices.ContainsFunc(things, func(each Thing) bool {
+		return each.Name == thing && slices.ContainsFunc(each.Actions, func(a Action) bool { return a.Name == action })
+	})
 }

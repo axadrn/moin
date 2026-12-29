@@ -13,12 +13,10 @@ type DeployStart struct {
 	Folder     string   `json:"-"`
 	Manifest   string   `json:"-"`
 	Message    string   `json:"-"`
-	Catalog    string   `json:"catalog,omitempty"`
 	FromNumber int      `json:"from_number,omitempty"`
 	Image      string   `json:"image,omitempty"`
 	Domains    *Domains `json:"domains,omitempty"`
 	NoBackup   bool     `json:"no_backup,omitempty"`
-	Pull       bool     `json:"pull,omitempty"`
 	Source     string   `json:"-"`
 	ImageName  string   `json:"-"`
 }

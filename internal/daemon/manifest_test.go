@@ -101,6 +101,9 @@ backups: off
 	if !cfg.backupsOff("shop") {
 		t.Fatalf("expected backups off, got %+v", cfg.Backups.Apps["shop"])
 	}
+	if schedule, err := ScheduleOnServer("shop"); err != nil || !schedule.Off || schedule.Every != "" {
+		t.Fatalf("schedule = %+v, %v, want off", schedule, err)
+	}
 }
 
 func TestPrepareManifestCustomFileAndPathGuard(t *testing.T) {
@@ -154,7 +157,7 @@ func TestPrepareManifestFollowDefaultsToMonorepoFolder(t *testing.T) {
 func TestPrepareManifestRejectsDomainOwnedByAnotherApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
-	if err := a.addDomain("blog", Domain{Domain: "taken.example.com"}); err != nil {
+	if err := writeState(a.appFile("blog"), App{Domains: []Domain{{Domain: "taken.example.com"}}}); err != nil {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
@@ -189,5 +192,84 @@ func TestPrepareManifestRejectsAppMismatch(t *testing.T) {
 	err := a.prepareManifest(d, src)
 	if err == nil || !strings.Contains(err.Error(), `names app "other"`) {
 		t.Fatalf("err = %v, want app mismatch error", err)
+	}
+}
+
+func TestPrepareManifestNeedsTheFileInTheCommit(t *testing.T) {
+	a := newApps(t.TempDir())
+	d := &deployRun{start: protocol.DeployStart{App: "shop"}}
+	if err := a.prepareManifest(d, t.TempDir()); err == nil || !strings.Contains(err.Error(), "is not in the deployed commit") {
+		t.Fatalf("err = %v, want missing manifest error", err)
+	}
+}
+
+func TestPrepareManifestKnowsNetworksBeforeTheFirstStart(t *testing.T) {
+	a := newApps(t.TempDir())
+	src := t.TempDir()
+	manifest := "app: shop\nserver: prod\nnetworks:\n  - shared\n"
+	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := &deployRun{
+		start:    protocol.DeployStart{App: "shop"},
+		config:   map[string]any{"services": map[string]any{"web": map[string]any{}}},
+		detected: protocol.Detected{Service: "web", Port: 8080},
+	}
+	if err := a.prepareManifest(d, src); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.networks) != 1 || d.networks[0].Name != "shared" {
+		t.Fatalf("networks = %+v, want shared", d.networks)
+	}
+	if saved := a.networkList("shop"); len(saved) != 0 {
+		t.Fatalf("prepare saved networks before the deploy was live: %+v", saved)
+	}
+}
+
+func TestManifestFollowRefusesUnsafeSources(t *testing.T) {
+	for _, want := range []protocol.ManifestFollow{
+		{Image: "--privileged"},
+		{Image: "ghcr.io/you/shop:main; rm -rf /"},
+		{Repo: "https://ada:s3cret@github.com/you/shop.git", Branch: "main"},
+		{Repo: "git:s3cret@github.com:you/shop.git", Branch: "main"},
+		{Repo: "-oProxyCommand=x", Branch: "main"},
+		{Repo: "file:///tmp/repo", Branch: "main"},
+		{Repo: "ssh://-oProxyCommand=x/you/shop", Branch: "main"},
+		{Repo: "git@github.com:you/shop.git", Branch: "--upload-pack=x"},
+	} {
+		if follow, err := manifestFollow(protocol.DeployStart{App: "shop"}, &want); err == nil {
+			t.Errorf("manifestFollow(%+v) = %+v, want an error", want, follow)
+		}
+	}
+}
+
+func TestManifestFollowKeepsTheManifestFile(t *testing.T) {
+	want := &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"}
+	follow, err := manifestFollow(protocol.DeployStart{App: "shop", Manifest: "staging.yml"}, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if follow.Manifest != "staging.yml" {
+		t.Fatalf("Manifest = %q, want staging.yml", follow.Manifest)
+	}
+}
+
+func TestCommitManifestFollowRemovesDeployKey(t *testing.T) {
+	a := newApps(t.TempDir())
+	if err := writeState(a.appFile("blog"), App{Current: 1, Follow: &Follow{Repo: "git@github.com:you/blog.git", Branch: "main"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.deployKey("blog"), []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.commitManifestFollow("blog", nil); err != nil {
+		t.Fatal(err)
+	}
+	state, err := a.load("blog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Follow != nil || exists(a.deployKey("blog")) {
+		t.Fatalf("follow = %+v, key exists = %v", state.Follow, exists(a.deployKey("blog")))
 	}
 }

@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"errors"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -93,100 +92,6 @@ func TestValidBranch(t *testing.T) {
 		if validBranch(name) != want {
 			t.Errorf("validBranch(%q) = %v", name, !want)
 		}
-	}
-}
-
-func TestFollowRefusesARepoWithASecret(t *testing.T) {
-	dir := t.TempDir()
-	a := newApps(dir)
-	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
-		t.Fatal(err)
-	}
-	for _, repo := range []string{"https://ada:s3cret@github.com/you/shop.git", "git:s3cret@github.com:you/shop.git"} {
-		if _, err := FollowOnServer(dir, "shop", repo, "main", ""); !errors.Is(err, ErrRepoWithSecret) {
-			t.Errorf("%q: %v, want ErrRepoWithSecret", repo, err)
-		}
-	}
-}
-
-func TestFollowRefusesMalformedRepo(t *testing.T) {
-	dir := t.TempDir()
-	a := newApps(dir)
-	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
-		t.Fatal(err)
-	}
-	for _, repo := range []string{"", "-oProxyCommand=x", "not-a-repo", "https://github.com/", "git@github.com/you/shop", "file:///tmp/repo", "ssh://-oProxyCommand=x/you/shop"} {
-		_, err := FollowOnServer(dir, "shop", repo, "main", "")
-		if !errors.Is(err, ErrInvalidRepo) || !strings.Contains(err.Error(), "That is not a repo address") || strings.Contains(err.Error(), "password or token") {
-			t.Errorf("%q: %v, want ErrInvalidRepo", repo, err)
-		}
-	}
-}
-
-func TestFollowPreservesPathAndClearsWithDot(t *testing.T) {
-	if _, err := exec.LookPath("ssh-keygen"); err != nil {
-		t.Skip("no ssh-keygen")
-	}
-	dir := t.TempDir()
-	a := newApps(dir)
-	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
-		t.Fatal(err)
-	}
-	const repo = "git@github.com:you/mono.git"
-	f, err := FollowOnServer(dir, "shop", repo, "main", "apps/web")
-	if err != nil || f.Path != "apps/web" {
-		t.Fatalf("initial follow with path: f=%+v err=%v", f, err)
-	}
-	if err := a.change("shop", func(state *App) error {
-		state.Follow.Commit = "abc1234"
-		state.Follow.Tree = "tree123"
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	f, err = FollowOnServer(dir, "shop", repo, "main", "")
-	if err != nil || f.Path != "apps/web" || f.Commit != "abc1234" || f.Tree != "tree123" {
-		t.Fatalf("same repo and branch without --path should preserve path and progress: f=%+v err=%v", f, err)
-	}
-
-	f, err = FollowOnServer(dir, "shop", repo, "release", "")
-	if err != nil || f.Branch != "release" || f.Path != "apps/web" || f.Commit != "" {
-		t.Fatalf("same repo new branch without --path should preserve path: f=%+v err=%v", f, err)
-	}
-
-	f, err = FollowOnServer(dir, "shop", repo, "release", ".")
-	if err != nil || f.Path != "" {
-		t.Fatalf("--path . should clear path: f=%+v err=%v", f, err)
-	}
-
-	if _, err := FollowOnServer(dir, "shop", repo, "main", "apps/web"); err != nil {
-		t.Fatal(err)
-	}
-	f, err = FollowOnServer(dir, "shop", "git@github.com:you/other.git", "main", "")
-	if err != nil || f.Path != "" {
-		t.Fatalf("different repo without --path should not keep old path: f=%+v err=%v", f, err)
-	}
-}
-
-func TestUnfollowRemovesDeployKey(t *testing.T) {
-	dir := t.TempDir()
-	a := newApps(dir)
-	if err := writeState(a.appFile("blog"), App{
-		Current: 1,
-		Follow:  &Follow{Repo: "git@github.com:you/blog.git", Branch: "main"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(a.deployKey("blog"), []byte("key"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := UnfollowOnServer(dir, "blog"); err != nil {
-		t.Fatalf("UnfollowOnServer: %v", err)
-	}
-	if exists(a.deployKey("blog")) {
-		t.Fatal("UnfollowOnServer left the deploy key behind")
 	}
 }
 

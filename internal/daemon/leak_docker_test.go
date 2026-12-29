@@ -51,7 +51,9 @@ func TestNoEnvValueLeaks(t *testing.T) {
     command: ["sleep", "3600"]
     env_file: [worker.env]
 `
+	manifest := "app: " + app + "\nserver: prod\ndomains:\n  - " + app + ".example.net\n"
 	source := sourceFile(t, map[string]string{
+		"moin.yml":    manifest,
 		"compose.yml": compose,
 		"worker.env":  "WORKER_PASSWORD=${DB_PASSWORD}\n",
 		".env":        "REPO_VAR=from-the-repo\n",
@@ -155,6 +157,7 @@ func TestNoEnvValueLeaks(t *testing.T) {
 	}
 
 	bakedSource := sourceFile(t, map[string]string{
+		"moin.yml":    manifest,
 		"compose.yml": strings.ReplaceAll(compose, "${DB_PASSWORD}", changed),
 		"worker.env":  "WORKER_PASSWORD=${DB_PASSWORD}\n",
 		".env":        "REPO_VAR=from-the-repo\n",

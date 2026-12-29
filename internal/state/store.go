@@ -610,8 +610,6 @@ func AppViewFromStatus(server string, app daemon.AppStatus) AppView {
 		PendingCount:   app.PendingCount,
 		Addresses:      app.Addresses,
 		Password:       app.Password,
-		Catalog:        app.Catalog,
-		Version:        app.Version,
 		Origin:         app.Origin,
 	}
 }
@@ -1120,6 +1118,7 @@ func (s *Store) AppBackups(ctx context.Context, server, app string, force bool) 
 		if len(ans.Apps) == 0 {
 			return ab, nil
 		}
+		ab.Off = ans.Apps[0].Schedule.Off
 		ab.Every = ans.Apps[0].Schedule.Every
 		ab.Keep = ans.Apps[0].Schedule.Keep
 		ab.Files = ans.Apps[0].Schedule.Files

@@ -125,6 +125,9 @@ func loadAppBackups(ctx context.Context, server, app, from string) (appBackup, e
 }
 
 func printAppBackups(stdout io.Writer, backup appBackup) {
+	if backup.Schedule.Off {
+		fmt.Fprintln(stdout, terminal.Warn("Backups of "+backup.App+" are off: "+manifestFileName()+" says backups: off."))
+	}
 	filesState := "off"
 	if backup.Schedule.Files {
 		filesState = "on"

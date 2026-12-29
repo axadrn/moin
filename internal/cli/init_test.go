@@ -165,8 +165,8 @@ func TestInitCatalogWritesComposeAndReportsSecrets(t *testing.T) {
 
 	shown := out.String()
 	for _, want := range []string{
-		build.Name + " env set APP_SECRET --app umami --server web-1",
-		build.Name + " env set DB_PASSWORD --app umami --server web-1",
+		"openssl rand -hex 32 | " + build.Name + " env set APP_SECRET --app umami --server web-1",
+		"openssl rand -hex 32 | " + build.Name + " env set DB_PASSWORD --app umami --server web-1",
 		"git add",
 		build.Name + " app deploy",
 	} {
@@ -329,5 +329,19 @@ func TestInitRejectsSymlinkAndConflictingComposeYaml(t *testing.T) {
 	err = run(context.Background(), []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", dir2, "--yes", "--force"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "compose.yaml") {
 		t.Fatalf("expected compose.yaml conflict error, got %v", err)
+	}
+}
+
+func TestSecretLineMatchesTheSecretKind(t *testing.T) {
+	set := build.Name + " env set "
+	for name, want := range map[string]string{
+		"APP_SECRET":           "openssl rand -hex 32 | " + set,
+		"ENCRYPTION_KEY_HEX16": "openssl rand -hex 16 | " + set,
+		"APP_URL":              set,
+		"ADMIN_PASSWORD":       set,
+	} {
+		if got := secretLine(name, "shop", "web-1"); got != want+name+" --app shop --server web-1" {
+			t.Errorf("secretLine(%s) = %q", name, got)
+		}
 	}
 }

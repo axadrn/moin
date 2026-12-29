@@ -106,3 +106,50 @@ func TestManifestBackupEvery(t *testing.T) {
 		}
 	}
 }
+
+func TestCleanSubpath(t *testing.T) {
+	valid := map[string]string{
+		"apps/web":      "apps/web",
+		"apps/web/":     "apps/web",
+		"./apps/web":    "apps/web",
+		"./apps/web/":   "apps/web",
+		"apps//web":     "apps/web",
+		"apps/./web":    "apps/web",
+		"services/v1.2": "services/v1.2",
+	}
+	for raw, want := range valid {
+		got, err := CleanSubpath(raw)
+		if err != nil || got != want {
+			t.Errorf("CleanSubpath(%q) = (%q, %v), want (%q, nil)", raw, got, err, want)
+		}
+	}
+
+	invalid := []string{
+		"",
+		".",
+		"./",
+		"/",
+		"/apps/web",
+		"-apps",
+		"./-apps",
+		"..",
+		"../apps",
+		"apps/../web",
+		"apps/..",
+		"apps\\web",
+		"apps:web",
+		"apps web",
+		" apps/web",
+		"apps/web ",
+		"apps/\tweb",
+		"apps/\nweb",
+		"apps/\x00web",
+		"apps/\x1bweb",
+	}
+	for _, raw := range invalid {
+		got, err := CleanSubpath(raw)
+		if err == nil {
+			t.Errorf("CleanSubpath(%q) = %q, nil; want error", raw, got)
+		}
+	}
+}

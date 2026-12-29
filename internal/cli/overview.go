@@ -141,11 +141,7 @@ func appOverviewRow(stdout io.Writer, server string, app daemon.AppStatus) []str
 	if app.Password {
 		domain += "  " + terminal.Muted.Render("password on")
 	}
-	deploy := "v" + strconv.Itoa(app.Deploy)
-	if app.Catalog != "" {
-		deploy += "  " + terminal.Muted.Render(app.Catalog+" "+app.Version)
-	}
-	return []string{terminal.Bold.Render(server), app.Name, deploy, terminal.Muted.Render(app.Origin), appState(stdout, app), domain}
+	return []string{terminal.Bold.Render(server), app.Name, "v" + strconv.Itoa(app.Deploy), terminal.Muted.Render(app.Origin), appState(stdout, app), domain}
 }
 
 type serverJSON struct {
