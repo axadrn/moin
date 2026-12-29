@@ -357,6 +357,12 @@ func TestDeployManifestGuards(t *testing.T) {
 		git("add", ".")
 		git("commit", "-q", "--no-verify", "-m", "follow the image")
 		t.Chdir(dir)
+		dockerBin := t.TempDir()
+		dockerRuns := filepath.Join(dockerBin, "runs")
+		if err := os.WriteFile(filepath.Join(dockerBin, "docker"), []byte("#!/bin/sh\necho \"$*\" >> \""+dockerRuns+"\"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dockerBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		if err := os.WriteFile(deployResp, []byte(`{"app":"shop","deploy":2}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -365,6 +371,9 @@ func TestDeployManifestGuards(t *testing.T) {
 		}
 		if ran, _ := os.ReadFile(runs); !strings.Contains(string(ran), shellJoin([]string{"--image", "ghcr.io/you/shop:main"})) {
 			t.Fatalf("the deploy did not use the followed image: %s", ran)
+		}
+		if ran, _ := os.ReadFile(dockerRuns); len(ran) > 0 {
+			t.Fatalf("a followed image comes from the registry, never from this computer: %s", ran)
 		}
 	})
 

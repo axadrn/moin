@@ -268,3 +268,52 @@ func TestLockedOldBackupsDoNotFailANewBackup(t *testing.T) {
 		}
 	})
 }
+
+func TestStoppedAppRaisesNoCheckProblemAndGetsTimeAfterItsStart(t *testing.T) {
+	journal(t)
+	b, database := shopWithPostgres(t)
+	withFakeBucket(t, b, Config{})
+	ctx := context.Background()
+	long := time.Now().Add(-80 * time.Hour)
+	stopShop(t, b)
+	changeBackupState(b, database, func(s *state) {
+		*s = state{LastBackup: long, CheckedAt: long, CheckError: "not running", BackupError: "not running", FailingSince: long}
+	})
+	b.backupIfDue(ctx, "shop", database)
+	b.checkIfDue(ctx, "shop", database)
+	if open := backupProblems(t, b, database); len(open) != 0 {
+		t.Fatalf("problems of a stopped app: %v", open)
+	}
+	if err := b.apps.change("shop", func(state *App) error { state.Stopped = false; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if open := backupProblems(t, b, database); len(open) != 0 {
+		t.Fatalf("problems right after the start: %v", open)
+	}
+	if !b.isBackupDue("shop", database, time.Hour) {
+		t.Fatal("the first backup after the start waits")
+	}
+	changeBackupState(b, database, func(s *state) { s.pausedAt = time.Now().Add(-failGrace) })
+	if open := backupProblems(t, b, database); len(open) == 0 {
+		t.Fatal("an app without a backup long after its start raises no problem")
+	}
+}
+
+func TestBackupsOffRunsNoRestoreCheck(t *testing.T) {
+	journal(t)
+	b, database := shopWithSQLite(t)
+	bucket := withFakeBucket(t, b, Config{})
+	ctx := context.Background()
+	b.backupIfDue(ctx, "shop", database)
+	if len(bucket.objects) != 1 {
+		t.Fatalf("%d backups, want 1", len(bucket.objects))
+	}
+	withFakeBucket(t, b, Config{Backups: Backups{Apps: map[string]Schedule{"shop": {Off: true}}}})
+	changeBackupState(b, database, func(s *state) { s.CheckedAt = time.Time{} })
+	b.checkIfDue(ctx, "shop", database)
+	changeBackupState(b, database, func(s *state) {
+		if !s.CheckedAt.IsZero() {
+			t.Error("an app with backups: off ran a restore check")
+		}
+	})
+}

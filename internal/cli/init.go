@@ -346,12 +346,14 @@ func printInitSummary(ctx context.Context, stdout io.Writer, manifestPath string
 	if dir != "." {
 		steps = append(steps, "cd "+runner.ShellWord(dir))
 	}
+	unstaged := composeFiles
 	if _, err := gitOutput(ctx, "-C", dir, "rev-parse", "--git-dir"); err != nil {
 		steps = append(steps, "git init")
-	} else if composeFiles, err = changedComposeFiles(ctx, dir); err != nil {
+	} else if composeFiles, unstaged, err = changedComposeFiles(ctx, dir); err != nil {
 		return err
 	}
-	steps = append(steps, commitLine(commitVerb, append([]string{filepath.Base(manifestPath)}, composeFiles...)))
+	manifestName := []string{filepath.Base(manifestPath)}
+	steps = append(steps, commitLine(commitVerb, append(manifestName, composeFiles...), append(manifestName, unstaged...)))
 	fmt.Fprintln(stdout)
 	hint(stdout, "Commit it:", strings.Join(steps, " && "))
 	hint(stdout, "Then deploy:", build.Name+" app deploy")

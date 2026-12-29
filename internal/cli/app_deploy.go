@@ -89,7 +89,8 @@ func deploy(ctx context.Context, c *Call) error {
 		return err
 	}
 	if image != "" {
-		if err := bringImage(ctx, server, image, log); err != nil {
+		followed := manifest.Follow != nil && image == manifest.Follow.Image
+		if err := bringImage(ctx, server, image, followed, log); err != nil {
 			return err
 		}
 	}
@@ -141,39 +142,50 @@ func checkCommitted(ctx context.Context, manifestFile, server string) error {
 	if err != nil {
 		return fmt.Errorf("check git status for %s: %w", manifestFile, err)
 	}
-	files, err := changedComposeFiles(ctx, ".")
+	files, unstaged, err := changedComposeFiles(ctx, ".")
 	if err != nil {
 		return err
 	}
 	if changed != "" {
-		files = append([]string{manifestFile}, files...)
+		files, unstaged = append([]string{manifestFile}, files...), append([]string{manifestFile}, unstaged...)
 	}
 	if len(files) == 0 {
 		return nil
 	}
-	return fmt.Errorf("uncommitted changes in %s: commit first so git and %s stay in sync (`%s`)", strings.Join(files, " and "), server, commitLine("update", files))
+	return fmt.Errorf("uncommitted changes in %s: commit first so git and %s stay in sync (`%s`)", strings.Join(files, " and "), server, commitLine("update", files, unstaged))
 }
 
-func changedComposeFiles(ctx context.Context, dir string) ([]string, error) {
-	var files []string
+func changedComposeFiles(ctx context.Context, dir string) (files, unstaged []string, err error) {
 	for _, name := range composeFileNames {
 		changed, err := gitOutput(ctx, "-C", dir, "status", "--porcelain", "--", name)
 		if err != nil {
-			return nil, fmt.Errorf("check git status for %s: %w", name, err)
+			return nil, nil, fmt.Errorf("check git status for %s: %w", name, err)
 		}
-		if changed != "" {
-			files = append(files, name)
+		if changed == "" {
+			continue
+		}
+		files = append(files, name)
+		if stagedDelete := strings.HasPrefix(changed, "D  "); !stagedDelete {
+			unstaged = append(unstaged, name)
 		}
 	}
-	return files, nil
+	return files, unstaged, nil
 }
 
-func commitLine(verb string, files []string) string {
-	words, names := make([]string, len(files)), make([]string, len(files))
+func commitLine(verb string, files, unstaged []string) string {
+	names := make([]string, len(files))
 	for i, file := range files {
-		words[i], names[i] = runner.ShellWord(file), filepath.Base(file)
+		names[i] = filepath.Base(file)
 	}
-	return "git add " + strings.Join(words, " ") + " && git commit -m " + runner.ShellWord(verb+" "+strings.Join(names, " and "))
+	commit := "git commit -m " + runner.ShellWord(verb+" "+strings.Join(names, " and "))
+	if len(unstaged) == 0 {
+		return commit
+	}
+	words := make([]string, len(unstaged))
+	for i, file := range unstaged {
+		words[i] = runner.ShellWord(file)
+	}
+	return "git add " + strings.Join(words, " ") + " && " + commit
 }
 
 func checkFollowPushed(ctx context.Context, follow *protocol.ManifestFollow, server string, log io.Writer) error {

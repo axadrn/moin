@@ -92,13 +92,16 @@ func removeRegistry(ctx context.Context, c *Call) error {
 	return nil
 }
 
-func bringImage(ctx context.Context, server, image string, stdout io.Writer) error {
+func bringImage(ctx context.Context, server, image string, followed bool, stdout io.Writer) error {
 	pull := func() error {
 		why, err := pullImage(ctx, server, image)
 		if why != "" {
 			return fmt.Errorf("the image %s is in no registry %s can pull from, and not on this computer. Docker said: %s. A private registry needs a login: `%s registry add <registry> <user> --server %s`", image, server, why, build.Name, server)
 		}
 		return err
+	}
+	if followed {
+		return task(stdout, "pulling image "+image+" on "+server, pull)
 	}
 	here, err := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", daemon.RepoDigests, "--", image).Output()
 	if err != nil {

@@ -85,6 +85,7 @@ type state struct {
 	CloudTried        time.Time `json:"cloud_tried,omitzero"`
 	CloudError        string    `json:"cloud_error,omitempty"`
 	CloudFailingSince time.Time `json:"cloud_failing_since,omitzero"`
+	pausedAt          time.Time
 }
 
 func newBackups(a *apps) *backups {
@@ -670,7 +671,11 @@ func (b *backups) backupIfDue(ctx context.Context, app string, database protocol
 		return
 	}
 	defer unlock()
-	if b.restoring(app) || b.config().backupsOff(app) || b.databaseStopped(app, database) {
+	if b.restoring(app) {
+		return
+	}
+	if b.paused(app, database) {
+		b.notePaused(app, database)
 		return
 	}
 	due := b.every(app)
@@ -683,6 +688,19 @@ func (b *backups) backupIfDue(ctx context.Context, app string, database protocol
 
 func (b *backups) databaseStopped(app string, database protocol.Database) bool {
 	return database.Service != "" && b.apps.stoppedOnPurpose(app)
+}
+
+func (b *backups) paused(app string, database protocol.Database) bool {
+	return b.config().backupsOff(app) || b.databaseStopped(app, database)
+}
+
+func (b *backups) notePaused(app string, database protocol.Database) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s := b.state(app, database)
+	s.pausedAt = time.Now()
+	s.BackupError, s.BucketDown, s.FailingSince = "", false, time.Time{}
+	s.CheckedAt = time.Time{}
 }
 
 func (b *backups) isBackupDue(app string, database protocol.Database, due time.Duration) bool {
@@ -738,7 +756,7 @@ func (b *backups) checkDue(app string, database protocol.Database) bool {
 }
 
 func (b *backups) checkIfDue(ctx context.Context, app string, database protocol.Database) {
-	if !b.on() {
+	if !b.on() || b.paused(app, database) {
 		return
 	}
 	b.mu.Lock()
@@ -844,12 +862,11 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 		status.CloudError, status.CloudFailingSince = s.CloudError, &s.CloudFailingSince
 	}
 	switch {
-	case b.config().backupsOff(app):
+	case b.paused(app, database) || time.Since(s.pausedAt) < failGrace:
 		status.CheckedAt, status.CheckError = nil, ""
 		status.CloudError, status.CloudFailingSince = "", nil
 	case !b.on() && s.LastBackup.IsZero() && s.BackupError == "" && (b.config().Cloud == nil || !s.CloudTried.IsZero()):
 		status.Error = noBucket(b.config().Name).Error()
-	case b.databaseStopped(app, database):
 	case s.BackupError != "" && time.Since(s.FailingSince) > failGrace:
 		status.Error, status.BucketDown = s.BackupError, s.BucketDown
 	case b.late(app, s.LastBackup):
