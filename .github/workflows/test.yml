@@ -66,7 +66,7 @@ jobs:
 
       - name: Test Docker safety
         run: |
-          go test -tags docker -count=1 -run '^(TestNoEnvValueLeaks|TestAppRoomRefused|TestEnvFileOutsideSource|TestEnvFileOfTheServer|TestBuildTagsRefused|TestEnvNeverReachesDocker|TestAppPassword|TestResolve.*)$' -v ./internal/daemon/ > "$RUNNER_TEMP/docker-safety.log" 2>&1 || { cat "$RUNNER_TEMP/docker-safety.log"; exit 1; }
+          go test -tags docker -count=1 -run '^(TestNoEnvValueLeaks|TestAppRoomRefused|TestEnvFileOutsideSource|TestEnvFileOfTheServer|TestBuildTagsRefused|TestEnvNeverReachesDocker|TestAppPassword|TestResolve.*|TestCommitImages.*)$' -v ./internal/daemon/ > "$RUNNER_TEMP/docker-safety.log" 2>&1 || { cat "$RUNNER_TEMP/docker-safety.log"; exit 1; }
           grep -- '--- PASS: TestNoEnvValueLeaks' "$RUNNER_TEMP/docker-safety.log"
           grep -- '--- PASS: TestAppRoomRefused' "$RUNNER_TEMP/docker-safety.log"
           grep -- '--- PASS: TestEnvFileOutsideSource' "$RUNNER_TEMP/docker-safety.log"

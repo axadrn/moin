@@ -45,7 +45,7 @@ func checkServiceSourceFiles(app, src, name string, service map[string]any) erro
 	return nil
 }
 
-func (a *apps) useServerEnv(app, src string, config map[string]any) {
+func (a *apps) useServerEnv(app, src string, config map[string]any) (missing []string) {
 	services, _ := config["services"].(map[string]any)
 	for _, item := range services {
 		service, _ := item.(map[string]any)
@@ -54,7 +54,21 @@ func (a *apps) useServerEnv(app, src string, config map[string]any) {
 			continue
 		}
 		service["env_file"] = serverEnvFiles(src, service["env_file"].([]any), a.envFile(app))
+		missing = append(missing, slices.DeleteFunc(files, func(file string) bool { return !isDotEnv(src, file) || exists(file) })...)
 	}
+	return missing
+}
+
+func writeEmpty(files []string) error {
+	for _, file := range files {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func isDotEnv(src, file string) bool {

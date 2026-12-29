@@ -128,8 +128,16 @@ func (a *apps) readComposeConfig(ctx context.Context, from appSource) (config, f
 	if err := checkSourceFiles(from.app, from.src, config); err != nil {
 		return nil, nil, err
 	}
-	a.useServerEnv(from.app, from.src, config)
+	placeholders := a.useServerEnv(from.app, from.src, config)
 	if err := a.checkVariables(from, name, config); err != nil {
+		return nil, nil, err
+	}
+	defer func() {
+		for _, file := range placeholders {
+			os.Remove(file)
+		}
+	}()
+	if err := writeEmpty(placeholders); err != nil {
 		return nil, nil, err
 	}
 	filled, err = a.composeConfig(ctx, from, name, "--no-env-resolution")

@@ -116,6 +116,9 @@ func TestResolveComposeInASubfolderWithTheServerEnv(t *testing.T) {
 	if environment["DATABASE_URL"] != "postgres://shop:${DB_PASSWORD}@db/shop" || environment["LITERAL"] != "stays" {
 		t.Fatalf("environment = %v", environment)
 	}
+	if exists(filepath.Join(src, ".env")) || exists(filepath.Join(src, "deploy", ".env")) {
+		t.Fatal("an empty .env stayed in the source and would land in the image")
+	}
 	files, _ := envFilePaths(worker)
 	if !slices.Equal(files, []string{a.envFile("shop"), filepath.Join(src, "deploy", "worker.env")}) {
 		t.Fatalf("env files of worker = %v", files)
