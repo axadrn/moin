@@ -18,7 +18,7 @@ One `moin` binary on your computer gives you three interfaces synced 1:1 on the 
 │                      │   │           │ DigitalOcean      │
 │ (one binary,         │   │           └───────────────────┘
 │  any Linux VPS)      │   └── SSH ───▶│ eu-db             │
-└──────────────────────┘               │ any Ubuntu/Debian │
+└──────────────────────┘               │ any 64-bit Linux  │
                                        └───────────────────┘
 ```
 

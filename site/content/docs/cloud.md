@@ -8,7 +8,7 @@ order: 7
 
 A dead server cannot tell you it is dead, and a compromised server can delete unlocked backups. `moin cloud` solves those exact two problems from outside your server:
 
-1. **External server-offline and 1-minute domain-down alerts:** detects when your server stops reporting (3 missed 1-minute heartbeats) or any app domain goes down (3 failed 1-minute HTTP checks, with 90-day uptime history).
+1. **External server-offline and 1-minute domain-down alerts:** detects when your server stops reporting (3 missed 1-minute reports) or any app domain goes down (3 failed 1-minute HTTP checks, with 90-day uptime history).
 2. **14-day locked, un-deletable Cloudflare R2 off-site backups:** keeps append-only, post-quantum `age`-encrypted copies of your databases in locked Cloudflare R2 storage that even root on your server cannot overwrite or delete.
 
 There is no web dashboard. You open the browser only to sign in or manage billing; everything else runs in the CLI, TUI, and `moin web`.

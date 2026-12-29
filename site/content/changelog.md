@@ -11,7 +11,7 @@ December 28, 2026
 
 ### New
 - **Declarative `moin.yml` manifest**: Define `app`, `server`, `domains`, `service_domains`, `backups`, `keep`, `files`, `networks`, `follow`, and `image` in git so `moin app deploy` needs zero flags and every deploy stays reproducible.
-- **`moin init` wizard and catalog scaffolder**: Create or edit `moin.yml` interactively in any repo, or run `moin init --catalog <name>` to scaffold `moin.yml` and a plain `compose.yml` for a curated developer app.
+- **`moin init` wizard and catalog scaffolder**: Create or edit `moin.yml` interactively in any repo, or run `moin init --catalog <name>` to write `moin.yml` and a plain `compose.yml` for a ready developer app.
 - **Ordered `domains` 301 redirects**: Listing both apex and `www` in `domains` now redirects automatically with 301 toward whichever domain you put first (`example.com` to `www.example.com`, or `www.example.com` to `example.com`).
 
 ### Changed
@@ -21,6 +21,9 @@ December 28, 2026
 - **Read-only declarative views in TUI and `moin web`**: Both the terminal UI and local `moin web` display domains, networks, follow settings, and backup schedules read-only from `moin.yml`.
 
 ### Fixed
+- **Networks before the first start**: An app that needs another app over a private network now joins it before it starts, so its first deploy can go live.
+- **`backups: off` is shown as off**: `moin backup`, the TUI, and `moin web` no longer show a schedule for an app whose backups are off.
+- **Follow keeps your manifest file**: An app deployed with `--file moin.staging.yml` keeps using that file on every push.
 - **Pinned Traefik to `traefik:v3.8.3`**: Servers now pull `traefik:v3.8.3` on `moin update` so they receive security patches instead of staying stuck on an end-of-life `v3.6` image.
 
 ### Removed
@@ -36,7 +39,8 @@ December 28, 2026
 ### Upgrade
 1. Run `moin init` inside each app repository to generate `moin.yml`, review any custom `domains`, `networks`, `follow`, `backups`, `keep`, or `files` settings, and commit `moin.yml` to git.
 2. Run `moin update` on your computer to upgrade the CLI and every server (including the `traefik:v3.8.3` proxy update).
-3. Run `moin app deploy` in each app repository so each server syncs with your committed `moin.yml`.
+3. Run `moin app deploy` in each app repository so each server syncs with your committed `moin.yml`. A deploy without `moin.yml` in the commit stops with an error.
+4. Did you install an app from the old catalog? It has no repository yet. Make a folder, run `moin init --catalog <name> --app <app> --server <server>`, compare `compose.yml` with `moin app compose --app <app> --server <server>`, keep the volumes and image version it has now, commit, and run `moin app deploy --force`.
 
 ## v1.0.0
 

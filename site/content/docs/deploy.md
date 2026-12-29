@@ -1,18 +1,18 @@
 ---
 title: "Deploy"
 nav: "Deploy"
-description: "Declarative moin.yml deploys over SSH using Docker Compose, Dockerfile, Railpack, or container images. Zero-downtime swaps, env vars, domains, networks, rollbacks, logs, and Compose export."
+description: "Everything about moin.yml: volumes, domains, env vars, deploys without downtime, auto-deploy from git, and rollbacks."
 group: "Docs"
 order: 3
 ---
 
-Every app is declared in a committed `moin.yml` file in your git repository. Run `moin app deploy` and moin streams your latest commit over SSH, syncs domains, networks, backup schedules, and CI `follow` rules from `moin.yml`, backs up databases when a bucket is configured, and swaps containers with zero downtime.
+Two files in your repo describe an app. `moin.yml` says where it runs: server, domains, backups. `compose.yml` says what runs: services and volumes. `moin app deploy` sends your last commit to the server and makes the server match it.
 
-Every deploy gets a monotonic version number (`v1`, `v2`, `v3`). If a build or healthcheck fails, the previous container stays live.
+Every deploy gets a number: `v1`, `v2`, `v3`. If the build or the health check fails, the old version stays live.
 
 ## moin.yml
 
-Run `moin init` inside your repository to generate `moin.yml` interactively (or with `--app`, `--server`, `--domain`, `--backups`, `--yes` in scripts). Commit `moin.yml` before deploying; `moin app deploy` refuses uncommitted `moin.yml` changes so git and your server never drift.
+`moin init` writes this file for you. Every app needs one, and it must be committed: `moin app deploy` refuses uncommitted changes to it. Only `app` and `server` are required. This is every field:
 
 ```yaml
 app: shop
@@ -97,7 +97,7 @@ moin app deploy
 
 ### 2. Stateless Dockerfile
 
-When you deploy a `Dockerfile` without a `compose.yml`, moin runs it as a strictly stateless container, reading `EXPOSE` (default `8080`) and setting `PORT`. Need persistent files or SQLite? Add a short `compose.yml` with explicit `volumes:` (`./data:/app/data` means left is persisted on your VPS under `/var/lib/moin/apps/<app>/volumes/data`, right is the path inside your container).
+For an app that saves nothing itself. moin reads the port from `EXPOSE` (default `8080`) and sets `PORT`.
 
 `Dockerfile`:
 
@@ -123,7 +123,7 @@ domains:
 backups: off
 ```
 
-Commit `Dockerfile` and `moin.yml`, and run `moin app deploy`. For SQLite or uploaded files, add a short `compose.yml` with explicit `volumes:` (for example `- ./data:/app/data`).
+Commit both files and run `moin app deploy`. For SQLite or uploads, add a `compose.yml` with a [volume](#volumes).
 
 ### 3. No Dockerfile (Railpack)
 
@@ -159,12 +159,32 @@ moin streams `git archive HEAD` (up to 200 MB) over SSH. Uncommitted files stay 
 - **Forward-only check:** moin checks that your local git history contains the live commit and comes from the same subdirectory. Run `git pull` if you are behind, or pass `--force` after an intentional rebase or squash. Apps with `follow:` enabled reject manual deploys unless you remove `follow:` from `moin.yml` and pass `--force`.
 - **Docker Compose rules:** moin reads `compose.yml`, `compose.yaml`, `docker-compose.yml`, or `docker-compose.yaml`. The main service is the only service, else the only service with `build:`, else `web`. Traffic routes to `ports` or `expose`, then `PORT`, then Dockerfile `EXPOSE`, then `8080`. Prefer `expose: ["8080"]` because published host `ports` bypass Traefik HTTPS. Privileged modes, Docker socket mounts, `moin-proxy`, and `external: true` networks are refused unless allowed in [Server config](/docs/config#mounts).
 
-### Persistence and backups
+### Volumes
 
-Keep two separate layers in mind for application state:
+A container starts empty on every deploy. Whatever your app wrote into it before is gone. A volume is a folder that stays.
 
-1. **Persistence (Docker volumes):** Containers are ephemeral, so any data that must survive deploys needs an explicit Docker volume under `volumes:` in `compose.yml` (bind mounts like `./data:/app/data` are persisted on your VPS under `/var/lib/moin/apps/<app>/volumes/data`; named volumes stay in Docker). Deploys without `compose.yml` are strictly stateless with zero hidden mounts.
-2. **Backups (moin on top):** On top of your mounted volumes, moin automatically backs up and daily test-restores database services in `compose.yml` (PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse) plus any SQLite database inside mounted volumes (detected by its 100-byte SQLite header). Setting `files: true` in `moin.yml` also backs up all other files in your mounted volumes and bind mounts to your S3 bucket. See [Backups](/docs/backups).
+Declare it in `compose.yml`:
+
+```yaml
+services:
+  web:
+    build: .
+    volumes:
+      - ./data:/app/data
+```
+
+Left is the folder on your server. Right is the folder inside the container. Your app writes to `/app/data`, and the files survive every deploy.
+
+| Kind | Looks like | Where it lives |
+| --- | --- | --- |
+| **Bind mount** (recommended) | `./data:/app/data` | `/var/lib/moin/apps/<app>/volumes/data`: a normal folder you can open, copy, and move |
+| **Named volume** | `db:/var/lib/postgresql/data` | Inside Docker's own storage |
+
+Both work and both are backed up the same way. Use a bind mount unless an image asks for a named volume.
+
+No `compose.yml` means no volume: the app keeps nothing between deploys. moin says so on `moin init` and on the first deploy.
+
+A volume is not a backup. It survives a deploy, not a dead disk. [Backups](/docs/backups) copy it off the server: databases automatically, other files when you set `files: true` in `moin.yml`.
 
 ### Zero-downtime swap
 
@@ -334,7 +354,7 @@ moin app rm --app shop --server prod-1
 
 A stopped app stays stopped across reboots, keeps its volumes, and does not trigger alerts. `moin app rm` removes containers, images, env vars, domains, and deploy keys while preserving app volumes and S3 backups (`--yes` in scripts).
 
-Export a standalone Docker Compose file anytime to leave moin with zero lock-in (secret values are omitted):
+To leave moin, export a plain Compose file (without secret values):
 
 ```bash
 moin app compose --app shop --server prod-1 > compose.yml

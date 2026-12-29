@@ -1,12 +1,12 @@
 ---
 title: "Backups"
 nav: "Backups"
-description: "Automatic encrypted backups for PostgreSQL, SQLite, MySQL, MariaDB, MongoDB, ClickHouse, and opt-in app files to S3 (Cloudflare R2, AWS S3, Backblaze B2, Hetzner Object Storage), restore-tested every day."
+description: "Encrypted database and file backups to your own S3 bucket, test-restored every day."
 group: "Docs"
 order: 4
 ---
 
-An untested backup is a guess. Every day, moin restores your newest backup into an empty throwaway container and reads it back before trusting it.
+moin backs up every database on its own. Once a day it restores the newest backup into an empty container and reads it, so you know that it works before you need it.
 
 ```text
 ┌───────────────────┐  ┌──────────────┐  ┌──────────────────┐  ┌──────────────────┐
@@ -65,19 +65,14 @@ files: true    # opt-in app files & volumes to your S3 bucket
 
 ## Databases
 
-### Persistence vs. backups
-
-moin separates state into two distinct layers:
-
-1. **Persistence (Docker volumes):** Containers are ephemeral, so any data that must survive deploys needs an explicit Docker volume (bind mount or named volume) under `volumes:` in `compose.yml`. Deploys without `compose.yml` (`Dockerfile`, `--image`, or Railpack) are strictly stateless with zero hidden mounts.
-2. **Backups (moin on top):** moin automatically backs up and daily test-restores database services in `compose.yml` (PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse) plus any SQLite database inside mounted `compose.yml` volumes (detected by reading the first 100 bytes for the exact `"SQLite format 3\0"` header and a valid page size). Setting `files: true` in `moin.yml` backs up all other files in your mounted volumes and bind mounts to your S3 bucket.
+A database must be on a [volume](/docs/deploy#volumes) first. The volume keeps it through a deploy. The backup keeps it when the server is gone.
 
 ### How moin detects databases
 
-moin uses two deterministic rules with zero magic annotations:
+You configure nothing. moin follows two rules:
 
 1. **Compose image allowlist:** Any service in `compose.yml` running an official image for **PostgreSQL**, **MySQL**, **MariaDB**, **MongoDB**, or **ClickHouse** is automatically backed up using its native dump tool inside the container.
-2. **100-byte SQLite header check:** moin scans every mounted volume declared in `compose.yml` (bind mounts and named Docker volumes) and checks the first 100 bytes of each regular file for the `"SQLite format 3\0"` magic header and a valid page size. Declare your volume explicitly in `compose.yml` so SQLite files survive deploys and are backed up deterministically.
+2. **100-byte SQLite header check:** moin scans every mounted volume declared in `compose.yml` and checks the first 100 bytes of each file for the SQLite header. The file name does not matter.
 
 ### Supported engines
 

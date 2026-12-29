@@ -1,7 +1,7 @@
 ---
 title: "What moin runs"
 nav: "What moin runs"
-description: "Glass-box reference for every moin command: exact ssh, Docker, Docker Compose, Railpack, Traefik v3.8.3, nftables, Tailscale, S3, and age operations on your computer and server."
+description: "Every moin command and the exact ssh, Docker, Docker Compose, Railpack, Traefik v3.8.3, nftables, Tailscale, S3, and age operations on your computer and server."
 group: "Docs"
 order: 2
 hidden: false
