@@ -281,10 +281,6 @@ func deployFollowed(ctx context.Context, c *Call, p project, log io.Writer) (dep
 	if c.JSON() {
 		return deployed{Result: result}, nil
 	}
-	if result.Deploy == 0 {
-		done(log, "%s runs its newest commit already", app)
-		return deployed{Result: result}, nil
-	}
 	return deployed{Result: result}, finishDeploy(ctx, server, result, c.Stdin, log)
 }
 

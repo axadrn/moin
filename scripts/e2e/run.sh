@@ -873,7 +873,7 @@ git tag v2.0.0-rc.1 && git tag v1.1.0 && git push -q origin v2.0.0-rc.1 v1.1.0 |
 eventually 120 "staging deploys v1.1.0, not the prerelease" "^1 1\\.10\\.3$" image_of "$staging"
 expect "moin follow names the version" '"version": *"v1\.1\.0"' followed "$staging"
 git push -q origin :v1.1.0 || fail "delete the tag"
-expect "moin app deploy on a followed app says it is up to date" "runs its newest commit already" moin app deploy --file moin.yml
+expect "moin app deploy on a followed app deploys its newest commit again" "$git_app v[0-9]+ is live" moin app deploy --file moin.yml
 expect "a deleted tag changes nothing" "^1 1\\.10\\.3$" image_of "$staging"
 write_yml "$git_app" && commit "stop following" && git push -q origin main
 eventually 120 "follow: off arrives with a push and stops following" "Follows nothing" moin follow --app "$git_app" --server prod

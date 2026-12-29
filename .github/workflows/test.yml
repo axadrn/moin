@@ -74,7 +74,7 @@ jobs:
           grep -- '--- PASS: TestBuildTagsRefused' "$RUNNER_TEMP/docker-safety.log"
           grep -- '--- PASS: TestEnvNeverReachesDocker' "$RUNNER_TEMP/docker-safety.log"
           grep -- '--- PASS: TestAppPassword' "$RUNNER_TEMP/docker-safety.log"
-          test "$(grep -c -- '^--- PASS: TestResolve' "$RUNNER_TEMP/docker-safety.log")" = "$(grep -c '^func TestResolve' internal/daemon/build_docker_test.go)"
+          test "$(grep -cE -- '^--- PASS: Test(Resolve|CommitImages)' "$RUNNER_TEMP/docker-safety.log")" = "$(cat internal/daemon/*_test.go | grep -cE '^func Test(Resolve|CommitImages)')"
 
   databases:
     runs-on: ubuntu-24.04
