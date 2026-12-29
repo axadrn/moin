@@ -5,7 +5,7 @@ description: What shipped in moin, newest first.
 
 ## v2.0.0
 
-December 28, 2026
+December 29, 2026
 
 **In short:** One `moin.yml` in your repo now says how your app is built, where it runs, and when it deploys. Nothing is guessed, and your whole server fits in Git. Every command moin runs is documented in [What moin runs](/docs/what-moin-runs).
 

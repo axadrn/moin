@@ -3,6 +3,7 @@ package catalog
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -50,12 +51,25 @@ func TestEveryAppHasMonochromeSVG(t *testing.T) {
 	}
 }
 
-func TestGlitchTipUploadsBelongToTheUserOfTheImage(t *testing.T) {
-	compose, ok := Compose("glitchtip")
-	if !ok {
-		t.Fatal("no glitchtip in the catalog")
-	}
-	if !strings.Contains(string(compose), "- uploads:/code/uploads") {
-		t.Fatal("glitchtip runs as its own user and cannot write to a bind mount that root owns: keep /code/uploads in a named volume")
+func TestImagesWithTheirOwnUserKeepFilesInNamedVolumes(t *testing.T) {
+	for app, folders := range map[string][]string{
+		"directus":   {"/directus/uploads", "/directus/extensions"},
+		"docmost":    {"/app/data/storage"},
+		"glitchtip":  {"/code/uploads"},
+		"outline":    {"/var/lib/outline/data"},
+		"privatebin": {"/srv/data"},
+		"twenty":     {"/app/packages/twenty-server/.local-storage"},
+	} {
+		compose, ok := Compose(app)
+		if !ok {
+			t.Errorf("no %s in the catalog", app)
+			continue
+		}
+		for _, folder := range folders {
+			named := regexp.MustCompile(`(?m)^ +- [a-z]+:` + regexp.QuoteMeta(folder) + `$`)
+			if !named.Match(compose) {
+				t.Errorf("%s runs as its own user and cannot write to a bind mount that root owns: keep %s in a named volume", app, folder)
+			}
+		}
 	}
 }
