@@ -1,8 +1,8 @@
 # moin
 
-Deploys, databases, domains and backups on your own server. One open-source CLI. Backups test-restored every day.
+Ship your apps to your own VPS over SSH. Zero-downtime deploys. Database backups test-restored daily.
 
-![The moin home page: deploys, backups, domains, databases, firewall, alerts, secrets and logs](.github/moin.png)
+![moin: Deploy anything. Lose nothing.](.github/moin.png)
 
 ```bash
 curl -fsSL https://moin.run/cli.sh | sh

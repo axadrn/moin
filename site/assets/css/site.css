@@ -358,8 +358,6 @@
 
 .moin-features {
   display: grid;
-  width: 100%;
-  text-align: start;
   grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   border: 1px solid var(--border);
@@ -375,7 +373,7 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-6);
   background: var(--card);
   color: var(--foreground);
   text-decoration: none;

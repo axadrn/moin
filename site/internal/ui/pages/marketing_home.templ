@@ -21,6 +21,11 @@ templ Home() {
 			@HomeHero()
 			<div class="moin-surface">
 				<div class="moin-page">
+					@HomeFeatures()
+				</div>
+			</div>
+			<div class="moin-surface">
+				<div class="moin-page">
 					<section class="moin-band">
 						@components.BandHead(components.BandHeadProps{Title: "Three commands. Your app is live."})
 						<ul class="moin-steps-strip">
@@ -115,7 +120,6 @@ templ HomeHero() {
 				</div>
 				<p class="moin-small moin-muted moin-center">Works on any 64-bit Linux server (VPS or bare metal): Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, Netcup, and more.</p>
 			</div>
-			@homeFeatureGrid()
 		</div>
 	</section>
 }
@@ -151,15 +155,18 @@ var homeFeatures = []homeFeature{
 	{"Logs & Live Stats", "CPU, memory, disk and logs in your terminal.", "/docs/interfaces#live-stats-and-history"},
 }
 
-templ homeFeatureGrid() {
-	<div class="moin-features">
-		for _, feature := range homeFeatures {
-			<a class="moin-feature" href={ templ.SafeURL(feature.Href) }>
-				<h2 class="moin-feature-title">{ feature.Title }<span class="moin-muted" aria-hidden="true">→</span></h2>
-				<p class="moin-text moin-muted">{ feature.Line }</p>
-			</a>
-		}
-	</div>
+templ HomeFeatures() {
+	<section class="moin-band">
+		@components.BandHead(components.BandHeadProps{Title: "Everything your app needs. One command away."})
+		<div class="moin-features">
+			for _, feature := range homeFeatures {
+				<a class="moin-feature" href={ templ.SafeURL(feature.Href) }>
+					<h3 class="moin-feature-title">{ feature.Title }<span class="moin-muted" aria-hidden="true">→</span></h3>
+					<p class="moin-text moin-muted">{ feature.Line }</p>
+				</a>
+			}
+		</div>
+	</section>
 }
 
 templ HomeLayers() {

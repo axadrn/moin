@@ -88,9 +88,12 @@
   .moin-narrow { max-width: var(--width, 42rem); }
 
   .moin-hero {
+    --bar: 3.5rem;
     position: relative;
     display: flex;
     flex-direction: column;
+    min-height: 100svh;
+    margin-block-start: calc(var(--bar) * -1);
     overflow: hidden;
   }
   .moin-hero > .moin-page {
@@ -100,7 +103,7 @@
     align-items: center;
     justify-content: center;
     gap: 2rem;
-    padding-block: 2rem 4rem;
+    padding-block: calc(var(--bar) + 2rem) 2rem;
     text-align: center;
   }
   .moin-hero .moin-page {
@@ -131,10 +134,11 @@
     box-shadow: var(--focus);
   }
   .moin-hero-mark {
-    font-size: clamp(4rem, 9vw, 6rem);
+    font-size: clamp(4.5rem, 13.5vw, 8.75rem);
     line-height: 1;
   }
   @media (min-width: 40rem) {
+    .moin-hero > :first-child { padding-block: calc(var(--bar) + 2.5rem) 2.5rem; }
     .moin-hero-kicker { min-height: 0; }
   }
 
