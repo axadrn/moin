@@ -112,7 +112,7 @@ func appRoutes(app string, detected protocol.Detected, services map[string]any, 
 			service: other,
 			router:  app + "_svc_" + other,
 			domains: detected.ServiceDomains[other],
-			servers: servers(app, other, service, servicePort("", service), containers[other]),
+			servers: servers(app, other, service, servicePort(service), containers[other]),
 			users:   users,
 		})
 	}

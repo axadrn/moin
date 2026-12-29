@@ -3,10 +3,10 @@ title: "CLI, TUI & Web UI"
 nav: "CLI, TUI & Web UI"
 description: "One binary on your computer with three synchronized interfaces over SSH: scriptable CLI (--json), 5-tab TUI, and local 127.0.0.1 web UI."
 group: "Docs"
-order: 8
+order: 9
 ---
 
-One `moin` binary on your computer gives you three interfaces synced 1:1 on the same v2 core (`internal/state`): a scriptable CLI, an interactive 5-tab TUI, and a local `127.0.0.1` web UI. All three execute the exact same commands over SSH and leave zero admin ports open on any Linux VPS.
+One `moin` binary on your computer gives you three interfaces that do and show the same: a scriptable CLI, an interactive 5-tab TUI, and a local `127.0.0.1` web UI. All three execute the exact same commands over SSH and leave zero admin ports open on any Linux VPS.
 
 ```text
 ┌──────────────────────┐               ┌───────────────────┐
@@ -24,7 +24,7 @@ One `moin` binary on your computer gives you three interfaces synced 1:1 on the 
 
 ## CLI
 
-Every command follows `moin <thing> <action>` with `--app` and `--server` (or reads `app:` and `server:` from `moin.yml` on `moin app deploy`). Every reading command accepts `--json` for scripts and AI coding agents.
+Every command follows `moin <thing> <action>` with `--app` and `--server`. Only `moin init` and `moin app deploy` work with the folder you are in. Every reading command accepts `--json` for scripts and AI coding agents.
 
 ```bash
 moin init
@@ -38,6 +38,8 @@ See every command, flag, and exit code in the [CLI Reference](/docs/cli) and exa
 
 Run `moin` with no arguments to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`), refreshed every 5 seconds over SSH. Press `ctrl+k` anywhere to search and run any command with inline prompts and masked secret inputs.
 
+Start it in your project folder: **Set up an app here** and **Deploy** use the `moin.yml` files there, and **Settings** of an app shows what applies on the server.
+
 See every keybinding in [The terminal UI](/docs/cli#the-terminal-ui).
 
 ## Local web UI
@@ -47,7 +49,7 @@ moin web
 moin web --no-open
 ```
 
-Starts the matching 5-tab browser UI bound strictly to `127.0.0.1` on a random port with a one-time URL token, `cmd+k`/`ctrl+k` command palette, live CLI command preview, health badges, and pending-change counts. Actions run by invoking your local `moin` CLI over SSH; press `Ctrl-C` and the local server disappears completely. See [The local web UI](/docs/security#the-local-web-ui).
+Starts the matching 5-tab browser UI bound strictly to `127.0.0.1` on a random port with a one-time URL token, `cmd+k`/`ctrl+k` command palette, live CLI command preview, health badges, and pending-change counts. **Set up app** and **Deploy** use the folder where you started it. Actions run by invoking your local `moin` CLI over SSH; press `Ctrl-C` and the local server disappears completely. See [The local web UI](/docs/security#the-local-web-ui).
 
 ## Live stats and history
 

@@ -110,6 +110,8 @@ type AppView struct {
 	Addresses      []string
 	Password       bool
 	Origin         string
+	Setup          []SetupFact
+	Problem        string
 }
 
 func (a AppView) PendingSummary() string {
@@ -290,14 +292,6 @@ type PasswordView struct {
 	User    string
 }
 
-type FollowView struct {
-	Repo    string
-	Branch  string
-	Path    string
-	Image   string
-	Problem string
-}
-
 type AppBackups struct {
 	Off     bool
 	Every   string
@@ -309,7 +303,6 @@ type AppBackups struct {
 
 type AppSettings struct {
 	Password PasswordView
-	Follow   FollowView
 	Networks []NetworkView
 	Errors   []string
 }

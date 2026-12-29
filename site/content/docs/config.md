@@ -3,7 +3,7 @@ title: "Server config"
 nav: "Config"
 description: "Complete reference for /etc/moin/config.yml on your Linux VPS: name, cloud, alerts, bucket, backup_key, backups, mounts, server_access, and security."
 group: "Docs"
-order: 11
+order: 12
 ---
 
 Each server has one root-only (`0600`) configuration file: `/etc/moin/config.yml`. CLI commands and `moin.yml` syncs update it atomically while preserving comments. Only `mounts` and `server_access` are edited by hand.
@@ -58,11 +58,11 @@ backup_key:
 backups:
   apps:
     shop:
-      every: 15m   # default 1h, min 5m (synced from moin.yml backups:)
-      keep: 30d    # default 7d, min 1d (synced from moin.yml keep:)
-      files: true  # default false (synced from moin.yml files: true)
+      every: 15m   # moin.yml backups:, min 5m
+      keep: 30d    # moin.yml keep:, min 1d
+      files: true  # moin.yml files:
     landing:
-      off: true    # synced from moin.yml backups: off
+      off: true    # moin.yml backups: off
 
 mounts:
   - /mnt/media
@@ -83,7 +83,7 @@ security:
 
 ## Backups
 
-- **`backups`:** per-app backup schedules synced automatically from `moin.yml` on `moin app deploy` (`every` default `1h`, min `5m`; `keep` default `7d`, min `1d`, keeping at least 3 newest + last verified; `files: true` for opt-in app files & volumes; `off: true` when `backups: off`). See [How often](/docs/backups#how-often) and [App files](/docs/backups#app-files).
+- **`backups`:** per-app backup schedules synced automatically from `moin.yml` on `moin app deploy` (at least the 3 newest backups and the last verified one stay). See [How often](/docs/backups#how-often) and [App files](/docs/backups#app-files).
 - **`bucket`:** `bucket`, `access_key`, and `secret_key` are required. Omit `endpoint` for AWS S3; Cloudflare R2 uses `region: auto`. `locked` updates automatically on Object Lock checks. See [Lock your bucket](/docs/backups#lock-your-bucket).
 - **`backup_key`:** holds only your public key (`age1pq1…`) and `confirmed` flag; your private key never resides on the server. See [Your backup key](/docs/backups#your-backup-key).
 

@@ -12,7 +12,7 @@ moin puts your apps on your own Linux server. You run one command on your comput
 | --- | --- |
 | [Deploys & Rollbacks](/docs/deploy) | Your git commit goes live without downtime. If it breaks, the old version stays up. |
 | [Backups & Restores](/docs/backups) | Databases are found automatically, encrypted, sent to your S3 bucket, and test-restored every day. |
-| [Domains & HTTPS](/docs/deploy#domains) | Write the domain in `moin.yml`. Traefik gets the Let's Encrypt certificate. |
+| [Domains & HTTPS](/docs/apps#domains) | Write the domain in `moin.yml`. Traefik gets the Let's Encrypt certificate. |
 | [Firewall & Private SSH](/docs/security#close-ssh) | `moin server secure` closes public SSH. You get in over Tailscale. |
 | [Alerts & Checks](/docs/cloud#alerts) | Telegram, Slack, Discord, email, or a webhook when something breaks. |
 
@@ -27,7 +27,8 @@ moin puts your apps on your own Linux server. You run one command on your comput
 ```
 
 - **Your server takes commands from your SSH key only.** There is no web dashboard on it and no open admin port.
-- **Two files in your repo describe the app.** `moin.yml` says where it runs. `compose.yml` says what runs. Both are in git, so your server matches your commit.
+- **One file in your repo describes the app.** `moin.yml` says how it is built, where it runs, and when it deploys. It is in Git, so your server matches your commit.
+- **Any stack works.** Node.js, Python, PHP, Go, your own `Dockerfile`, or a whole `compose.yml`. If it runs in Docker, it runs on moin.
 - **`moin-daemon` runs on the server.** It makes the backups, tests them, and sends alerts.
 - **[moin cloud](/docs/cloud) is optional.** It tells you when the whole server is down and keeps a locked copy of your backups. It cannot log in to your server.
 
@@ -36,7 +37,7 @@ moin puts your apps on your own Linux server. You run one command on your comput
 moin runs every app in a Docker container, for two reasons:
 
 - **Every app works the same way.** Go, Node.js, PHP, or a finished image: build, start, health check, and rollback are always the same steps.
-- **You can leave.** Your app is a normal `compose.yml`. Run `moin app compose` and start it anywhere with `docker compose up`.
+- **You can leave.** Run `moin app compose`. It prints a normal Compose file that starts anywhere with `docker compose up`.
 
 You do not need Docker on your computer. moin builds on the server.
 

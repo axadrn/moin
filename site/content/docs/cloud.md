@@ -3,7 +3,7 @@ title: "moin cloud"
 nav: "moin cloud"
 description: "Optional companion service that does two things: external server-offline and 1-minute domain-down alerts, plus 14-day locked un-deletable Cloudflare R2 off-site database backups. 30 days free, then $49/year or $7/month."
 group: "Docs"
-order: 7
+order: 8
 ---
 
 A dead server cannot tell you it is dead, and a compromised server can delete unlocked backups. `moin cloud` solves those exact two problems from outside your server:

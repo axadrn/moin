@@ -905,7 +905,7 @@ func (m *model) appSettingsFacts(app daemon.AppStatus) []string {
 		if app.Password {
 			pw = "on"
 		}
-		return []string{fact("Password", pw), fact("Follow", terminal.Busy(m.frame, "loading"))}
+		return append(setupFacts(app), fact("Password", pw), fact("Networks", terminal.Busy(m.frame, "loading")))
 	case entry.err != "":
 		return []string{terminal.Failed(singleLine(entry.err))}
 	}
@@ -913,28 +913,28 @@ func (m *model) appSettingsFacts(app daemon.AppStatus) []string {
 	if entry.value.Password.Enabled {
 		pw = "user " + entry.value.Password.User
 	}
-	follow := state.FollowLabel(entry.value.Follow)
-	if follow == "off" {
-		follow = terminal.Muted.Render(follow)
-	}
-	lines := []string{
-		fact("Password", pw),
-		fact("Follow", follow),
-		fact("", terminal.Muted.Render("Edit follow in "+build.Name+".yml and deploy.")),
-	}
-	if entry.value.Follow.Problem != "" {
-		lines = append(lines, fact("", terminal.Warning.Render(singleLine(entry.value.Follow.Problem))))
-	}
+	lines := append(setupFacts(app), fact("Password", pw))
 	netNames := make([]string, 0, len(entry.value.Networks))
 	for _, n := range entry.value.Networks {
 		netNames = append(netNames, n.Name)
 	}
 	lines = append(lines,
 		fact("Networks", joinOrMuted(netNames, "not shared")),
-		fact("", terminal.Muted.Render("Edit networks in "+build.Name+".yml and deploy.")),
+		fact("", terminal.Muted.Render("Edit "+build.Name+".yml, commit and deploy to change setup or networks.")),
 	)
 	for _, e := range entry.value.Errors {
 		lines = append(lines, fact("", terminal.Warning.Render(singleLine(e))))
+	}
+	return lines
+}
+
+func setupFacts(app daemon.AppStatus) []string {
+	lines := []string{}
+	for _, each := range state.AppSetup(app) {
+		lines = append(lines, fact(each.Name, each.Value))
+	}
+	if app.Problem != "" {
+		lines = append(lines, fact("", terminal.Warning.Render(singleLine(app.Problem))))
 	}
 	return lines
 }
@@ -1020,9 +1020,10 @@ func (m *model) emptyLines(width int) []string {
 		terminal.Bold.Render("No apps yet."),
 		rule(width),
 		"",
-		terminal.Muted.Render("Deploy one from its folder:"),
+		terminal.Muted.Render("In the folder of your app:"),
 		"",
-		"  " + terminal.Accent.Render(build.Name+" app deploy --app my-app --server "+m.servers[0].name),
+		"  " + terminal.Accent.Render(build.Name+" init"),
+		"  " + terminal.Accent.Render(build.Name+" app deploy"),
 	}
 }
 
@@ -1405,7 +1406,7 @@ func (m *model) catalogFacts(width int) []string {
 		lines = append(lines, fact("Website", lipgloss.NewStyle().Hyperlink(entry.Website).Render(entry.Website)))
 	}
 	lines = append(lines, "")
-	guidance := "Scaffolds compose.yml and " + build.Name + ".yml in a local folder. Review them, then run " + build.Name + " app deploy."
+	guidance := "Writes a folder with a compose.yml and a " + build.Name + ".yml. Commit it, then run " + build.Name + " app deploy."
 	return append(lines, terminal.Wrap(terminal.Muted.Render(guidance), width)...)
 }
 

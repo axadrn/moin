@@ -611,6 +611,8 @@ func AppViewFromStatus(server string, app daemon.AppStatus) AppView {
 		Addresses:      app.Addresses,
 		Password:       app.Password,
 		Origin:         app.Origin,
+		Setup:          AppSetup(app),
+		Problem:        app.Problem,
 	}
 }
 
@@ -867,23 +869,6 @@ func (s *Store) AppSettings(ctx context.Context, server, app string, force bool)
 			}
 			if len(list) > 0 {
 				settings.Password = PasswordView{Enabled: list[0].Password, User: list[0].User}
-			}
-		})
-		wg.Go(func() {
-			var list []struct {
-				Repo    string `json:"repo"`
-				Branch  string `json:"branch"`
-				Path    string `json:"path"`
-				Image   string `json:"image"`
-				Problem string `json:"problem"`
-			}
-			if err := s.readJSON(ctx, &list, "follow", "--app", app, "--server", server); err != nil {
-				addErr("follow", err)
-				return
-			}
-			if len(list) > 0 {
-				f := list[0]
-				settings.Follow = FollowView{Repo: f.Repo, Branch: f.Branch, Path: f.Path, Image: f.Image, Problem: f.Problem}
 			}
 		})
 		wg.Go(func() {

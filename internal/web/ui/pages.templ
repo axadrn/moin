@@ -417,7 +417,7 @@ templ subTabs(label, baseHref, basePartial, active string, items []subTabItem) {
 templ AppsPage(p AppsPageProps) {
 	@webShell(p.PageProps, "Apps") {
 		@components.Header(components.HeaderProps{Title: "Apps"}) {
-			@modalButton("Deploy", components.Primary, deployModal(serverNames(p.Overview.Servers), p.Server))
+			@projectActions()
 		}
 		if p.Overview.Error != "" {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Overview.Error})
@@ -442,18 +442,18 @@ templ AppsPage(p AppsPageProps) {
 						}
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
-								{ "2. Scaffold from the catalog" }
+								{ "2. Set up the app in this folder" }
 							}
 							@components.Cell() {
-								@linkButton("Browse catalog", "/catalog")
+								@runButton("Set up app", []string{"init"})
 							}
 						}
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
-								{ "3. Or deploy your repo" }
+								{ "3. Commit it, then deploy" }
 							}
 							@components.Cell() {
-								@components.InlineCode(build.Name + " app deploy --app my-app --server my-server")
+								@runButton("Deploy", []string{"app", "deploy"})
 							}
 						}
 					}
@@ -475,7 +475,7 @@ templ AppsPage(p AppsPageProps) {
 					} else {
 						@components.Card(components.CardProps{Title: "No apps yet", Action: components.DocsLink(contextDocsURL("apps", "overview"))}) {
 							@components.Empty() {
-								Deploy an app from the catalog or from your repo.
+								Set up the app in this folder, commit it, then deploy.
 							}
 						}
 					}
@@ -998,7 +998,7 @@ templ ServerSubTabBody(p ServerPaneProps) {
 				}
 				@needsSection(p.Server.Needs)
 				if p.Server.Online {
-					@components.Card(components.CardProps{Title: "Apps", Action: modalButton("Deploy", "", deployModal([]string{p.Server.Name}, p.Server.Name))}) {
+					@components.Card(components.CardProps{Title: "Apps", Action: projectActions()}) {
 						if len(p.Server.Apps) == 0 {
 							@components.Empty() {
 								No apps on this server yet.
@@ -1067,7 +1067,7 @@ templ serverBackupActions(server string) {
 templ AppDetailPage(p AppPageProps) {
 	@webShell(p.PageProps, p.Pane.App.Name) {
 		@components.Header(components.HeaderProps{Title: "Apps"}) {
-			@modalButton("Deploy", components.Primary, deployModal(serverNames(p.Overview.Servers), p.Pane.App.Server))
+			@projectActions()
 		}
 		@needsSection(p.Overview.Needs)
 		if len(p.Overview.Servers) > 0 {
@@ -1217,6 +1217,21 @@ templ AppSubTabBody(p AppPaneProps) {
 				}
 			case "settings":
 				@detailErrors(p.Settings.Errors)
+				if len(p.App.Setup) > 0 {
+					@components.Card(components.CardProps{Title: "Setup", Action: components.DocsLink(contextDocsURL("apps", "deploys"))}) {
+						if p.App.Problem != "" {
+							@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.App.Problem})
+						}
+						@components.Values() {
+							for _, fact := range p.App.Setup {
+								@components.Value(components.ValueProps{Name: fact.Name}) {
+									{ fact.Value }
+								}
+							}
+						}
+						<p class="moin-small moin-muted">{ "Edit " + build.Name + ".yml, commit and deploy to change it." }</p>
+					}
+				}
 				@components.Card(components.CardProps{Title: "Settings", Action: components.DocsLink(contextDocsURL("apps", "settings"))}) {
 					@components.Rows(components.RowsProps{Head: []string{"Setting", "Value", "Action"}, HideHead: true, Wide: 2}) {
 						@components.Row(components.RowProps{}) {
@@ -1241,17 +1256,6 @@ templ AppSubTabBody(p AppPaneProps) {
 						}
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
-								{ "Follow" }
-							}
-							@components.Cell() {
-								<span class="moin-muted">{ model.FollowLabel(p.Settings.Follow) }</span>
-							}
-							@components.Cell() {
-								<span class="moin-small moin-muted">{ "Edit follow in " + build.Name + ".yml and deploy." }</span>
-							}
-						}
-						@components.Row(components.RowProps{}) {
-							@components.Cell() {
 								{ "Networks" }
 							}
 							@components.Cell() {
@@ -1265,9 +1269,6 @@ templ AppSubTabBody(p AppPaneProps) {
 								<span class="moin-small moin-muted">{ "Edit networks in " + build.Name + ".yml and deploy." }</span>
 							}
 						}
-					}
-					if p.Settings.Follow.Problem != "" {
-						@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Follow: " + p.Settings.Follow.Problem})
 					}
 				}
 				@components.Card(components.CardProps{Title: "Tools"}) {
@@ -1347,8 +1348,16 @@ templ AppSubTabBody(p AppPaneProps) {
 	}
 }
 
+templ projectActions() {
+	<div class="moin-row" data-gap="2">
+		@runButton("Set up app", []string{"init"})
+		@runButton("Deploy", []string{"app", "deploy"})
+	</div>
+}
+
 templ appDetailActions(app model.AppView) {
 	<div class="moin-row" data-gap="2">
+		@runButton("Deploy", []string{"app", "deploy", "--app", app.Name, "--server", app.Server})
 		@runButton("Logs", []string{"app", "logs", "--follow", "--app", app.Name, "--server", app.Server})
 		if hasPending(app) {
 			@confirmButton(restartButtonLabel(app), "", restartAppConfirm(app.Server, app.Name))
@@ -1662,7 +1671,7 @@ templ CatalogPage(p CatalogPageProps) {
 	@webShell(p.PageProps, "Catalog") {
 		@components.Header(components.HeaderProps{
 			Title: "Catalog",
-			Note:  "Run a command below in a local folder to scaffold compose.yml and " + build.Name + ".yml, then run " + build.Name + " app deploy.",
+			Note:  "Each app becomes a folder with a compose.yml and a " + build.Name + ".yml. Commit it, then deploy it.",
 		}) {
 			@components.DocsLink(contextDocsURL("catalog", ""))
 		}
@@ -1683,7 +1692,7 @@ templ CatalogPage(p CatalogPageProps) {
 									Note:  entry.Pitch,
 									Attrs: catalogItemAttrs(entry),
 								}) {
-									@components.Command(components.CommandProps{Text: build.Name + " init --catalog " + entry.Name})
+									@runButton("Set up", []string{"init", "--catalog", entry.Name})
 								}
 							}
 						}
@@ -2109,13 +2118,6 @@ func toJSON(v any) string {
 	return string(data)
 }
 
-func serverSelectField(servers []string, selected string) modalField {
-	if len(servers) > 0 {
-		return modalField{Label: "Server", Value: selected, Flag: "server", Kind: "select", Required: true, Options: servers}
-	}
-	return modalField{Label: "Server", Placeholder: "my-server", Value: selected, Flag: "server", Required: true}
-}
-
 func addServerModal() actionModal {
 	return actionModal{
 		Title:   "Add server",
@@ -2147,21 +2149,6 @@ func tunnelModal(server string, tunnel *bool) actionModal {
 	}
 }
 
-func deployModal(servers []string, selected string) actionModal {
-	return actionModal{
-		Title:   "Deploy app",
-		Note:    "Deploys the committed " + build.Name + ".yml of the folder where you started " + build.Name + " web. The app name must match it. For another app, run " + build.Name + " app deploy in its folder.",
-		Submit:  "Deploy",
-		Command: []string{"app", "deploy"},
-		Fields: []modalField{
-			{Label: "App name", Placeholder: "my-app", Flag: "app", Required: true},
-			serverSelectField(servers, selected),
-			{Label: "Image", Placeholder: "ghcr.io/you/app:latest", Flag: "image"},
-			{Label: "Force redeploy", Flag: "force", Kind: "checkbox"},
-		},
-	}
-}
-
 func catalogTitle(entry model.CatalogEntry) string {
 	if entry.Title != "" {
 		return entry.Title
@@ -2184,14 +2171,6 @@ func catalogItemAttrs(entry model.CatalogEntry) templ.Attributes {
 		"data-name":         strings.ToLower(title),
 		"data-search":       strings.ToLower(entry.Name + " " + title + " " + entry.Pitch),
 	}
-}
-
-func serverNames(servers []model.ServerView) []string {
-	names := make([]string, 0, len(servers))
-	for _, s := range servers {
-		names = append(names, s.Name)
-	}
-	return names
 }
 
 func setEnvModal(server, app string) actionModal {

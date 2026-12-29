@@ -155,16 +155,6 @@ func RemoveRegistryOnServer(ctx context.Context, registry string) error {
 	return err
 }
 
-type Pulled struct {
-	Image string `json:"image"`
-	ID    string `json:"id"`
-}
-
-func PullOnServer(ctx context.Context, image string) (Pulled, error) {
-	id, err := pullImage(ctx, image)
-	return Pulled{Image: image, ID: id}, err
-}
-
 func pullImage(ctx context.Context, image string) (string, error) {
 	if !validImage(image) {
 		return "", fmt.Errorf("%q is not an image", image)
@@ -181,7 +171,7 @@ func pullImage(ctx context.Context, image string) (string, error) {
 }
 
 func haveRemoteDigest(ctx context.Context, image string) bool {
-	have, err := registryDocker(ctx, nil, "image", "inspect", "--format", RepoDigests, "--", image)
+	have, err := registryDocker(ctx, nil, "image", "inspect", "--format", repoDigests, "--", image)
 	if err != nil {
 		return false
 	}
@@ -189,24 +179,7 @@ func haveRemoteDigest(ctx context.Context, image string) bool {
 	if err != nil {
 		slog.Warn("the registry did not say the digest, so the image is pulled", "image", image, "error", err)
 	}
-	return InDigests(have, digest)
-}
-
-type Digest struct {
-	Image  string `json:"image"`
-	Digest string `json:"digest"`
-	Error  string `json:"error,omitempty"`
-}
-
-func DigestOnServer(ctx context.Context, image string) (Digest, error) {
-	if !validImage(image) {
-		return Digest{}, fmt.Errorf("%q is not an image", image)
-	}
-	digest, err := remoteDigest(ctx, image)
-	if err != nil {
-		return Digest{Image: image, Error: err.Error()}, nil
-	}
-	return Digest{Image: image, Digest: digest}, nil
+	return inDigests(have, digest)
 }
 
 func remoteDigest(ctx context.Context, image string) (string, error) {
@@ -343,9 +316,9 @@ func splitImage(image string) (registry, repository, tag string) {
 	return registry, repository, tag
 }
 
-const RepoDigests = "{{range .RepoDigests}}{{println .}}{{end}}"
+const repoDigests = "{{range .RepoDigests}}{{println .}}{{end}}"
 
-func InDigests(list, digest string) bool {
+func inDigests(list, digest string) bool {
 	if digest == "" {
 		return false
 	}

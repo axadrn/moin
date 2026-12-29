@@ -3,7 +3,7 @@ title: "Contributing"
 nav: "Contributing"
 description: "Set up a local moin development environment with Go, Task, and a throwaway Ubuntu 24.04 Linux VPS."
 group: "Docs"
-order: 15
+order: 16
 ---
 
 Run `site/`, `cloud/`, and `moin` locally and test safely against a throwaway Linux VPS. Supported on Linux, macOS, and Windows via WSL2. For PR guidelines, see [CONTRIBUTING.md](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md).

@@ -3,7 +3,7 @@ title: "How it works"
 nav: "How it works"
 description: "Architecture of moin: two one-way channels, repository layout, declarative moin.yml deploy pipeline, and every file stored on your Linux VPS."
 group: "Docs"
-order: 12
+order: 13
 ---
 
 moin operates over two strictly one-way channels:
@@ -69,8 +69,8 @@ Nothing from outside can send commands to your server. The sole response `moin-d
 
 ## Deploy flow
 
-1. Your computer verifies `moin.yml` and `compose.yml` have no uncommitted changes and, with `follow.repo`, that the branch has this commit. Then it streams `git archive HEAD` over SSH.
-2. The server unpacks into `deploys/<n>/src`, resolves `compose.yml` (or generates a stateless Compose file for `Dockerfile`, `--image`, or `Railpack`), and declaratively syncs `domains`, `service_domains`, `networks`, `backups`/`keep`/`files`, and `follow` from `moin.yml`.
+1. Your computer checks that `moin.yml` and its `build_file` are committed, and with `follow`, that the branch or tag has this commit. Then it streams `git archive HEAD` over SSH. After that first deploy, `moin-daemon` fetches new commits from the repo itself.
+2. The server unpacks into `deploys/<n>/src` and reads `moin.yml`. With `build: compose` it uses your `build_file`. For the other builds it writes a Compose file with one service and your `volumes`. Then it applies `domains`, `networks`, `backups`, and `follow`.
 3. When an S3 bucket is configured, the server backs up existing detected databases before switching containers (`--no-backup` skips).
 4. For a live web app, moin starts the new container alongside the old one, waits for healthcheck or TCP stability, updates `/var/lib/moin/routes/<app>.yml`, waits until `traefik:v3.8.3` confirms the route and active connections drain (up to 10 seconds), then stops and removes the old container.
 5. On build or startup failure, moin removes the broken container and leaves the previous version live.
@@ -120,11 +120,12 @@ Configuration lives in `/etc/moin`; runtime state and deploys live in `/var/lib/
         │   └── …/<db>.moin-before-<id>   pre-restore SQLite undo snapshot
         └── deploys/<n>/
             ├── src/                      committed source snapshot (including moin.yml)
-            ├── .env                      repo .env (if present)
+            ├── .env                      repo .env (if present) and MOIN_COMMIT
             ├── base.json                 parsed input Compose config
             ├── compose.json              resolved Compose config executed by Docker
             ├── deploy.json               origin, detected DBs, image digest pins
             ├── deploy.log                deploy log (last 1 MB)
+            ├── generated.json            Compose file moin wrote (without build: compose)
             └── railpack-*.json           Railpack build plan (if used)
 
 # Managed outside /var/lib/moin:

@@ -36,8 +36,8 @@ func TestSectionsMatchDocsFilesAndHeadings(t *testing.T) {
 }
 
 func TestPathAndURL(t *testing.T) {
-	if got := Path("env"); got != "/docs/deploy#env-vars" {
-		t.Errorf("Path(env) = %q, want /docs/deploy#env-vars", got)
+	if got := Path("env"); got != "/docs/apps#env-vars" {
+		t.Errorf("Path(env) = %q, want /docs/apps#env-vars", got)
 	}
 	if got := Path("unknown-section"); got != "/docs" {
 		t.Errorf("Path(unknown-section) = %q, want /docs", got)

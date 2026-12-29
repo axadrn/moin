@@ -22,7 +22,6 @@ type Deploy struct {
 	Folder   string
 	Manifest string
 	Message  string
-	Image    string
 	NoBackup bool
 }
 
@@ -52,13 +51,6 @@ func DeployOnServer(ctx context.Context, dir string, d Deploy, out io.Writer) (R
 	defer os.Remove(file)
 	start.SourceFile, start.Folder, start.Manifest, start.Message = file, d.Folder, d.Manifest, d.Message
 	start.Source, start.NoBackup = "computer", d.NoBackup
-	if d.Image != "" {
-		image, err := a.pinImage(ctx, d.App, d.Image)
-		if err != nil {
-			return Result{}, err
-		}
-		start.Image, start.ImageName = image, d.Image
-	}
 	before := a.live(d.App)
 	result, err := a.deployOnServer(ctx, newBackups(a), start, out)
 	if err != nil {

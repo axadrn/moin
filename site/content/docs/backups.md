@@ -3,7 +3,7 @@ title: "Backups"
 nav: "Backups"
 description: "Encrypted database and file backups to your own S3 bucket, test-restored every day."
 group: "Docs"
-order: 4
+order: 5
 ---
 
 moin backs up every database on its own. Once a day it restores the newest backup into an empty container and reads it, so you know that it works before you need it.
@@ -53,11 +53,9 @@ Without an S3 bucket or `moin cloud`, nothing is backed up and moin flags every 
 
 ### How often
 
-Defaults are every `1h`, kept for `7d` (the 3 newest backups and the last verified backup are always retained). Override per app in `moin.yml` and run `moin app deploy`:
+`moin.yml` says how often and how long. The 3 newest backups and the last verified one always stay:
 
 ```yaml
-app: shop
-server: prod-1
 backups: 15m   # hourly, daily, off, or a span >= 5m (e.g. 15m, 6h)
 keep: 30d      # retention >= 1d (e.g. 7d, 30d)
 files: true    # opt-in app files & volumes to your S3 bucket
@@ -67,7 +65,7 @@ files: true    # opt-in app files & volumes to your S3 bucket
 
 ## Databases
 
-A database must be on a [volume](/docs/deploy#volumes) first. The volume keeps it through a deploy. The backup keeps it when the server is gone.
+A database must be on a [volume](/docs/apps#volumes) first. The volume keeps it through a deploy. The backup keeps it when the server is gone.
 
 ### How moin detects databases
 
@@ -93,8 +91,6 @@ Redis and Valkey caches are not backed up. When an S3 bucket is configured, moin
 Databases back up automatically. To back up uploaded files, media, and non-database Docker volumes for an app, set `files: true` in `moin.yml` and deploy:
 
 ```yaml
-app: ghost
-server: prod-1
 files: true
 ```
 
@@ -136,13 +132,12 @@ Streams the encrypted archive over SSH and decrypts on your computer so your pri
 
 ### When the server is gone
 
-Add a fresh VPS, set app env vars, deploy from your repository, attach the same S3 bucket (or `moin cloud`), and restore using `--from <old-server>`:
+Add a fresh VPS, set the env vars, deploy, attach the same S3 bucket (or `moin cloud`), and restore with `--from <old-server>`. First write `server: prod-2` into `moin.yml` and commit it:
 
 ```bash
 moin server add root@198.51.100.4 --name prod-2
-cd shop
 moin env set --file prod.env --app shop --server prod-2
-moin app deploy --server prod-2
+moin app deploy
 moin backup set --server prod-2 --bucket my-backups --public-key age1pq1…
 moin backup --app shop --server prod-2 --from prod-1
 moin backup restore --app shop --server prod-2 --from prod-1 --to <backup>

@@ -21,13 +21,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/dotenv"
 )
 
 const (
 	railpackVersion  = "0.43.0"
-	railpackFrontend = "ghcr.io/railwayapp/railpack-frontend:v" + railpackVersion
+	railpackFrontend = "ghcr.io/railwayapp/railpack-frontend:v" + railpackVersion + "@sha256:355ef61fae6f2551103cd8b10c710cb07167dd353d561f15c69b8d7ac1c676cc"
 	railpackPlan     = "railpack-plan.json"
 	railpackInfo     = "railpack-info.json"
 	railpackPort     = 8080
@@ -114,18 +113,12 @@ func untarFile(archive []byte, name string) ([]byte, error) {
 	}
 }
 
-func railpackCompose(app string) string {
-	return fmt.Sprintf(`services:
-  web:
-    build:
-      context: .
-      dockerfile: ../%s
-      args:
-        BUILDKIT_SYNTAX: %s
-        cache-key: %s
-    environment:
-      PORT: "%d"
-`, railpackPlan, railpackFrontend, app, railpackPort)
+func railpackBuild(app string) map[string]any {
+	return map[string]any{
+		"context":    ".",
+		"dockerfile": "../" + railpackPlan,
+		"args":       map[string]any{"BUILDKIT_SYNTAX": railpackFrontend, "cache-key": app},
+	}
 }
 
 func railpackPrepareArgs(src, dir string, env map[string]string) []string {
@@ -149,6 +142,7 @@ type railpackInfoFile struct {
 	ResolvedPackages  map[string]struct {
 		Name            string `json:"name"`
 		ResolvedVersion string `json:"resolvedVersion"`
+		Source          string `json:"source"`
 	} `json:"resolvedPackages"`
 	Logs []struct {
 		Level string `json:"Level"`
@@ -179,6 +173,34 @@ func railpackSummary(info railpackInfoFile, plan railpackPlanFile) string {
 		summary += ", start: " + plan.Deploy.StartCommand
 	}
 	return summary
+}
+
+var railpackLanguages = []string{"bun", "deno", "dotnet", "elixir", "gleam", "go", "java", "node", "php", "python", "ruby", "rust"}
+
+func railpackUnpinned(info railpackInfoFile) map[string]string {
+	unpinned := map[string]string{}
+	for _, language := range railpackLanguages {
+		pkg := info.ResolvedPackages[language]
+		if pkg.Source != "railpack default" {
+			continue
+		}
+		parts := strings.SplitN(pkg.ResolvedVersion, ".", 3)
+		unpinned[language] = strings.Join(parts[:min(len(parts), 2)], ".")
+	}
+	return unpinned
+}
+
+func checkRailpackVersions(info railpackInfoFile) error {
+	unpinned := railpackUnpinned(info)
+	if len(unpinned) == 0 {
+		return nil
+	}
+	body, err := json.Marshal(map[string]any{"packages": unpinned})
+	if err != nil {
+		return err
+	}
+	names := strings.Join(slices.Sorted(maps.Keys(unpinned)), " and ")
+	return fmt.Errorf("your repo does not say which version of %s it needs, so the next build could get another one. Commit a railpack.json with `%s`, or raise the number", names, body)
 }
 
 func railpackErrors(info railpackInfoFile) string {
@@ -218,7 +240,10 @@ func (a *apps) railpackPrepare(ctx context.Context, src, dir string, env map[str
 		if reason == "" && err != nil {
 			reason = err.Error()
 		}
-		return "", fmt.Errorf("Railpack cannot build this repo: %s. Add a Dockerfile, or a compose.yml, to tell %s how", strings.TrimSuffix(reason, "."), build.Name)
+		return "", fmt.Errorf("Railpack cannot build this repo: %s. Write a Dockerfile and set build: dockerfile in %s", strings.TrimSuffix(reason, "."), manifestFileName())
+	}
+	if err := checkRailpackVersions(info); err != nil {
+		return "", err
 	}
 	var plan railpackPlanFile
 	body, err = os.ReadFile(filepath.Join(dir, railpackPlan))

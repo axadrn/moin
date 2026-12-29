@@ -400,7 +400,6 @@ func TestPollKeepsSelectedActionByLabel(t *testing.T) {
 		key: m.selected,
 		value: state.AppSettings{
 			Password: state.PasswordView{Enabled: true, User: "ada"},
-			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	})
@@ -542,12 +541,12 @@ func TestContextDocsShortcut(t *testing.T) {
 		cloud  string
 		want   string
 	}{
-		{appsTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy"},
-		{appsTab, appEnvSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#env-vars"},
-		{appsTab, appDomainsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#domains"},
+		{appsTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps"},
+		{appsTab, appEnvSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps#env-vars"},
+		{appsTab, appDomainsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps#domains"},
 		{appsTab, appBackupsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/backups"},
-		{appsTab, appDeploysSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#every-deploy"},
-		{appsTab, appSettingsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#password"},
+		{appsTab, appDeploysSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps#every-deploy"},
+		{appsTab, appSettingsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#every-field"},
 		{serversTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/security"},
 		{serversTab, appOverviewSubTab, serverTopSubTab, "", "https://" + build.Name + ".run/docs/cli"},
 		{serversTab, appOverviewSubTab, serverHistorySubTab, "", "https://" + build.Name + ".run/docs/teams"},

@@ -84,6 +84,9 @@ func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved
 			safe, _, _ := strings.Cut(name, "=")
 			return EnvSaved{}, fmt.Errorf("%q is not an env name: letters, digits and _, like DATABASE_URL", safe)
 		}
+		if name == protocol.CommitVar {
+			return EnvSaved{}, fmt.Errorf("%s is the commit of each deploy, so the server sets it itself", name)
+		}
 		if strings.IndexByte(value, 0) >= 0 {
 			return EnvSaved{}, fmt.Errorf("%s contains a NUL byte, nothing changed", name)
 		}

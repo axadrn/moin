@@ -65,14 +65,19 @@ func readManifest(src, rel string) (protocol.Manifest, string, error) {
 	return manifest, name, nil
 }
 
-func (a *apps) prepareManifest(d *deployRun, src string) error {
-	manifest, name, err := readManifest(src, d.start.Manifest)
-	if err != nil {
-		return err
+func (p *preparedManifest) followFrom(old *Follow, commit string) *Follow {
+	if p.follow == nil {
+		return nil
 	}
-	if manifest.App != d.start.App {
-		return fmt.Errorf("%s names app %q, not %q", name, manifest.App, d.start.App)
+	next := *p.follow
+	if next.sameTarget(old) {
+		next = *old
 	}
+	next.Commit, next.Tree, next.Waiting = commit, "", Waiting{}
+	return &next
+}
+
+func (a *apps) prepareManifest(d *deployRun, manifest protocol.Manifest, name string) error {
 	services, _ := d.config["services"].(map[string]any)
 	domains, err := manifestDomains(manifest, d.detected.Service, slices.Sorted(maps.Keys(services)), name)
 	if err != nil {
@@ -92,7 +97,7 @@ func (a *apps) prepareManifest(d *deployRun, src string) error {
 	every, off := protocol.ManifestBackupEvery(manifest.Backups)
 	d.manifest = &preparedManifest{
 		domains:  domains,
-		schedule: Schedule{Every: every, Keep: manifest.Keep, Files: manifest.Files, Off: off},
+		schedule: Schedule{Every: every, Keep: manifest.Keep, Files: manifest.Files != nil && *manifest.Files, Off: off},
 		follow:   follow,
 	}
 	d.networks = networks
@@ -161,26 +166,22 @@ func (a *apps) manifestNetworks(app string, names []string) ([]Network, error) {
 }
 
 func manifestFollow(start protocol.DeployStart, want *protocol.ManifestFollow) (*Follow, error) {
-	if want == nil {
+	if want.Off() {
 		return nil, nil
-	}
-	if want.Image != "" {
-		if !validImage(want.Image) {
-			return nil, fmt.Errorf("follow.image: %q is not an image", want.Image)
-		}
-		return &Follow{Image: want.Image}, nil
 	}
 	if err := CheckRepo(want.Repo); err != nil {
 		return nil, err
 	}
-	if !validBranch(want.Branch) {
-		return nil, fmt.Errorf("%q is not a branch name", want.Branch)
+	if want.Tag == "" {
+		if err := CheckBranch(want.Branch); err != nil {
+			return nil, err
+		}
 	}
-	folder := want.Path
-	if folder == "" && start.Folder != "." {
-		folder = start.Folder
+	folder := start.Folder
+	if folder == "." {
+		folder = ""
 	}
-	return &Follow{Repo: SSHRepo(want.Repo), Branch: want.Branch, Path: folder, Manifest: start.Manifest}, nil
+	return &Follow{Repo: SSHRepo(want.Repo), Branch: want.Branch, Tag: want.Tag, Path: folder, Manifest: start.Manifest}, nil
 }
 
 func (a *apps) settleManifest(ctx context.Context, app string, number int, oldNetworks []Network) error {
@@ -251,7 +252,7 @@ func (a *apps) syncDeployKey(app string) error {
 	if err != nil {
 		return err
 	}
-	if state.Follow == nil || state.Follow.Image != "" {
+	if state.Follow == nil {
 		return a.removeDeployKey(app)
 	}
 	_, err = a.ensureDeployKey(app)

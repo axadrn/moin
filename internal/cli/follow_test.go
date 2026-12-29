@@ -61,7 +61,7 @@ func TestFollowListShowsPathHintAndRejectsMutations(t *testing.T) {
 		t.Fatalf("follow show: %v", err)
 	}
 	for _, want := range []string{
-		"the branch main of git@github.com:you/mono.git (path apps/web)",
+		"the branch main of git@github.com:you/mono.git (folder apps/web)",
 		"Edit follow in moin.yml and run",
 		"moin app deploy",
 	} {

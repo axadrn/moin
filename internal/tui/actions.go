@@ -176,7 +176,7 @@ func (m *model) rollbackChoices() []state.DeployView {
 func (m *model) appActions() []detailAction {
 	app, ok := m.appStatus(m.selected)
 	if !ok {
-		return nil
+		return folderActions()
 	}
 	switch m.appTab {
 	case appEnvSubTab:
@@ -208,10 +208,18 @@ func (m *model) appOverviewActions(app daemon.AppStatus) []detailAction {
 			restart.label = "Restart (apply changes)"
 		}
 	}
-	return []detailAction{
+	return append([]detailAction{
 		action("Logs", "app logs --follow", "app logs --follow", false),
 		restart,
 		stopStart,
+		action("Deploy", "app deploy", "app deploy --app "+app.Name+" --server "+m.selected.server, true),
+	}, folderActions()...)
+}
+
+func folderActions() []detailAction {
+	return []detailAction{
+		action("Deploy from this folder", "one app or all of them", "app deploy", false),
+		action("Set up an app here", "or add an environment, like staging", "init", false),
 	}
 }
 
@@ -361,16 +369,6 @@ func (m *model) backupActions() []detailAction {
 	)
 }
 
-func (m *model) copyCatalogCommand(cmd string) tea.Cmd {
-	clipCmd, err := copyText(cmd)
-	if err != nil {
-		m.message = terminal.Failed("could not copy: " + err.Error())
-		return nil
-	}
-	m.message = terminal.Done("Copied: " + cmd)
-	return clipCmd
-}
-
 func (m *model) openCatalogWebsite(url string) tea.Cmd {
 	if err := launchBrowser(url); err != nil {
 		m.message = "Website: " + url
@@ -388,16 +386,9 @@ func (m *model) catalogActions() []detailAction {
 	if !ok {
 		return nil
 	}
-	cmd := build.Name + " init --catalog " + entry.Name
-	actions := []detailAction{
-		{
-			key:     "catalog-copy:" + entry.Name,
-			label:   "Copy command",
-			hint:    cmd,
-			primary: true,
-			run:     func(m *model) tea.Cmd { return m.copyCatalogCommand(cmd) },
-		},
-	}
+	setUp := action("Set up", "init --catalog "+entry.Name, "init --catalog "+entry.Name, false)
+	setUp.key, setUp.primary = "catalog-set-up:"+entry.Name, true
+	actions := []detailAction{setUp}
 	if entry.Website != "" {
 		website := entry.Website
 		actions = append(actions, detailAction{

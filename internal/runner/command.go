@@ -40,6 +40,10 @@ func AllowsDashFlag(words []string, flag string) bool {
 	return slices.Equal(words, []string{"env", "set"}) && flag == "file"
 }
 
+func ReadsFolder(words []string) bool {
+	return slices.Equal(words, []string{"init"}) || slices.Equal(words, []string{"app", "deploy"})
+}
+
 func Match(commands []Command, words []string) (Command, bool) {
 	found := -1
 	for i, command := range commands {

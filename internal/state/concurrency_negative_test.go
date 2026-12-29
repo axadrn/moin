@@ -41,7 +41,6 @@ func seedStoreCaches(s *Store, now time.Time) {
 		at: now,
 		value: AppSettings{
 			Password: PasswordView{Enabled: true, User: "admin"},
-			Follow:   FollowView{Repo: "org/shop", Branch: "main"},
 			Networks: []NetworkView{{Name: "shared"}},
 			Errors:   []string{"minor warning"},
 		},
@@ -211,23 +210,6 @@ EOF`)
 
 func TestStateDisplayHelpersHandleEdgeCases(t *testing.T) {
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
-
-	for _, tc := range []struct {
-		in   FollowView
-		want string
-	}{
-		{FollowView{}, "off"},
-		{FollowView{Path: "apps/web"}, "off"},
-		{FollowView{Repo: "org/shop"}, "org/shop"},
-		{FollowView{Repo: "org/shop", Branch: "main"}, "main · org/shop"},
-		{FollowView{Repo: "org/shop", Branch: "main", Path: "apps/web"}, "main · org/shop (apps/web)"},
-		{FollowView{Image: "ghcr.io/org/shop:v1", Repo: "org/shop", Branch: "main"}, "ghcr.io/org/shop:v1"},
-		{FollowView{Image: "ghcr.io/org/shop:v1", Path: "apps/web"}, "ghcr.io/org/shop:v1 (apps/web)"},
-	} {
-		if got := FollowLabel(tc.in); got != tc.want {
-			t.Errorf("FollowLabel(%+v) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
 
 	for _, tc := range []struct {
 		in        CloudView

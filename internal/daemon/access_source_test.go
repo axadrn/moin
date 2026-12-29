@@ -26,7 +26,7 @@ func TestRefuseIncludes(t *testing.T) {
 			if err := os.WriteFile(file, []byte(test.compose), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			err := refuseIncludes(file)
+			err := refuseIncludes(file, "compose.yml")
 			if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
 				t.Fatalf("err = %v, want %q", err, test.want)
 			}

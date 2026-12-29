@@ -20,7 +20,7 @@ Where a step says "Go code", moin performs the file, S3, TLS, or `age` operation
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin` | Opens the 5-tab TUI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`) | Computer: reads `~/.config/moin/servers`, runs `ssh root@server-1 /usr/local/bin/moin on-server apps` per server |
-| `moin init` | Creates or edits `moin.yml` (`--catalog <name>` also writes `compose.yml`) | Computer only: validates and writes `moin.yml` (and embedded catalog `compose.yml` if `--catalog` is set); nothing remote |
+| `moin init` | Creates or edits `moin.yml` or `moin.<environment>.yml` (`--catalog <name>` also writes `compose.yml`) | Computer only: reads `git remote get-url origin` for `follow`, validates and writes the files; nothing remote |
 | `moin top` | Live CPU, load, memory, and disk stats | Computer: `ssh … on-server top` (every 2s with `--watch`). Server: reads `/proc/*`, disk usage, `docker stats --no-stream` |
 | `moin history` | Audit log of SSH and deploy changes | Computer: `ssh … on-server history`. Server: reads `history` table in `/var/lib/moin/state.db` (Go code) |
 | `moin web` | Opens local web UI on `127.0.0.1` | Computer: starts `127.0.0.1` HTTP server on a random port with a one-time URL token; spawns local `moin` CLI for actions |
@@ -32,8 +32,8 @@ Where a step says "Go code", moin performs the file, S3, TLS, or `age` operation
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin app` | Lists apps and state | Server: `docker compose -p my-app ps --status running --quiet`, reads `app.json` |
-| `moin app deploy` | Deploys latest committed `HEAD` and syncs `moin.yml` | Computer: checks `moin.yml` and `compose.yml` are clean in git with `git status`, checks the branch of `follow.repo` with `git ls-remote`, streams `git archive --format=tar.gz HEAD` over `ssh`. Server: unpacks, resolves compose, syncs `moin.yml`, backs up DBs if bucket set, builds, swaps or runs `up -d`, writes Traefik route ([Deploy steps](#deploy-steps)) |
-| `moin app deploy --image …` | Runs a registry or local Docker image with `moin.yml` | Server: `docker pull --quiet` (or computer `docker save` piped over `ssh` into `docker load`), `docker tag` digest pin, syncs `moin.yml`, swaps or runs `up -d --remove-orphans --wait --wait-timeout 120` |
+| `moin app deploy` | Deploys latest committed `HEAD` and syncs `moin.yml` | Computer: finds every `moin.yml` with `git ls-files`, checks it and its `build_file` with `git status`, checks the branch or tag of `follow` with `git ls-remote`, streams `git archive --format=tar.gz HEAD` over `ssh`. Server: unpacks, reads `moin.yml`, backs up DBs if bucket set, builds, swaps or runs `up -d`, writes Traefik route ([Deploy steps](#deploy-steps)) |
+| `moin app deploy` of an app with `follow` | Deploys the newest commit of its branch or tag now | Server: `git ls-remote` and `git clone --depth=1` with `apps/my-app/deploy.key`, then the same [deploy steps](#deploy-steps) |
 | `moin app rm` | Removes app, keeps volumes and backups | Server: disconnects `moin-traefik`, `docker compose -p my-app down --rmi all --remove-orphans` (app volumes stay), deletes `deploys/`, `routes/my-app.yml`, `app.env`, `deploy.key`, prunes unused moin networks |
 | `moin app logs` | Prints or follows container logs | Server: `docker compose -p my-app logs --no-color --timestamps --tail 200` (`--follow` adds `--follow`) |
 | `moin app history` | Lists deploys or shows a deploy log | Server: reads `deploys/<n>/deploy.json` and `deploy.log` (Go code) |
@@ -45,8 +45,8 @@ Where a step says "Go code", moin performs the file, S3, TLS, or `age` operation
 ### Deploy steps
 
 1. Unpacks `git archive HEAD` to `/var/lib/moin/apps/my-app/deploys/<n>/src`.
-2. Resolves `deploys/<n>/compose.json`: uses your `compose.yml` if present, otherwise generates a stateless Compose file from `Dockerfile`, `--image`, or `Railpack` (zero hidden mounts).
-3. Parses `moin.yml` and declaratively syncs `domains`, `service_domains`, `networks` (`docker network create --label moin.network=true`), `backups`/`keep`/`files` (into `/etc/moin/config.yml`), and `follow` (creating or removing `deploy.key` as needed).
+2. Reads `moin.yml` and writes `deploys/<n>/compose.json` from its `build`: your `build_file` with `compose`, else a Compose file with one service and your `volumes`. `railpack` runs `railpack prepare`, `image` runs `docker pull`. `docker compose config` fills in `${NAME}` from `app.env`.
+3. Applies `domains`, `service_domains`, `networks` (`docker network create --label moin.network=true`), `backups`/`keep`/`files` (into `/etc/moin/config.yml`), and `follow` (creating or removing `deploy.key` as needed).
 4. Backs up detected databases when the server has a bucket (`--no-backup` skips), then runs `docker compose -p my-app -f … build` (or pulls/pins images).
 5. Starts `traefik:v3.8.3` if needed, runs zero-downtime swap (below) or `docker compose -p my-app -f … up -d --remove-orphans --wait --wait-timeout 120`.
 6. Connects `moin-traefik` and writes `/var/lib/moin/routes/my-app.yml`, then scans services and mounted volumes for databases.
@@ -69,7 +69,7 @@ For a running web app (including multi-service stacks when only the main service
 | `moin network` | Lists private Docker networks | Server: reads `apps/*/app.json` (Go code; Docker networks labeled `moin.network=true`). Edit `networks:` in `moin.yml` and deploy to change |
 | `moin password` | Lists HTTP basic-auth users | Server: reads `app.json` (Go code) |
 | `moin password set` / `rm` | Sets or removes HTTP basic auth | Server: bcrypt-hashes password into `app.json` (pending until `moin app restart`, which updates `basicAuth` in `routes/my-app.yml`) |
-| `moin follow` | Lists followed git branches or image tags | Server: reads `app.json` (Go code). Edit `follow:` in `moin.yml` and deploy to change; daemon polls `git ls-remote` or registry `HEAD` every minute |
+| `moin follow` | Lists followed git branches and tags | Server: reads `app.json` (Go code). Edit `follow` in `moin.yml` and deploy to change; the daemon runs `git ls-remote` every 15 seconds, fetches a new commit with `git clone --depth=1`, and asks the registry for its image with an HTTPS `HEAD` request |
 | `moin catalog` | Lists the 8 built-in developer apps | Computer: prints list embedded in the `moin` binary; nothing remote |
 
 ## Database detection

@@ -21,9 +21,9 @@ import (
 
 var appThing = Thing{Name: "app", Does: "Manage apps on your servers", Actions: []Action{
 	{Reads: true, Does: "List all apps on your servers", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
-	{Name: "deploy", Does: "Deploy this folder's latest commit using " + manifestFileName(), Flags: []Flag{
-		{"file", "<path>", "path to " + manifestFileName() + " (defaults to " + manifestFileName() + ")"},
-		{"image", "<image>", "run a container image instead of building (pulls from a registry or sends a local image)"},
+	{Name: "deploy", Does: "Deploy the last commit of an app in this folder, as its " + manifestFileName() + " says", Flags: []Flag{
+		{"file", "<path>", "the " + manifestFileName() + " to deploy, like apps/web/" + manifestFileName()},
+		{"all", "", "deploy every " + manifestFileName() + " in this folder and its subfolders"},
 		{"no-backup", "", "skip the pre-deploy database backup"},
 		{"force", "", "deploy even if this folder doesn't include the live commit or replaces an existing app"},
 		flagApp, flagServer, flagJSON,

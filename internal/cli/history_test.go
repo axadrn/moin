@@ -26,8 +26,8 @@ func TestAuditCallNeverRecordsSecrets(t *testing.T) {
 		wantDetail string
 	}{
 		{"deploy", []string{"shop", "--folder", "apps/web", "--message", secret}, "shop", "deploy", "apps/web"},
-		{"deploy", []string{"shop", "--image", "ghcr.io/org/shop:v1", "--message", secret}, "shop", "deploy", "ghcr.io/org/shop:v1"},
-		{"deploy", []string{"shop", "--folder", ".", "--manifest", "moin.staging.yml", "--image", "ghcr.io/org/shop:v1", "--message", secret}, "shop", "deploy", "ghcr.io/org/shop:v1"},
+		{"deploy", []string{"shop", "--followed", "--message", secret}, "shop", "deploy", "followed"},
+		{"deploy", []string{"shop", "--folder", ".", "--manifest", "moin.staging.yml", "--followed", "--message", secret}, "shop", "deploy", "followed"},
 		{"rollback", []string{"shop", "--to", "3"}, "shop", "rollback", "to v3"},
 		{"restart", []string{"shop"}, "shop", "restart", ""},
 		{"start", []string{"shop"}, "shop", "start", ""},

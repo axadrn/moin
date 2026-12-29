@@ -451,7 +451,7 @@ func setupSwapFixture(t *testing.T, prevCompose, nextCompose map[string]any, det
 		t.Fatal(err)
 	}
 	d := &deployRun{
-		start:       protocol.DeployStart{App: "shop", Number: 2, Image: "shop:2", NoBackup: true},
+		start:       protocol.DeployStart{App: "shop", Number: 2, SourceFile: "source.tar.gz", NoBackup: true},
 		dir:         v2,
 		composeJSON: filepath.Join(v2, "compose.json"),
 		detected:    detected,

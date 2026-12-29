@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,68 +16,122 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-func (a *apps) resolve(ctx context.Context, app, src, image string) (map[string]any, protocol.Detected, error) {
-	detected := protocol.Detected{Kind: "compose"}
-	if composePath(src) == "" {
-		env, err := a.env(app)
-		if err != nil {
-			return nil, detected, err
-		}
-		detected.Kind, detected.Builder, err = a.generateCompose(ctx, app, src, env, image)
-		if err != nil {
+type appSource struct {
+	app      string
+	src      string
+	manifest protocol.Manifest
+	commit   string
+	file     string
+	folder   string
+}
+
+func (a *apps) resolve(ctx context.Context, from appSource) (map[string]any, protocol.Detected, error) {
+	manifest := from.manifest
+	detected := protocol.Detected{Kind: manifest.Build, File: manifest.BuildFile, Volumes: manifest.Volumes, Image: manifest.ImageOf(from.commit)}
+	if manifest.BuildFile != "" {
+		if err := checkBuildFile(from.src, manifest.BuildFile); err != nil {
 			return nil, detected, err
 		}
 	}
-	config, filled, err := a.readComposeConfig(ctx, app, src)
+	from.file, from.folder = filepath.Join(from.src, manifest.BuildFile), filepath.Dir(filepath.Join(from.src, manifest.BuildFile))
+	if manifest.Build != protocol.BuildCompose {
+		from.file, from.folder = filepath.Join(filepath.Dir(from.src), "generated.json"), from.src
+		builder, err := a.generateCompose(ctx, from)
+		if err != nil {
+			return nil, detected, err
+		}
+		detected.Builder = builder
+	}
+	config, filled, err := a.readComposeConfig(ctx, from)
 	if err != nil {
 		return nil, detected, err
 	}
 	services, _ := filled["services"].(map[string]any)
 	if len(services) == 0 {
-		return nil, detected, errors.New("compose.yml has no services")
+		return nil, detected, fmt.Errorf("%s has no services", manifest.BuildFile)
 	}
 	detected.Service = mainService(services)
 	if detected.Service == "" {
-		return nil, detected, errors.New("which service gets the traffic? Name it web")
+		return nil, detected, fmt.Errorf("%s: which service gets the traffic? Name it web", manifest.BuildFile)
 	}
-	detected.Port = servicePort(src, services[detected.Service])
+	detected.Port = servicePort(services[detected.Service])
 	kept, _ := config["services"].(map[string]any)
-	err = a.keepDataOutsideDeploy(app, src, kept)
-	if err != nil {
+	if err := a.keepDataOutsideDeploy(from.app, from.src, kept); err != nil {
 		return nil, detected, err
 	}
 	return config, detected, nil
 }
 
-func (a *apps) generateCompose(ctx context.Context, app, src string, env map[string]string, image string) (string, string, error) {
-	if image != "" {
-		return "image", "", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(imageCompose(image, a.imagePort(ctx, image, src))), 0o644)
-	}
-	kind, err := generate(src, app)
+func checkBuildFile(src, name string) error {
+	root, err := os.OpenRoot(src)
 	if err != nil {
-		return kind, "", err
+		return err
 	}
-	if kind != "railpack" {
-		return kind, "", nil
+	defer root.Close()
+	info, err := root.Stat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("build_file: %s is not in the deployed commit", name)
 	}
-	builder, err := a.railpackPrepare(ctx, src, filepath.Dir(src), env)
-	return kind, builder, err
+	if err != nil {
+		return fmt.Errorf("build_file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("build_file: %s is not a file", name)
+	}
+	return nil
 }
 
-func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, filled map[string]any, err error) {
-	err = refuseIncludes(composePath(src))
+func (a *apps) generateCompose(ctx context.Context, from appSource) (builder string, err error) {
+	manifest, port := from.manifest, railpackPort
+	service, named := map[string]any{}, map[string]any{}
+	switch manifest.Build {
+	case protocol.BuildRailpack:
+		env, err := a.env(from.app)
+		if err != nil {
+			return "", err
+		}
+		if builder, err = a.railpackPrepare(ctx, from.src, filepath.Dir(from.src), env); err != nil {
+			return "", err
+		}
+		service["build"] = railpackBuild(from.app)
+	case protocol.BuildDockerfile:
+		port = cmp.Or(exposedPort(filepath.Join(from.src, manifest.BuildFile)), defaultPort)
+		service["build"] = map[string]any{"context": ".", "dockerfile": manifest.BuildFile}
+	case protocol.BuildImage:
+		image := manifest.ImageOf(from.commit)
+		if _, err := pullImage(ctx, image); err != nil {
+			return "", fmt.Errorf("pull %s: %w", image, err)
+		}
+		port = a.imagePort(ctx, image)
+		service["image"] = image
+	}
+	service["environment"] = map[string]any{"PORT": strconv.Itoa(port)}
+	service["volumes"] = manifest.Volumes
+	for _, volume := range manifest.Volumes {
+		if name := protocol.VolumeName(volume); name != "" {
+			named[name] = nil
+		}
+	}
+	return builder, saveJSON(from.file, map[string]any{"services": map[string]any{"web": service}, "volumes": named})
+}
+
+func (a *apps) readComposeConfig(ctx context.Context, from appSource) (config, filled map[string]any, err error) {
+	name := cmp.Or(from.manifest.BuildFile, manifestFileName())
+	if err := refuseIncludes(from.file, name); err != nil {
+		return nil, nil, err
+	}
+	config, err = a.composeConfig(ctx, from, name, "--no-interpolate")
 	if err != nil {
 		return nil, nil, err
 	}
-	config, err = a.composeConfig(ctx, app, src, "--no-interpolate")
-	if err != nil {
+	if err := checkSourceFiles(from.app, from.src, config); err != nil {
 		return nil, nil, err
 	}
-	err = checkSourceFiles(app, src, config)
-	if err != nil {
+	a.useServerEnv(from.app, from.src, config)
+	if err := a.checkVariables(from, name, config); err != nil {
 		return nil, nil, err
 	}
-	filled, err = a.composeConfig(ctx, app, src, "--no-env-resolution")
+	filled, err = a.composeConfig(ctx, from, name, "--no-env-resolution")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -85,16 +140,15 @@ func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, 
 	return config, filled, nil
 }
 
-func (a *apps) composeConfig(ctx context.Context, app, src, mode string) (map[string]any, error) {
-	args := []string{"compose", "-p", app, "--project-directory", src, "-f", composePath(src)}
-	args = append(args, a.envArgs(app, src)...)
+func (a *apps) composeConfig(ctx context.Context, from appSource, name, mode string) (map[string]any, error) {
+	args := []string{"compose", "-p", from.app, "--project-directory", from.folder, "-f", from.file}
+	args = append(args, a.envArgs(from.app, filepath.Dir(from.src))...)
 	raw, err := a.output(ctx, "docker", append(args, "config", "--format", "json", mode)...)
 	if err != nil {
-		return nil, fmt.Errorf("compose.yml: %w", err)
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	var config map[string]any
-	err = json.Unmarshal([]byte(raw), &config)
-	if err != nil {
+	if err := json.Unmarshal([]byte(raw), &config); err != nil {
 		return nil, fmt.Errorf("compose config: %w", err)
 	}
 	return config, nil
@@ -329,7 +383,7 @@ func loadBase(d *deployRun, dir string) error {
 		err = json.Unmarshal(body, &config)
 	}
 	if err != nil {
-		return errors.New("the running deploy has no compose file to reuse: link the app's repo, then deploy the image again")
+		return errors.New("the live version has no compose file to reuse: deploy the app again")
 	}
 	old, _ := readDeploy(dir)
 	detected := old.Detected
@@ -362,7 +416,7 @@ func finish(d *deployRun) error {
 	}
 	detected := d.detected
 	env := d.env
-	madeByMoin := detected.Kind != "compose"
+	madeByMoin := detected.Kind != protocol.BuildCompose
 	services, _ := config["services"].(map[string]any)
 	for name, domains := range detected.ServiceDomains {
 		if services[name] == nil {
@@ -377,7 +431,7 @@ func finish(d *deployRun) error {
 		if madeByMoin && isMain {
 			attachEnvFile(service, d.envFile)
 		}
-		if isMain && detected.Kind == "railpack" {
+		if isMain && detected.Kind == protocol.BuildRailpack {
 			railpackSecrets(config, service, env)
 		}
 		if service["restart"] == nil {
@@ -418,10 +472,7 @@ func copyConfig(base map[string]any) (map[string]any, error) {
 }
 
 func setImage(d *deployRun, name string, service map[string]any) {
-	isMain := name == d.detected.Service
 	switch {
-	case isMain && d.start.Image != "":
-		runImage(service, d.start.Image)
 	case d.running[name] != "":
 		runImage(service, d.running[name])
 	case service["build"] != nil:
@@ -447,44 +498,9 @@ func builds(config map[string]any) bool {
 	return false
 }
 
-func composePath(src string) string {
-	for _, name := range []string{"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"} {
-		path := filepath.Join(src, name)
-		if _, err := os.Stat(path); err == nil {
-			return path
-		}
-	}
-	return ""
-}
+const defaultPort = 8080
 
-func generate(src, app string) (string, error) {
-	if _, err := os.Stat(filepath.Join(src, "Dockerfile")); err != nil {
-		return "railpack", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(railpackCompose(app)), 0o644)
-	}
-	port := exposedPort(src)
-	if port == 0 {
-		port = 8080
-	}
-	compose := fmt.Sprintf(`services:
-  web:
-    build: .
-    environment:
-      PORT: "%d"
-`, port)
-	return "dockerfile", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(compose), 0o644)
-}
-
-func imageCompose(image string, port int) string {
-	return fmt.Sprintf(`services:
-  web:
-    image: %q
-    expose: ["%d"]
-    environment:
-      PORT: "%d"
-`, image, port, port)
-}
-
-func (a *apps) imagePort(ctx context.Context, image, src string) int {
+func (a *apps) imagePort(ctx context.Context, image string) int {
 	exposed, _ := a.output(ctx, "docker", "image", "inspect", "--format", "{{range $port, $_ := .Config.ExposedPorts}}{{println $port}}{{end}}", "--", image)
 	for _, line := range strings.Fields(exposed) {
 		number, kind, _ := strings.Cut(line, "/")
@@ -492,16 +508,13 @@ func (a *apps) imagePort(ctx context.Context, image, src string) int {
 			return port
 		}
 	}
-	if port := exposedPort(src); port > 0 {
-		return port
-	}
-	return 8080
+	return defaultPort
 }
 
 var exposePattern = regexp.MustCompile(`(?mi)^\s*EXPOSE\s+(\d+)`)
 
-func exposedPort(src string) int {
-	body, err := os.ReadFile(filepath.Join(src, "Dockerfile"))
+func exposedPort(dockerfile string) int {
+	body, err := os.ReadFile(dockerfile)
 	if err != nil {
 		return 0
 	}
@@ -534,7 +547,7 @@ func mainService(services map[string]any) string {
 	return ""
 }
 
-func servicePort(src string, service any) int {
+func servicePort(service any) int {
 	fields, _ := service.(map[string]any)
 	if port := firstPortTarget(fields); port > 0 {
 		return port
@@ -549,12 +562,17 @@ func servicePort(src string, service any) int {
 			return port
 		}
 	}
-	if src != "" {
-		if port := exposedPort(src); port > 0 {
-			return port
-		}
+	return cmp.Or(exposedPort(serviceDockerfile(fields)), defaultPort)
+}
+
+func serviceDockerfile(service map[string]any) string {
+	build, _ := service["build"].(map[string]any)
+	folder, _ := build["context"].(string)
+	name, _ := build["dockerfile"].(string)
+	if filepath.IsAbs(name) {
+		return name
 	}
-	return 8080
+	return filepath.Join(folder, cmp.Or(name, "Dockerfile"))
 }
 
 func firstPortTarget(fields map[string]any) int {

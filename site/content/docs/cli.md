@@ -3,7 +3,7 @@ title: "CLI"
 nav: "CLI Reference"
 description: "Every moin command in one pattern: moin <thing> <action>. Declarative app config with moin init and moin.yml. Terminal UI, local web UI, and --json for scripts and AI agents."
 group: "Docs"
-order: 9
+order: 10
 ---
 
 `moin` is one Go binary: CLI, 5-tab TUI, and local `moin web` UI on your computer, plus the deploy and backup daemon on your Linux server. Run `moin help` or add `--help` (`-h`) to any command.
@@ -13,9 +13,9 @@ See the exact Linux, SSH, Docker, Traefik, and nftables commands behind every ac
 ## One pattern
 
 1. **Every resource command is `moin <thing> <action>`.** Things are singular: `server`, `app`, `env`, `domain`, `network`, `password`, `follow`, `catalog`, `backup`, `key`, `registry`, `alert`, `cloud`, `daemon`. Top-level commands are `moin`, `moin init`, `moin top`, `moin history`, `moin web`, `moin update`, `moin version`, and `moin help`.
-2. **The thing alone lists.** `moin env` lists env var names; `moin env set` changes them. Declarative app settings (`domains`, `service_domains`, `networks`, `follow`, `backups`, `keep`, `files`, `image`) live in `moin.yml`, so `moin domain`, `moin network`, and `moin follow` are read-only views of live server state.
+2. **The thing alone lists.** `moin env` lists env var names; `moin env set` changes them. Domains, networks, backups, and `follow` live in `moin.yml`, so `moin domain`, `moin network`, and `moin follow` are read-only views of live server state.
 3. **Then the target value** (like `API_KEY` or `ghcr.io`) and flags (`--app`, `--server`, optional long flags). Flags may come before or after the value.
-4. **`moin app deploy` reads `moin.yml` with zero flags.** All other app commands name `--app` and `--server`, and server commands name `--server`. List commands show everything when flags are omitted and narrow with `--server` (and `--app`).
+4. **`moin init` and `moin app deploy` work with your folder and need no flags.** All other app commands name `--app` and `--server`, and server commands name `--server`. List commands show everything when flags are omitted and narrow with `--server` (and `--app`).
 5. **Servers live in `~/.config/moin/servers`**, mapping each server name to its SSH target and optional Tailscale address. Unknown names or empty `--app`/`--server` values stop immediately.
 
 ### Names
@@ -35,8 +35,9 @@ Without a terminal (scripts, pipes, or `CI=1`), moin never prompts: it stops and
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin` | Open the 5-tab terminal UI, or print a table of every server, app, and `!` warning (`--json`). | `moin --json` |
-| `moin init` | Interactive wizard to create or edit `moin.yml` (`--app`, `--server`, `--domain`, `--backups`, `--dir`, `--yes`, `--json`). | `moin init` |
-| `moin init --catalog <name>` | Scaffold `moin.yml` and `compose.yml` for one of the 8 curated developer apps (`--dir`, `--force` overwrites `compose.yml`, `--yes`, `--json`). | `moin init --catalog umami --app umami --server web-1 --domain stats.example.com` |
+| `moin init` | Ask for everything and write `moin.yml`, or edit it. [Every field](/docs/deploy#every-field) | `moin init` |
+| `moin init --file <name>` | Add an environment, like staging. [Environments](/docs/deploy#environments) | `moin init --file moin.staging.yml` |
+| `moin init --catalog <name>` | Write `moin.yml` and `compose.yml` for a [catalog app](/docs/catalog) (`--force` overwrites `compose.yml`). | `moin init --catalog umami --dir umami` |
 | `moin top` | Live CPU, load, memory, and disk (`--watch` every 2s, `--app`, `--server`, `--json` snapshot without `--watch`). | `moin top --watch --server web-1` |
 | `moin history` | See who changed what on your servers (`--limit <n>`, default 50, max 500; `--app`, `--server`, `--json`). | `moin history --limit 20 --server web-1` |
 | `moin web` | Open the local `127.0.0.1` web UI (`--no-open` prints the one-time URL without opening a browser). | `moin web --no-open` |
@@ -44,13 +45,23 @@ Without a terminal (scripts, pipes, or `CI=1`), moin never prompts: it stops and
 | `moin version` | Show version (`--json`). | `moin version --json` |
 | `moin help` | List every command and its flags (`--json`). | `moin help --json` |
 
-- `moin init` flags: `--app <app>`, `--server <server>`, `--domain <d1,d2>` (comma-separated; the first domain is canonical for `www`/apex 301 redirects), `--backups <hourly|15m|daily|off>`, `--catalog <name>`, `--dir <path>` (defaults to `.`), `--force` (overwrite existing `compose.yml` with `--catalog`), `--yes` (non-interactive), and `--json`. Re-running `moin init` edits an existing `moin.yml` while preserving other fields.
+- `moin init --yes` asks nothing and takes what it finds in the folder, plus these flags:
+
+```bash
+moin init --app shop --server web-1 --build compose --build-file compose.yml \
+  --domain shop.example.com,www.shop.example.com --backups hourly --keep 30d --files yes \
+  --repo git@github.com:you/shop.git --branch main --yes
+moin init --build railpack --volume /app/data --yes
+moin init --build image --image 'ghcr.io/you/shop:${MOIN_COMMIT}' --tag 'v*' --yes
+```
+
+- `--repo` is `origin` when you leave it out. Without `--branch` or `--tag`, moin writes `follow: off`.
 - Under the `moin` table, `!` lines flag what needs you (crashed apps, missing backups, unproven daily checks, unconfirmed keys, open port 22, published ports, expiring certs or Tailscale keys, unconnected servers) with the exact command to fix each.
 - In a terminal, the CLI checks GitHub Releases at most once an hour and prints a notice when a newer version is out (`MOIN_NO_UPDATE_CHECK=1` turns it off). CLI and servers always run one version. See [Updates](/docs/security#updates).
 
 ### The terminal UI
 
-Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`), refreshed every 5 seconds. Every action runs the real `moin` CLI in the background, previews mutating commands before running, turns prompts and secrets into inline dialogs, and supports mouse clicks and scroll. Declarative app settings (`domains`, `networks`, `follow`, `backups`, `files`) are shown read-only from `moin.yml`.
+Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`), refreshed every 5 seconds. Every action runs the real `moin` CLI in the background, previews mutating commands before running, turns prompts and secrets into inline dialogs, and supports mouse clicks and scroll. **Settings** of an app shows what its `moin.yml` says. **Deploy** and **Set up an app here** use the folder where you started moin.
 
 | Key | Where | What it does |
 | --- | --- | --- |
@@ -70,19 +81,20 @@ Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `C
 
 ### The local web UI
 
-`moin web` opens the matching 5-tab UI on `127.0.0.1` (random free port, one-time URL token, `cmd+k`/`ctrl+k` command palette, live CLI preview, streaming console). Declarative settings are shown read-only from `moin.yml`. Simple actions ask for a Confirm click; risky actions ask you to type the name first. Stop with `ctrl+c` or **Quit** and it disappears. See [The local web UI](/docs/security#the-local-web-ui).
+`moin web` opens the matching 5-tab UI on `127.0.0.1` (random free port, one-time URL token, `cmd+k`/`ctrl+k` command palette, live CLI preview, streaming console). **Settings** of an app shows what its `moin.yml` says. **Deploy** and **Set up app** use the folder where you started it. Simple actions ask for a Confirm click; risky actions ask you to type the name first. Stop with `ctrl+c` or **Quit** and it disappears. See [The local web UI](/docs/security#the-local-web-ui).
 
 ## app
 
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin app` | List apps, deploy, state, and address (`--app`, `--server`, `--json`). | `moin app --server web-1` |
-| `moin app deploy` | Deploy the latest commit using committed `moin.yml` (zero flags needed; optional `--file`, `--app`, `--server`, `--json`). | `moin app deploy` |
-| `moin app deploy --file <path>` | Deploy using an alternate manifest file, such as `moin.staging.yml`. | `moin app deploy --file moin.staging.yml` |
-| `moin app deploy --image <image>` | Run a registry image (`ghcr.io/you/shop:1.4`) or stream a local Docker image (`shop:dev`) over SSH instead of building. [Container images](/docs/deploy#container-images) | `moin app deploy --image ghcr.io/you/shop:1.4` |
-| `moin app deploy --no-backup` | Deploy without a pre-deploy database backup. | `moin app deploy --no-backup` |
-| `moin app deploy --force` | Deploy even when local git doesn't move the app forward or replaces an existing app. [How deploys work](/docs/deploy#how-deploys-work) | `moin app deploy --force` |
-| `moin app history` | List deploys (`--app`, `--server`, `--json`). [Every deploy](/docs/deploy#every-deploy) | `moin app history --app shop --server web-1` |
+| `moin app deploy` | Deploy the last commit. With more than one app in the folder, it asks which. An app with `follow` deploys the newest commit of its branch or tag. | `moin app deploy` |
+| `moin app deploy --all` | Deploy every app in this folder and the folders below. | `moin app deploy --all` |
+| `moin app deploy --file <path>` | Deploy one file, like `moin.staging.yml` or `apps/web/moin.yml`. | `moin app deploy --file moin.staging.yml` |
+| `moin app deploy --app <app>` | Deploy the app with this name (`--server` for one server). | `moin app deploy --app shop` |
+| `moin app deploy --no-backup` | Deploy without a database backup before it. | `moin app deploy --no-backup` |
+| `moin app deploy --force` | Deploy even when this folder does not have the commit that runs live. [How a deploy works](/docs/apps#how-a-deploy-works) | `moin app deploy --force` |
+| `moin app history` | List deploys (`--app`, `--server`, `--json`). [Every deploy](/docs/apps#every-deploy) | `moin app history --app shop --server web-1` |
 | `moin app history v7` | Print deploy `v7`'s saved log. | `moin app history v7 --app shop --server web-1` |
 | `moin app logs` | Print last 200 lines (`--follow`, `--tail 1000`, max 10,000, `--json` without `--follow`). | `moin app logs --follow --app shop --server web-1` |
 | `moin app rollback` | Run an older deploy (`--to v3`, `--yes`, `--json`). | `moin app rollback --to v3 --app shop --server web-1` |
@@ -90,10 +102,10 @@ Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `C
 | `moin app stop` | Stop the app (stays stopped after reboot; data stays). | `moin app stop --app shop --server web-1` |
 | `moin app start` | Start a stopped app. | `moin app start --app shop --server web-1` |
 | `moin app exec -- <command>` | Run a command in the app container (`--service db` picks another service, such as `psql` or `sqlite3`). | `moin app exec --app shop --server web-1 -- ls` |
-| `moin app compose` | Print standalone Docker Compose file without secret values (`--json`). [Stop, remove, or export](/docs/deploy#stop-remove-or-export) | `moin app compose --app shop --server web-1` |
-| `moin app rm` | Remove containers, images, env, and domains; keeps the app's own volumes and backups (`--yes`). [Stop, remove, or export](/docs/deploy#stop-remove-or-export) | `moin app rm --app shop --server web-1` |
+| `moin app compose` | Print standalone Docker Compose file without secret values (`--json`). [Stop, remove, or export](/docs/apps#stop-remove-or-export) | `moin app compose --app shop --server web-1` |
+| `moin app rm` | Remove containers, images, env, and domains; keeps the app's own volumes and backups (`--yes`). [Stop, remove, or export](/docs/apps#stop-remove-or-export) | `moin app rm --app shop --server web-1` |
 
-`moin.yml` must be committed before `moin app deploy`. Pass `--app` to verify the manifest's app name or `--server` to override its target server. Apps following a git branch reject manual folder deploys until you remove `follow:` from `moin.yml` and deploy with `--force`. See [Deploy](/docs/deploy) and [Configuration](/docs/config).
+`moin.yml` and its `build_file` must be committed. `moin app deploy --json` prints one object, and a list with `--all`.
 
 ### env
 
@@ -121,14 +133,14 @@ Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `C
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin password` | List basic-auth users, never passwords (`--app`, `--server`, `--json`). | `moin password --app shop --server web-1` |
-| `moin password set` | Enable HTTP basic auth (`--user <name>`, default `moin`; hidden prompt or stdin). Apply with `moin app restart`. [Password](/docs/deploy#password) | `moin password set --user admin --app shop --server web-1` |
+| `moin password set` | Enable HTTP basic auth (`--user <name>`, default `moin`; hidden prompt or stdin). Apply with `moin app restart`. [Password](/docs/apps#password) | `moin password set --user admin --app shop --server web-1` |
 | `moin password rm` | Remove basic auth (`--yes`). Apply with `moin app restart`. | `moin password rm --app shop --server web-1` |
 
 ### follow
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `moin follow` | List what git branch or container image tag each app follows (`--app`, `--server`, `--json`). Read-only: edit `follow:` in `moin.yml` and run `moin app deploy`. | `moin follow --app shop --server web-1` |
+| `moin follow` | List the git branch or tag each app follows, and what it waits for (`--app`, `--server`, `--json`). Read-only: edit `follow` in `moin.yml` and run `moin app deploy`. | `moin follow --app shop --server web-1` |
 
 ### catalog
 

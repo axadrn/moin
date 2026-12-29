@@ -45,8 +45,16 @@ type AppStatus struct {
 	Commit         string    `json:"commit,omitempty"`
 	Folder         string    `json:"folder,omitempty"`
 	Deployed       time.Time `json:"deployed,omitzero"`
+	Build          string    `json:"build,omitempty"`
+	BuildFile      string    `json:"build_file,omitempty"`
 	Image          string    `json:"image,omitempty"`
+	Volumes        []string  `json:"volumes,omitempty"`
+	Repo           string    `json:"repo,omitempty"`
 	Branch         string    `json:"branch,omitempty"`
+	Tag            string    `json:"tag,omitempty"`
+	Manifest       string    `json:"manifest,omitempty"`
+	Waiting        string    `json:"waiting,omitempty"`
+	Problem        string    `json:"problem,omitempty"`
 	Origin         string    `json:"origin,omitempty"`
 }
 
@@ -168,11 +176,15 @@ func (a *apps) appStatus(ctx context.Context, app string) (AppStatus, bool) {
 		Commit:    record.Commit,
 		Folder:    record.Folder,
 		Deployed:  record.At,
-		Image:     record.Image,
+		Manifest:  detected.Manifest,
+		Build:     detected.Kind,
+		BuildFile: detected.File,
+		Image:     detected.Image,
+		Volumes:   detected.Volumes,
 		Origin:    a.appOrigin(app),
 	}
 	if f, ok := a.following(app); ok {
-		entry.Branch = f.Branch
+		entry.Repo, entry.Branch, entry.Tag, entry.Waiting, entry.Problem = f.Repo, f.Branch, f.Tag, f.Waiting.Image, f.Problem
 	}
 	state, _ := a.load(app)
 	entry.Stopped = !entry.Running && state.Stopped

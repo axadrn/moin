@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
@@ -253,7 +253,6 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 		loaded: true,
 		value: state.AppSettings{
 			Password: state.PasswordView{Enabled: true, User: "admin"},
-			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	}
@@ -328,7 +327,7 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	assertHas("Backups all", labels(), []string{"Filter: All"})
 
 	m.tab = catalogTab
-	assertHas("Catalog", labels(), []string{"Copy command", "Open website"})
+	assertHas("Catalog", labels(), []string{"Set up", "Open website"})
 
 	m.tab = cloudTab
 	m.selectedCloud = ""
@@ -398,7 +397,6 @@ func TestSubTabSnapshots(t *testing.T) {
 		loaded: true,
 		value: state.AppSettings{
 			Password: state.PasswordView{Enabled: true, User: "owner"},
-			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	}
@@ -436,7 +434,7 @@ func TestSubTabSnapshots(t *testing.T) {
 		{appDomainsSubTab, "Domains", []string{"stats.example.com", "Edit domains in", "yml and deploy"}},
 		{appBackupsSubTab, "Backups", []string{"Schedule", "every 24h, kept 7d", "Edit backups in", "postgres", "Back up", "Restore"}},
 		{appDeploysSubTab, "Deploys", []string{"v12", "live", "v11", "Rollback to v11"}},
-		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Edit follow in", "Edit networks in", "Set password", "Run a command", "Compose", "Remove app"}},
+		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Edit moin.yml, commit and deploy", "Set password", "Run a command", "Compose", "Remove app"}},
 	} {
 		m.tab = appsTab
 		m.appTab = tc.sub
@@ -496,7 +494,7 @@ func TestAppOriginFollowPathAndBackupFiles(t *testing.T) {
 
 	m.servers[0].status.Apps = []daemon.AppStatus{
 		{Name: "umami", Deploy: 12, Running: true, Origin: "computer"},
-		{Name: "shop", Deploy: 5, Running: true, Origin: "follows main"},
+		{Name: "shop", Deploy: 5, Running: true, Origin: "follows main", Build: "dockerfile", BuildFile: "Dockerfile", Folder: "apps/shop", Manifest: "moin.yml", Repo: "git@github.com:org/monorepo.git", Branch: "main", Problem: "ssh key denied"},
 		{Name: "worker", Deploy: 2, Running: true, Origin: "follows ghcr.io/org/worker:latest"},
 	}
 
@@ -529,13 +527,11 @@ func TestAppOriginFollowPathAndBackupFiles(t *testing.T) {
 	m.appTab = appSettingsSubTab
 	m.appSettings[m.selected] = &subCache[state.AppSettings]{
 		loaded: true,
-		value: state.AppSettings{
-			Follow: state.FollowView{Repo: "git@github.com:org/monorepo.git", Branch: "main", Path: "apps/shop", Problem: "ssh key denied"},
-		},
+		value:  state.AppSettings{},
 	}
 	app, _ := m.appStatus(m.selected)
 	settingsText := ansi.Strip(strings.Join(m.appFacts(app, 90), "\n"))
-	for _, want := range []string{"main · git@github.com:org/monorepo.git (apps/shop)", "ssh key denied"} {
+	for _, want := range []string{"apps/shop/moin.yml", "dockerfile · Dockerfile", "each push to main · git@github.com:org/monorepo.git", "ssh key denied"} {
 		if !strings.Contains(settingsText, want) {
 			t.Errorf("app settings missing %q:\n%s", want, settingsText)
 		}
@@ -901,7 +897,6 @@ func TestDangerStylingOnDestructiveActions(t *testing.T) {
 		loaded: true,
 		value: state.AppSettings{
 			Password: state.PasswordView{Enabled: true, User: "ada"},
-			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 		},
 	}
 	for _, want := range []string{"Remove password", "Remove app"} {
@@ -919,15 +914,7 @@ func TestDangerStylingOnDestructiveActions(t *testing.T) {
 	}
 }
 
-func TestFlatCatalogListAndCopyInitCommand(t *testing.T) {
-	prev := copyText
-	defer func() { copyText = prev }()
-	var copied string
-	copyText = func(text string) (tea.Cmd, error) {
-		copied = text
-		return nil, nil
-	}
-
+func TestFlatCatalogListAndSetUp(t *testing.T) {
 	m := testModel()
 	m.tab = catalogTab
 	m.catalogLoaded = true
@@ -958,16 +945,38 @@ func TestFlatCatalogListAndCopyInitCommand(t *testing.T) {
 	}
 
 	actions := m.catalogActions()
-	if len(actions) != 2 || actions[0].label != "Copy command" {
-		t.Fatalf("catalog actions = %+v, want Copy command + Open website", actions)
+	if len(actions) != 2 || actions[0].label != "Set up" {
+		t.Fatalf("catalog actions = %+v, want Set up + Open website", actions)
 	}
-	actions[0].run(m)
-	if !strings.HasSuffix(copied, " init --catalog ghost") {
-		t.Fatalf("copied command = %q, want ... init --catalog ghost", copied)
+	if actions[0].hint != "init --catalog ghost" {
+		t.Fatalf("Set up runs %q", actions[0].hint)
 	}
 
 	m.move(1)
 	if m.selectedCatalog != "umami" {
 		t.Fatalf("after move(1), selectedCatalog = %q, want umami", m.selectedCatalog)
+	}
+}
+
+func TestFolderActionsLeaveTheAppToTheFolder(t *testing.T) {
+	m := testModel()
+	m.tab = appsTab
+	for _, words := range [][]string{{"init"}, {"app", "deploy"}} {
+		command := runner.Command{Words: words, Flags: []runner.Flag{{Name: "app"}, {Name: "server"}}}
+		if j, ok := m.buildJob(command, nil, false); !ok || len(j.flags) != 0 {
+			t.Errorf("%v runs with %v, want no app or server of the selected row", words, j.flags)
+		}
+	}
+	if j, _ := m.buildJob(runner.Command{Words: []string{"app", "stop"}, Flags: []runner.Flag{{Name: "app"}}}, nil, false); j.flags["app"] != m.selected.app {
+		t.Errorf("app stop runs with %v, want the selected app", j.flags)
+	}
+	labels := []string{}
+	for _, a := range m.appActions() {
+		labels = append(labels, a.label)
+	}
+	for _, want := range []string{"Deploy", "Deploy from this folder", "Set up an app here"} {
+		if !slices.Contains(labels, want) {
+			t.Errorf("app actions miss %q: %v", want, labels)
+		}
 	}
 }

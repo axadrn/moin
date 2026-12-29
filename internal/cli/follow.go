@@ -15,7 +15,7 @@ import (
 )
 
 var followThing = Thing{Name: "follow", Does: "Show what each app auto-deploys from", Actions: []Action{
-	{Reads: true, Does: "Show what each app follows (a git branch or image tag)", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: follow},
+	{Reads: true, Does: "Show what each app follows (a branch or tags)", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: follow},
 }}
 
 func follow(ctx context.Context, c *Call) error {
@@ -26,7 +26,7 @@ func follow(ctx context.Context, c *Call) error {
 		if err := sshJSON(ctx, server, []string{"follow", "show", app}, nil, &f); err != nil {
 			return err
 		}
-		list = append(list, appFollow{Server: server, App: app, Repo: shownRepo(f.Repo), Branch: f.Branch, Path: f.Path, Image: f.Image, Problem: f.Problem})
+		list = append(list, appFollow{Server: server, App: app, Repo: shownRepo(f.Repo), Branch: f.Branch, Tag: f.Tag, Path: f.Path, Commit: f.Commit, Version: f.Version, Waiting: f.Waiting.Image, Problem: f.Problem})
 		return nil
 	})
 	if err != nil {
@@ -49,17 +49,21 @@ func follow(ctx context.Context, c *Call) error {
 
 func printAppFollow(stdout io.Writer, each appFollow) {
 	fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
+	line := "  the branch " + each.Branch
 	switch {
-	case each.Image != "":
-		fmt.Fprintln(stdout, "  the image "+each.Image)
-	case each.Branch != "":
-		line := "  the branch " + each.Branch + " of " + each.Repo
-		if each.Path != "" {
-			line += " (path " + each.Path + ")"
-		}
-		fmt.Fprintln(stdout, line)
-	default:
-		note(stdout, "Follows nothing. You deploy it.")
+	case each.Tag != "":
+		line = "  the newest tag like " + each.Tag
+	case each.Branch == "":
+		note(stdout, "Follows nothing. You deploy it with `"+build.Name+" app deploy`.")
+		return
+	}
+	line += " of " + each.Repo
+	if each.Path != "" {
+		line += " (folder " + each.Path + ")"
+	}
+	fmt.Fprintln(stdout, line)
+	if each.Waiting != "" {
+		note(stdout, "Waits for the image "+each.Waiting+". The version before it keeps running.")
 	}
 	if each.Problem != "" {
 		fmt.Fprintln(stdout, terminal.Item(terminal.Warn(each.Problem), ""))
@@ -71,8 +75,11 @@ type appFollow struct {
 	App     string `json:"app"`
 	Repo    string `json:"repo,omitempty"`
 	Branch  string `json:"branch,omitempty"`
+	Tag     string `json:"tag,omitempty"`
 	Path    string `json:"path,omitempty"`
-	Image   string `json:"image,omitempty"`
+	Commit  string `json:"commit,omitempty"`
+	Version string `json:"version,omitempty"`
+	Waiting string `json:"waiting,omitempty"`
 	Problem string `json:"problem,omitempty"`
 }
 
@@ -98,7 +105,7 @@ func ensureDeployKey(ctx context.Context, server, repo, pubKey string, stdout io
 }
 
 func retryDeployKeyHint(stdout io.Writer, server string) {
-	hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. To stop, remove follow from "+manifestFileName()+" and run", build.Name+" app deploy")
+	hint(stdout, server+" tries again every 15 seconds, and alerts once while it cannot read it. To stop, set follow: off in "+manifestFileName()+", commit it and run", build.Name+" app deploy")
 }
 
 func addDeployKey(ctx context.Context, server, repo, key string, stdout io.Writer) bool {

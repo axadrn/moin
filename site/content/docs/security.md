@@ -3,7 +3,7 @@ title: "Security"
 nav: "Security"
 description: "How moin minimizes attack surface on your Linux VPS: zero admin ports, SSH-only commands, Tailscale SSH, nftables, Cloudflare Tunnel, isolated Traefik v3.8.3, and post-quantum age encryption."
 group: "Docs"
-order: 5
+order: 6
 ---
 
 Every open port is an attack surface. moin enforces four core rules:
@@ -39,7 +39,7 @@ Every open port is an attack surface. moin enforces four core rules:
 Only two groups can change code or configuration on your server:
 
 - **Root SSH users** (or non-root SSH users with passwordless `sudo`).
-- **Anyone with push access** to a git branch or registry image tag configured in `follow:` in `moin.yml` ([Deploy from CI](/docs/deploy#deploy-from-ci)).
+- **Anyone with push access** to the git branch or tag in `follow` of a `moin.yml`, or to the image it runs ([Auto-deploy](/docs/deploy#auto-deploy)).
 
 Nobody else. `moin cloud` has no SSH key and cannot command your server. `moin-daemon` ignores all response data from `moin cloud` except a single-use presigned HTTPS `PUT` URL bound to the exact backup byte size, uploaded once with redirects disabled.
 

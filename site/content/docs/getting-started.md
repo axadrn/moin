@@ -39,19 +39,25 @@ moin init
 git add moin.yml && git commit -m "add moin.yml"
 ```
 
-`moin init` asks for the app name, the server, your domains, and how often to back up. Then it writes this file:
+`moin init` asks one question at a time and writes this file:
 
 ```yaml
 app: my-app
 server: my-server
+build: railpack          # or dockerfile, compose, image
+volumes:
+  - ./data:/app/data     # this folder survives every deploy
 domains:
   - my-app.example.com
 backups: hourly
+keep: 7d
+files: true
+follow: off              # or deploy on every git push
 ```
 
-Does your app save files or use a database? Then add a `compose.yml` with a [volume](/docs/deploy#volumes), or that data is gone after the next deploy.
+Not sure what to pick, or do you need a database? See [Which build](/docs/deploy#which-build).
 
-No app at hand? `moin init --catalog umami` writes both files for a ready one. See [Catalog](/docs/catalog).
+No app at hand? `moin init --catalog umami` writes the files for a ready one. See [Catalog](/docs/catalog).
 
 ## 4. Deploy
 
@@ -67,7 +73,7 @@ Then deploy:
 moin app deploy
 ```
 
-moin sends your last commit to the server, builds it there, and prints the HTTPS address. It uses your `compose.yml`, else your `Dockerfile`, else [Railpack](https://railpack.com) works out how to build it.
+moin sends your last commit to the server, builds it there, and prints the HTTPS address.
 
 - **With a domain:** point its `A` record at your server's IP. The certificate comes by itself.
 - **Without a domain:** you get `https://my-app.<ip>.sslip.io`. Behind NAT, like on AWS, GCP, or Azure, use a real domain.

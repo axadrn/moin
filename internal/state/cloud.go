@@ -17,24 +17,6 @@ type GroupedCloudDomain struct {
 	Uptime *CloudUptimeView
 }
 
-func FollowLabel(f FollowView) string {
-	label := ""
-	switch {
-	case f.Image != "":
-		label = f.Image
-	case f.Branch != "":
-		label = f.Branch + " · " + f.Repo
-	case f.Repo != "":
-		label = f.Repo
-	default:
-		return "off"
-	}
-	if f.Path != "" {
-		label += " (" + f.Path + ")"
-	}
-	return label
-}
-
 func CloudPlanLabel(c CloudView) string {
 	if c.TrialDaysLeft > 0 {
 		return "Trial, " + human.Counted(c.TrialDaysLeft, "day", "days") + " left"

@@ -2,11 +2,13 @@ package protocol
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,24 +19,78 @@ import (
 
 const MaxManifestBytes = 64 << 10
 
+const (
+	BuildRailpack   = "railpack"
+	BuildDockerfile = "dockerfile"
+	BuildCompose    = "compose"
+	BuildImage      = "image"
+)
+
+var Builds = []string{BuildRailpack, BuildDockerfile, BuildCompose, BuildImage}
+
+const CommitVar = "MOIN_COMMIT"
+
+const commitPlace = "${" + CommitVar + "}"
+
 type Manifest struct {
 	App            string              `yaml:"app" json:"app"`
 	Server         string              `yaml:"server" json:"server"`
-	Domains        []string            `yaml:"domains,omitempty" json:"domains,omitempty"`
-	ServiceDomains map[string][]string `yaml:"service_domains,omitempty" json:"service_domains,omitempty"`
-	Backups        string              `yaml:"backups,omitempty" json:"backups,omitempty"`
-	Keep           string              `yaml:"keep,omitempty" json:"keep,omitempty"`
-	Files          bool                `yaml:"files,omitempty" json:"files,omitempty"`
-	Networks       []string            `yaml:"networks,omitempty" json:"networks,omitempty"`
-	Follow         *ManifestFollow     `yaml:"follow,omitempty" json:"follow,omitempty"`
+	Build          string              `yaml:"build" json:"build"`
+	BuildFile      string              `yaml:"build_file,omitempty" json:"build_file,omitempty"`
 	Image          string              `yaml:"image,omitempty" json:"image,omitempty"`
+	Volumes        Volumes             `yaml:"volumes,omitempty" json:"volumes,omitzero"`
+	Domains        []string            `yaml:"domains" json:"domains"`
+	ServiceDomains map[string][]string `yaml:"service_domains,omitempty" json:"service_domains,omitempty"`
+	Networks       []string            `yaml:"networks,omitempty" json:"networks,omitempty"`
+	Backups        string              `yaml:"backups" json:"backups"`
+	Keep           string              `yaml:"keep,omitempty" json:"keep,omitempty"`
+	Files          *bool               `yaml:"files,omitempty" json:"files,omitempty"`
+	Follow         *ManifestFollow     `yaml:"follow" json:"follow"`
 }
 
+type Volumes []string
+
+func (v Volumes) IsZero() bool { return v == nil }
+
 type ManifestFollow struct {
-	Repo   string `yaml:"repo,omitempty" json:"repo,omitempty"`
+	Repo   string `yaml:"repo" json:"repo,omitempty"`
 	Branch string `yaml:"branch,omitempty" json:"branch,omitempty"`
-	Path   string `yaml:"path,omitempty" json:"path,omitempty"`
-	Image  string `yaml:"image,omitempty" json:"image,omitempty"`
+	Tag    string `yaml:"tag,omitempty" json:"tag,omitempty"`
+}
+
+const off = "off"
+
+func (f ManifestFollow) Off() bool { return f == ManifestFollow{} }
+
+func (f ManifestFollow) MarshalYAML() (any, error) {
+	if f.Off() {
+		return off, nil
+	}
+	type fields ManifestFollow
+	return fields(f), nil
+}
+
+func (f *ManifestFollow) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode && node.Value == off {
+		*f = ManifestFollow{}
+		return nil
+	}
+	if node.Kind != yaml.MappingNode {
+		return errors.New("follow: write off, or repo with branch or tag")
+	}
+	for i := 0; i < len(node.Content); i += 2 {
+		if name := node.Content[i].Value; name != "repo" && name != "branch" && name != "tag" {
+			return fmt.Errorf("follow: %s is not a field: it takes repo with branch or tag", name)
+		}
+	}
+	type fields ManifestFollow
+	if err := node.Decode((*fields)(f)); err != nil {
+		return err
+	}
+	if f.Off() {
+		return errors.New("follow: write off, or repo with branch or tag")
+	}
+	return nil
 }
 
 func ParseManifest(data []byte) (Manifest, error) {
@@ -62,10 +118,15 @@ func FormatManifest(m Manifest) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	var node yaml.Node
+	if err := node.Encode(clean); err != nil {
+		return nil, err
+	}
+	unquoteOff(&node)
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	if err := enc.Encode(clean); err != nil {
+	if err := enc.Encode(&node); err != nil {
 		return nil, err
 	}
 	if err := enc.Close(); err != nil {
@@ -74,34 +135,173 @@ func FormatManifest(m Manifest) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+func unquoteOff(mapping *yaml.Node) {
+	for _, node := range mapping.Content {
+		if node.Kind == yaml.ScalarNode && node.Value == off {
+			node.Style = 0
+		}
+	}
+}
+
 func normalizeAndValidateManifest(m Manifest) (Manifest, error) {
 	m.App = strings.TrimSpace(m.App)
 	m.Server = strings.TrimSpace(m.Server)
+	m.Build = strings.ToLower(strings.TrimSpace(m.Build))
+	m.Image = strings.TrimSpace(m.Image)
 	m.Backups = strings.ToLower(strings.TrimSpace(m.Backups))
 	m.Keep = strings.ToLower(strings.TrimSpace(m.Keep))
-	m.Image = strings.TrimSpace(m.Image)
+	if err := checkManifestComplete(m); err != nil {
+		return Manifest{}, err
+	}
 	if err := CheckName(m.App); err != nil {
 		return Manifest{}, fmt.Errorf("app: %w", err)
 	}
 	if err := CheckName(m.Server); err != nil {
 		return Manifest{}, fmt.Errorf("server: %w", err)
 	}
-	if err := cleanManifestDomains(&m); err != nil {
-		return Manifest{}, err
-	}
-	if err := cleanManifestBackups(&m); err != nil {
-		return Manifest{}, err
-	}
-	if err := cleanManifestNetworks(&m); err != nil {
-		return Manifest{}, err
-	}
-	if err := cleanManifestFollow(&m); err != nil {
-		return Manifest{}, err
-	}
-	if m.Image != "" && strings.ContainsAny(m.Image, " \t\r\n") {
-		return Manifest{}, errors.New("image: must not contain whitespace")
+	for _, clean := range []func(*Manifest) error{
+		cleanManifestBuild, cleanManifestVolumes, cleanManifestDomains, cleanManifestBackups, cleanManifestNetworks, cleanManifestFollow,
+	} {
+		if err := clean(&m); err != nil {
+			return Manifest{}, err
+		}
 	}
 	return m, nil
+}
+
+func checkManifestComplete(m Manifest) error {
+	backedUp := m.Backups != "" && m.Backups != off
+	for _, field := range []struct {
+		missing bool
+		name    string
+		example string
+	}{
+		{m.App == "", "app", "app: shop"},
+		{m.Server == "", "server", "server: prod-1"},
+		{m.Build == "", "build", "build: railpack, dockerfile, compose or image"},
+		{m.Build == BuildDockerfile && m.BuildFile == "", "build_file", "build_file: Dockerfile"},
+		{m.Build == BuildCompose && m.BuildFile == "", "build_file", "build_file: compose.yml"},
+		{m.Build == BuildImage && m.Image == "", "image", "image: ghcr.io/you/shop:${" + CommitVar + "}"},
+		{m.Build != BuildCompose && m.Volumes == nil, "volumes", "volumes: [./data:/app/data], or volumes: [] to keep nothing"},
+		{m.Domains == nil, "domains", "domains: [shop.example.com], or domains: [] for a link without a domain"},
+		{m.Backups == "", "backups", "backups: hourly, daily, 15m or off"},
+		{backedUp && m.Keep == "", "keep", "keep: 7d"},
+		{backedUp && m.Files == nil, "files", "files: true to back up files too, or files: false"},
+		{m.Follow == nil, "follow", "follow: off, or follow: with repo and branch or tag"},
+	} {
+		if field.missing {
+			return fmt.Errorf("%s: is missing. Write `%s`", field.name, field.example)
+		}
+	}
+	return nil
+}
+
+func cleanManifestBuild(m *Manifest) error {
+	if !slices.Contains(Builds, m.Build) {
+		return fmt.Errorf("build: %q is not one of %s", m.Build, strings.Join(Builds, ", "))
+	}
+	if m.Image != "" && m.Build != BuildImage {
+		return fmt.Errorf("image: does not go with build: %s. Use build: image, or remove the line", m.Build)
+	}
+	if m.Build == BuildImage {
+		if err := CheckImage(m.Image); err != nil {
+			return fmt.Errorf("image: %w", err)
+		}
+	}
+	if m.Build != BuildDockerfile && m.Build != BuildCompose {
+		if m.BuildFile != "" {
+			return fmt.Errorf("build_file: does not go with build: %s. Remove the line", m.Build)
+		}
+		return nil
+	}
+	cleaned, err := CleanSubpath(m.BuildFile)
+	if err != nil {
+		return fmt.Errorf("build_file: %w", err)
+	}
+	m.BuildFile = cleaned
+	return nil
+}
+
+func CheckImage(image string) error {
+	if image == "" || strings.HasPrefix(image, "-") || strings.ContainsAny(image, " \t\r\n") {
+		return fmt.Errorf("%q is not an image, like ghcr.io/you/shop:%s", image, commitPlace)
+	}
+	if strings.Contains(strings.ReplaceAll(image, commitPlace, ""), "$") {
+		return fmt.Errorf("%q takes one variable, %s", image, commitPlace)
+	}
+	return nil
+}
+
+func cleanManifestVolumes(m *Manifest) error {
+	if m.Build == BuildCompose {
+		if m.Volumes != nil {
+			return errors.New("volumes: does not go with build: compose. Write them in the compose file")
+		}
+		return nil
+	}
+	cleaned, err := CleanVolumes(m.Volumes)
+	if err != nil {
+		return fmt.Errorf("volumes: %w", err)
+	}
+	m.Volumes = cleaned
+	return nil
+}
+
+func CleanVolumes(raw []string) (Volumes, error) {
+	targets, cleaned := map[string]bool{}, Volumes{}
+	for _, each := range raw {
+		volume, target, err := cleanVolume(each)
+		if err != nil {
+			return nil, err
+		}
+		if targets[target] {
+			return nil, fmt.Errorf("%s is listed twice", target)
+		}
+		targets[target] = true
+		cleaned = append(cleaned, volume)
+	}
+	return cleaned, nil
+}
+
+func cleanVolume(raw string) (volume, target string, err error) {
+	parts := strings.Split(strings.TrimSpace(raw), ":")
+	wrong := fmt.Errorf("%q is not a volume: write a folder on the server and one in the container, like ./data:/app/data", raw)
+	if len(parts) < 2 || len(parts) > 3 || strings.ContainsAny(raw, "$\\ \t\r\n") {
+		return "", "", wrong
+	}
+	if len(parts) == 3 && parts[2] != "ro" && parts[2] != "rw" {
+		return "", "", wrong
+	}
+	source, target := parts[0], path.Clean(parts[1])
+	if !path.IsAbs(target) || target == "/" || slices.Contains(strings.Split(parts[1], "/"), "..") {
+		return "", "", wrong
+	}
+	switch {
+	case strings.HasPrefix(source, "./"):
+		cleaned, err := CleanSubpath(source)
+		if err != nil {
+			return "", "", wrong
+		}
+		source = "./" + cleaned
+	case path.IsAbs(source) && !slices.Contains(strings.Split(source, "/"), ".."):
+		source = path.Clean(source)
+	case !ValidService(source):
+		return "", "", wrong
+	}
+	parts[0], parts[1] = source, target
+	return strings.Join(parts, ":"), target, nil
+}
+
+func (m Manifest) ImageOf(commit string) string {
+	return strings.ReplaceAll(m.Image, commitPlace, commit)
+}
+
+func VolumeName(volume string) string {
+	source, _, _ := strings.Cut(volume, ":")
+	if ValidService(source) {
+		return source
+	}
+	return ""
 }
 
 func cleanManifestDomains(m *Manifest) error {
@@ -120,6 +320,9 @@ func cleanManifestDomains(m *Manifest) error {
 	if len(m.ServiceDomains) == 0 {
 		m.ServiceDomains = nil
 		return nil
+	}
+	if m.Build != BuildCompose {
+		return fmt.Errorf("service_domains: does not go with build: %s, which has one service. Use domains", m.Build)
 	}
 	cleaned := make(map[string][]string, len(m.ServiceDomains))
 	for _, svc := range slices.Sorted(maps.Keys(m.ServiceDomains)) {
@@ -161,20 +364,26 @@ func cleanServiceDomainList(svc string, list []string, seen map[string]bool) ([]
 }
 
 func cleanManifestBackups(m *Manifest) error {
-	switch m.Backups {
-	case "", "off", "hourly", "daily":
-	default:
-		if err := validateManifestSpan(m.Backups, 5, 'm'); err != nil {
-			return fmt.Errorf("backups: %w", err)
-		}
+	if err := CheckBackups(m.Backups); err != nil {
+		return fmt.Errorf("backups: %w", err)
 	}
-	if m.Keep != "" {
-		if err := validateManifestSpan(m.Keep, 1, 'd'); err != nil {
-			return fmt.Errorf("keep: %w", err)
-		}
+	if m.Keep == "" {
+		return nil
+	}
+	if err := CheckKeep(m.Keep); err != nil {
+		return fmt.Errorf("keep: %w", err)
 	}
 	return nil
 }
+
+func CheckBackups(every string) error {
+	if slices.Contains([]string{off, "hourly", "daily"}, every) {
+		return nil
+	}
+	return validateManifestSpan(every, 5, 'm')
+}
+
+func CheckKeep(span string) error { return validateManifestSpan(span, 1, 'd') }
 
 func ManifestBackupEvery(raw string) (every string, off bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
@@ -225,44 +434,108 @@ func cleanManifestNetworks(m *Manifest) error {
 }
 
 func cleanManifestFollow(m *Manifest) error {
-	if m.Follow == nil {
+	if m.Follow.Off() {
 		return nil
 	}
-	f := m.Follow
-	f.Repo = strings.TrimSpace(f.Repo)
-	f.Branch = strings.TrimSpace(f.Branch)
-	f.Path = strings.TrimSpace(f.Path)
-	f.Image = strings.TrimSpace(f.Image)
-	if f.Image == "" && f.Repo == "" && f.Branch == "" && f.Path == "" {
-		m.Follow = nil
-		return nil
+	f := *m.Follow
+	f.Repo, f.Branch, f.Tag = strings.TrimSpace(f.Repo), strings.TrimSpace(f.Branch), strings.TrimSpace(f.Tag)
+	m.Follow = &f
+	if f.Repo == "" {
+		return errors.New("follow: repo is missing, like repo: git@github.com:you/shop.git")
 	}
-	if f.Image != "" {
-		if f.Repo != "" || f.Branch != "" || f.Path != "" {
-			return errors.New("follow: set either image or repo+branch, not both")
-		}
-		if strings.ContainsAny(f.Image, " \t\r\n") {
-			return errors.New("follow.image: must not contain whitespace")
-		}
-		return nil
+	if (f.Branch == "") == (f.Tag == "") {
+		return errors.New("follow: write branch or tag, one of them, like branch: main or tag: v*")
 	}
-	if m.Image != "" {
-		return errors.New("image and follow.repo do not go together: follow.image deploys a new image, follow.repo builds the branch")
-	}
-	if f.Repo == "" || f.Branch == "" {
-		return errors.New("follow: set both repo and branch, or set image")
-	}
-	if strings.ContainsAny(f.Repo, " \t\r\n") || strings.ContainsAny(f.Branch, " \t\r\n") {
+	if strings.ContainsAny(f.Repo+f.Branch, " \t\r\n") {
 		return errors.New("follow: repo and branch must not contain whitespace")
 	}
-	if f.Path != "" {
-		cleaned, err := CleanSubpath(f.Path)
-		if err != nil {
-			return fmt.Errorf("follow.path: %w", err)
-		}
-		f.Path = cleaned
+	if f.Tag == "" {
+		return nil
+	}
+	if err := CheckTag(f.Tag); err != nil {
+		return fmt.Errorf("follow: %w", err)
 	}
 	return nil
+}
+
+func CheckTag(pattern string) error {
+	if !tagPattern.MatchString(pattern) {
+		return fmt.Errorf("tag %q needs one * for the version number, like v*", pattern)
+	}
+	return nil
+}
+
+var tagPattern = regexp.MustCompile(`^[A-Za-z0-9._/-]*\*[A-Za-z0-9._/-]*$`)
+
+var versionPattern = regexp.MustCompile(`^[0-9]{1,18}(\.[0-9]{1,18})*$`)
+
+func tagVersion(pattern, tag string) (string, bool) {
+	before, after, _ := strings.Cut(pattern, "*")
+	if len(tag) < len(before)+len(after) || !strings.HasPrefix(tag, before) || !strings.HasSuffix(tag, after) {
+		return "", false
+	}
+	version := tag[len(before) : len(tag)-len(after)]
+	return version, versionPattern.MatchString(version)
+}
+
+func NewestTag(pattern string, tags []string) string {
+	newest := ""
+	for _, tag := range tags {
+		if _, ok := tagVersion(pattern, tag); ok && (newest == "" || TagIsNewer(pattern, tag, newest)) {
+			newest = tag
+		}
+	}
+	return newest
+}
+
+func NewestRemoteTag(pattern, lsRemote string) (tag, commit string) {
+	commits := map[string]string{}
+	for line := range strings.Lines(lsRemote) {
+		id, name, _ := strings.Cut(strings.TrimSpace(line), "\trefs/tags/")
+		name, peeled := strings.CutSuffix(name, "^{}")
+		if _, seen := commits[name]; peeled || !seen {
+			commits[name] = id
+		}
+	}
+	tag = NewestTag(pattern, slices.Collect(maps.Keys(commits)))
+	return tag, commits[tag]
+}
+
+func TagIsNewer(pattern, tag, than string) bool {
+	version, ok := tagVersion(pattern, tag)
+	old, oldOK := tagVersion(pattern, than)
+	return ok && (!oldOK || compareVersions(version, old) > 0)
+}
+
+func compareVersions(a, b string) int {
+	left, right := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range max(len(left), len(right)) {
+		if order := cmp.Compare(versionPart(left, i), versionPart(right, i)); order != 0 {
+			return order
+		}
+	}
+	return 0
+}
+
+func versionPart(parts []string, i int) int {
+	if i >= len(parts) {
+		return 0
+	}
+	number, _ := strconv.Atoi(parts[i])
+	return number
+}
+
+func IsManifestFile(name, base string) bool {
+	stem := strings.TrimSuffix(base, ".yml")
+	middle, ok := strings.CutPrefix(name, stem+".")
+	if !ok {
+		return false
+	}
+	if middle == "yml" {
+		return true
+	}
+	environment, ok := strings.CutSuffix(middle, ".yml")
+	return ok && ValidName(environment)
 }
 
 func CleanSubpath(raw string) (string, error) {

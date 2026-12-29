@@ -8,6 +8,24 @@ Ship your apps to your own VPS over SSH. Zero-downtime deploys. Database backups
 curl -fsSL https://moin.run/cli.sh | sh
 ```
 
+```yaml
+# moin.yml
+app: shop
+server: prod-1
+build: railpack
+volumes: [./data:/app/data]
+domains: [shop.example.com]
+backups: hourly
+keep: 7d
+files: true
+follow: off
+```
+
+```bash
+moin init
+moin app deploy
+```
+
 ## Documentation
 
 Read the docs at [moin.run/docs](https://moin.run/docs).

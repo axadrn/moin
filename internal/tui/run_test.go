@@ -340,7 +340,6 @@ func TestAppSettingsAndBackupsOmitDeclarativeDriftActions(t *testing.T) {
 	m.appSettings[m.selected] = &subCache[state.AppSettings]{
 		loaded: true,
 		value: state.AppSettings{
-			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	}

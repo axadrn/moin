@@ -28,6 +28,7 @@ type Event struct {
 type Overview = state.Overview
 type ServerView = state.ServerView
 type AppView = state.AppView
+type SetupFact = state.SetupFact
 type SnapshotView = state.SnapshotView
 type BackupView = state.BackupView
 type CloudUptimeView = state.CloudUptimeView
@@ -42,7 +43,6 @@ type NetworkView = state.NetworkView
 type BucketView = state.BucketView
 type DomainView = state.DomainView
 type DeployView = state.DeployView
-type FollowView = state.FollowView
 type AppBackups = state.AppBackups
 type AppSettings = state.AppSettings
 type ServerTopView = state.ServerTopView
@@ -52,7 +52,6 @@ type ServerAccess = state.ServerAccess
 type CatalogEntry = state.CatalogEntry
 
 var (
-	FollowLabel          = state.FollowLabel
 	CloudPlanLabel       = state.CloudPlanLabel
 	CloudPlanShort       = state.CloudPlanShort
 	CloudOutageTarget    = state.CloudOutageTarget

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -36,7 +35,6 @@ type DeployRecord struct {
 	Message string    `json:"message,omitempty"`
 	Folder  string    `json:"folder,omitempty"`
 	Image   string    `json:"image,omitempty"`
-	ImageID string    `json:"image_id,omitempty"`
 	From    int       `json:"from,omitempty"`
 	Backups []string  `json:"backups,omitempty"`
 	Live    bool      `json:"live,omitempty"`
@@ -46,12 +44,6 @@ func (r DeployRecord) What() string {
 	parts := []string{}
 	if r.Commit != "" {
 		parts = append(parts, r.Commit[:min(len(r.Commit), 7)])
-	}
-	if r.Image != "" {
-		parts = append(parts, path.Base(r.Image))
-	}
-	if r.ImageID != "" {
-		parts = append(parts, r.ImageID[:min(len(r.ImageID), 7)])
 	}
 	if r.Message != "" {
 		parts = append(parts, r.Message)
@@ -158,20 +150,13 @@ func (a *apps) newRecord(start protocol.DeployStart) DeployRecord {
 		At:     time.Now(),
 		Status: deployRunning,
 		From:   start.FromNumber,
-		Image:  start.ImageName,
-	}
-	if start.ImageName != "" {
-		record.ImageID = strings.TrimPrefix(start.Image, start.App+":")
 	}
 	if start.SourceFile != "" {
-		record.Commit, record.Folder, record.Message = cmp.Or(start.Commit, archiveCommit(start.SourceFile)), start.Folder, commitLine(start.Message)
+		record.Commit, record.Folder, record.Message = archiveCommit(start.SourceFile), start.Folder, commitLine(start.Message)
 		return record
 	}
 	base := a.record(start.App, cmp.Or(start.FromNumber, a.current(start.App)))
-	record.Commit, record.Folder, record.Message = base.Commit, base.Folder, base.Message
-	if record.Image == "" {
-		record.Image, record.ImageID = base.Image, base.ImageID
-	}
+	record.Commit, record.Folder, record.Message, record.Image = base.Commit, base.Folder, base.Message, base.Image
 	return record
 }
 

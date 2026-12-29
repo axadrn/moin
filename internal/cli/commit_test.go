@@ -16,7 +16,7 @@ func TestCommitLineWorksAfterARenamedComposeFile(t *testing.T) {
 	git("add", ".")
 	git("commit", "-q", "--no-verify", "-m", "add compose")
 	git("mv", "docker-compose.yml", "compose.yml")
-	files, unstaged, err := changedComposeFiles(t.Context(), ".")
+	files, unstaged, err := changedFiles(t.Context(), ".", []string{"compose.yml", "docker-compose.yml"})
 	if err != nil || len(files) != 2 {
 		t.Fatalf("files = %v, %v, want both names", files, err)
 	}
@@ -27,7 +27,7 @@ func TestCommitLineWorksAfterARenamedComposeFile(t *testing.T) {
 	if err := os.Remove("compose.yml"); err != nil {
 		t.Fatal(err)
 	}
-	if _, unstaged, err := changedComposeFiles(t.Context(), "."); err != nil || len(unstaged) != 1 {
+	if _, unstaged, err := changedFiles(t.Context(), ".", []string{"compose.yml", "docker-compose.yml"}); err != nil || len(unstaged) != 1 {
 		t.Fatalf("unstaged = %v, %v, want the deleted file", unstaged, err)
 	}
 }

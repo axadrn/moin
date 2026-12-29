@@ -2,7 +2,7 @@
 title: "How moin ships"
 description: "Release engineering for moin: pull requests, CI and throwaway-VPS E2E testing, signed releases, and deploying moin.run and cloud.moin.run."
 group: "Docs"
-order: 14
+order: 15
 hidden: true
 ---
 

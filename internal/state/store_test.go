@@ -208,9 +208,6 @@ func TestStoreTopHistorySettingsAndBackups(t *testing.T) {
   password)
     printf '[{"password":false}]'
     ;;
-  follow)
-    printf '[{"repo":"git@github.com:org/shop.git","branch":"main","path":"apps/web"}]'
-    ;;
   network)
     printf '[{"server":"prod","networks":[]}]'
     ;;
@@ -253,8 +250,8 @@ esac`)
 	if err != nil {
 		t.Fatalf("AppSettings error: %v", err)
 	}
-	if settings.Follow.Path != "apps/web" {
-		t.Fatalf("Follow = %+v", settings.Follow)
+	if settings.Password.Enabled || len(settings.Errors) > 0 {
+		t.Fatalf("settings = %+v", settings)
 	}
 
 	backups := store.AppBackups(context.Background(), "prod", "shop", true)

@@ -33,7 +33,7 @@ func populatedRenderModel() *model {
 	}
 	m.appSettings[m.selected] = &subCache[state.AppSettings]{
 		loaded: true,
-		value:  state.AppSettings{Follow: state.FollowView{Repo: "org/umami", Branch: "main"}},
+		value:  state.AppSettings{Password: state.PasswordView{Enabled: true, User: "owner"}},
 	}
 	m.serverTop[m.selectedServer] = &subCache[state.ServerTopView]{
 		loaded: true,

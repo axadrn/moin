@@ -412,12 +412,12 @@ func TestPartialRoutes(t *testing.T) {
 		path string
 		docs string
 	}{
-		{"/partials/apps/alpha/web?tab=overview&body=1", "/docs/deploy"},
-		{"/partials/apps/alpha/web?tab=env&body=1", "/docs/deploy#env-vars"},
-		{"/partials/apps/alpha/web?tab=domains&body=1", "/docs/deploy#domains"},
+		{"/partials/apps/alpha/web?tab=overview&body=1", "/docs/apps"},
+		{"/partials/apps/alpha/web?tab=env&body=1", "/docs/apps#env-vars"},
+		{"/partials/apps/alpha/web?tab=domains&body=1", "/docs/apps#domains"},
 		{"/partials/apps/alpha/web?tab=backups&body=1", "/docs/backups"},
-		{"/partials/apps/alpha/web?tab=deploys&body=1", "/docs/deploy#every-deploy"},
-		{"/partials/apps/alpha/web?tab=settings&body=1", "/docs/deploy#password"},
+		{"/partials/apps/alpha/web?tab=deploys&body=1", "/docs/apps#every-deploy"},
+		{"/partials/apps/alpha/web?tab=settings&body=1", "/docs/deploy#every-field"},
 		{"/partials/servers/alpha?tab=overview&body=1", "/docs/security"},
 		{"/partials/servers/alpha?tab=top&body=1", "/docs/cli"},
 		{"/partials/servers/alpha?tab=history&body=1", "/docs/teams"},
@@ -481,10 +481,9 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 
 	var appSettingsBuf bytes.Buffer
 	if err := ui.AppSubTabBody(ui.AppPaneProps{
-		App: model.AppView{Server: "alpha", Name: "web", Running: true, Origin: "follows main"},
+		App: model.AppView{Server: "alpha", Name: "web", Running: true, Origin: "follows main", Problem: "ssh key denied", Setup: []model.SetupFact{{Name: "Build", Value: "dockerfile · Dockerfile"}}},
 		Tab: "settings",
 		Settings: model.AppSettings{
-			Follow:   model.FollowView{Repo: "git@github.com:you/app.git", Branch: "main", Path: "apps/web"},
 			Networks: []model.NetworkView{{Name: "shared"}},
 		},
 	}).Render(context.Background(), &appSettingsBuf); err != nil {
@@ -492,9 +491,10 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 	}
 	settingsHTML := appSettingsBuf.String()
 	for _, want := range []string{
-		"main · git@github.com:you/app.git (apps/web)",
+		"dockerfile · Dockerfile",
+		"ssh key denied",
 		"shared",
-		"Edit follow in " + build.Name + ".yml and deploy.",
+		"Edit " + build.Name + ".yml, commit and deploy to change it.",
 		"Edit networks in " + build.Name + ".yml and deploy.",
 	} {
 		if !strings.Contains(settingsHTML, want) {
@@ -988,9 +988,8 @@ func TestKinderbuchCopyAndJSParity(t *testing.T) {
 	}
 	catalogHTML := catalogBuf.String()
 	for _, want := range []string{
-		build.Name + " init --catalog ghost",
-		build.Name + " init --catalog umami",
-		`data-copy="` + build.Name + ` init --catalog ghost"`,
+		`[&#34;init&#34;,&#34;--catalog&#34;,&#34;ghost&#34;]`,
+		`[&#34;init&#34;,&#34;--catalog&#34;,&#34;umami&#34;]`,
 		"data-catalog-list",
 	} {
 		if !strings.Contains(catalogHTML, want) {

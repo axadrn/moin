@@ -7,14 +7,22 @@ description: What shipped in moin, newest first.
 
 December 28, 2026
 
-**In short:** moin had grown too big and too hard to see through. `v2.0.0` removes the bloat and moves declarative app configuration into a committed `moin.yml` file in your repo. Every native Linux, SSH, Docker, Traefik, and nftables command moin runs is now documented openly in [What moin runs](/docs/what-moin-runs).
+**In short:** One `moin.yml` in your repo now says how your app is built, where it runs, and when it deploys. Nothing is guessed, and your whole server fits in Git. Every command moin runs is documented in [What moin runs](/docs/what-moin-runs).
 
 ### New
-- **Declarative `moin.yml` manifest**: Define `app`, `server`, `domains`, `service_domains`, `backups`, `keep`, `files`, `networks`, `follow`, and `image` in git so `moin app deploy` needs zero flags and every deploy stays reproducible.
-- **`moin init` wizard and catalog scaffolder**: Create or edit `moin.yml` interactively in any repo, or run `moin init --catalog <name>` to write `moin.yml` and a plain `compose.yml` for a ready developer app.
+- **One `moin.yml` per app**: `moin init` asks for everything and writes it. Every line that applies must be there, and a deploy stops and names what is missing. [Every field](/docs/deploy#every-field)
+- **You pick the build**: `railpack`, `dockerfile`, `compose`, or `image`. moin never falls back to another one. [Which build](/docs/deploy#which-build)
+- **Volumes without a compose file**: Name the folders that survive a deploy right in `moin.yml`. [Volumes](/docs/apps#volumes)
+- **Deploy on a version tag**: `follow` takes a branch or a tag like `v*`. Your server looks for new commits every 15 seconds. [Auto-deploy](/docs/deploy#auto-deploy)
+- **Images from your CI**: Write `${MOIN_COMMIT}` into the image name. The server waits until your CI has pushed the image of that commit. Code, `compose.yml`, `moin.yml`, and image always belong together. [Image from your CI](/docs/deploy#image-from-your-ci) (#433)
+- **Environments**: Add a `moin.staging.yml`, `moin.dev.yml`, or `moin.test.yml`. Each gets its own domain, database, and secrets. [Environments](/docs/deploy#environments)
+- **Many apps at once**: `moin app deploy` finds every app in your folder and asks which one. `--all` deploys them all. [Many apps in one repo](/docs/deploy#many-apps-in-one-repo)
+- **Set up and deploy everywhere**: The TUI and `moin web` run `moin init` and `moin app deploy` for the folder you started them in, and show what applies to each app: build, file, volumes, branch or tag, and commit.
 - **Ordered `domains` 301 redirects**: Listing both apex and `www` in `domains` now redirects automatically with 301 toward whichever domain you put first (`example.com` to `www.example.com`, or `www.example.com` to `example.com`).
 
 ### Changed
+- **`env_file: .env` works**: `compose.yml` runs as it is. `${NAME}` gets that value from `moin env`, and `env_file: .env` gets all of them. A variable without a value stops the deploy.
+- **Railpack builds stay the same**: The deploy stops when your repo does not say which language version it needs, and shows the lines to add.
 - **Clear developer language across site and docs**: Site and docs now name Linux VPS providers, SSH, Docker, Railpack, Traefik, nftables, S3, and all 6 supported database engines (SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse) directly.
 - **Visible `what-moin-runs` docs**: [What moin runs](/docs/what-moin-runs) is now linked in the main Docs navigation so you can inspect every underlying command moin executes on your computer and server.
 - **Curated developer catalog**: Narrowed the catalog to 8 developer apps (Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, and Infisical) in a flat list with no categories, scaffolded as standard `compose.yml` files.
@@ -25,7 +33,7 @@ December 28, 2026
 - **`backups: off` is shown as off**: `moin backup`, the TUI, and `moin web` no longer show a schedule for an app whose backups are off.
 - **Follow keeps your manifest file**: An app deployed with `--file moin.staging.yml` keeps using that file on every push.
 - **No deploy without your volumes**: `moin app deploy` stops when `compose.yml` has uncommitted changes, so an app never goes live without the volumes you just added.
-- **No surprise with `follow:`**: `moin app deploy` stops when the branch in `follow:` does not have your commit yet. An app with `follow.image` now deploys that image, not a build of your source.
+- **No surprise with `follow:`**: `moin app deploy` stops when the branch in `follow:` does not have your commit yet.
 - **`moin.yml` survives a crash**: Domains, networks, and `follow` are saved together with the new version, and the backup schedule is applied even when the server restarts in the middle of a deploy.
 - **A domain belongs to one app**: When two apps deploy the same domain at the same time, the second deploy fails and its old version keeps running.
 - **Your own Docker networks stay**: A failed deploy no longer removes a network that moin did not create.
@@ -38,6 +46,7 @@ December 28, 2026
 - **Pinned Traefik to `traefik:v3.8.3`**: Servers now pull `traefik:v3.8.3` on `moin update` so they receive security patches instead of staying stuck on an end-of-life `v3.6` image.
 
 ### Removed
+- **Following an image tag**: `moin app deploy --image` and `follow` on an image are gone. Use `build: image` with `follow` on your repo.
 - **`moin server create`**: Create your VPS directly at Hetzner, DigitalOcean, Vultr, Linode, Scaleway, UpCloud, or any 64-bit Linux host, then run `moin server add <user@host>`.
 - **`moin preview`**: Branch preview deploys are removed; deploy staging or review environments with a separate manifest and `moin app deploy --file moin.staging.yml`.
 - **`moin app sql`**: Removed in favor of running native database clients with `moin app exec --app <app> --server <server> -- <command>`.
@@ -49,9 +58,10 @@ December 28, 2026
 
 ### Upgrade
 1. Run `moin update` on your computer to upgrade the CLI and every server (including the `traefik:v3.8.3` proxy update).
-2. Run `moin init` inside each app repository to generate `moin.yml`, review any custom `domains`, `networks`, `follow`, `backups`, `keep`, or `files` settings, and commit `moin.yml` to git.
-3. Run `moin app deploy` in each app repository so each server syncs with your committed `moin.yml`. For an app that follows a git branch, push the commit instead and the server deploys it. A deploy without `moin.yml` in the commit stops with an error.
-4. Did you install an app from the old catalog? It has no repository yet. Make a folder, run `moin init --catalog <name> --app <app> --server <server>`, compare `compose.yml` with `moin app compose --app <app> --server <server>`, keep the volumes and image version it has now, commit, and run `moin app deploy --force`.
+2. Run `moin init` in the folder of each app. Use the app name and server it has now. For `volumes`, `domains`, `networks`, and `follow`, take over what `moin app compose`, `moin domain`, `moin network`, and `moin follow` show. For an app without a compose file that kept data in `/data`, write `./data:/data`.
+3. Commit `moin.yml` and run `moin app deploy` once per app, also when the app follows a branch. Until then the running version stays live, and the server does not deploy new commits of it.
+4. An app that followed an image: set `build: image` with `image: ghcr.io/you/shop:${MOIN_COMMIT}`, and let your CI push the image with the full commit ID as its tag.
+5. An app from the old catalog has no repository yet. Run `moin init --catalog <name> --app <app> --server <server>`, compare `compose.yml` with `moin app compose --app <app> --server <server>`, keep the volumes and the image version it has now, commit, and run `moin app deploy --app <app> --force`.
 
 ## v1.0.0
 

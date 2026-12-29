@@ -22,6 +22,7 @@ templ Home() {
 			<div class="moin-surface">
 				<div class="moin-page">
 					@HomeFeatures()
+					@HomeStack()
 				</div>
 			</div>
 			<div class="moin-surface">
@@ -131,7 +132,7 @@ var homeDeploy = []components.TerminalLine{
 	{Kind: "prompt", Text: "$ " + build.Name + " init"},
 	{Kind: "prompt", Text: "$ git add " + build.Name + ".yml && git commit -m 'add " + build.Name + ".yml'"},
 	{Kind: "prompt", Text: "$ " + build.Name + " app deploy"},
-	{Kind: "step", Text: "→ building with Docker Compose / Dockerfile / Railpack"},
+	{Kind: "step", Text: "→ building v1 on prod-01 with Railpack"},
 	{Kind: "step", Text: "→ zero-downtime swap · health check passed · Traefik HTTPS ready"},
 	{Kind: "done", Text: "✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io"},
 	{Kind: "prompt", Text: "$ " + build.Name + " backup set --server prod-01 --bucket my-s3-bucket"},
@@ -148,26 +149,46 @@ type homeFeature struct {
 var homeFeatures = []homeFeature{
 	{"Deploys & Rollbacks", "Zero downtime. One command to go back.", "/docs/deploy"},
 	{"Backups & Restores", "Encrypted every hour. Test-restored every day.", "/docs/backups"},
-	{"Domains & HTTPS", "Add a domain. The certificate comes by itself.", "/docs/deploy#domains"},
+	{"Domains & HTTPS", "Add a domain. The certificate comes by itself.", "/docs/apps#domains"},
 	{"Databases & Volumes", "Postgres, MySQL, SQLite, MongoDB and more.", "/docs/backups#databases"},
 	{"Firewall & Private SSH", "Close port 22. Get in over Tailscale.", "/docs/security#close-ssh"},
 	{"Alerts & Checks", "Telegram, Slack, Discord, email or webhook.", "/docs/cli#alert"},
-	{"Git Push & Auto-Deploy", "Push to a branch. Your server deploys it.", "/docs/deploy#deploy-from-ci"},
-	{"Secrets & Env Vars", "Root-only on your server. Never in Git.", "/docs/deploy#env-vars"},
+	{"Git Push & Auto-Deploy", "Push a branch or a tag. Your server deploys it.", "/docs/deploy#auto-deploy"},
+	{"Secrets & Env Vars", "Root-only on your server. Never in Git.", "/docs/apps#env-vars"},
 	{"Logs & Live Stats", "CPU, memory, disk and logs in your terminal.", "/docs/interfaces#live-stats-and-history"},
 }
 
 templ HomeFeatures() {
 	<section class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Everything your app needs. One command away."})
-		<div class="moin-features">
-			for _, feature := range homeFeatures {
-				<a class="moin-feature" href={ templ.SafeURL(feature.Href) }>
-					<h3 class="moin-feature-title">{ feature.Title }<span class="moin-muted" aria-hidden="true">→</span></h3>
-					<p class="moin-text moin-muted">{ feature.Line }</p>
-				</a>
-			}
-		</div>
+		@homeFeatureGrid(homeFeatures)
+	</section>
+}
+
+templ homeFeatureGrid(features []homeFeature) {
+	<div class="moin-features">
+		for _, feature := range features {
+			<a class="moin-feature" href={ templ.SafeURL(feature.Href) }>
+				<h3 class="moin-feature-title">{ feature.Title }<span class="moin-muted" aria-hidden="true">→</span></h3>
+				<p class="moin-text moin-muted">{ feature.Line }</p>
+			</a>
+		}
+	</div>
+}
+
+var homeStack = []homeFeature{
+	{"Railpack", "Node.js, Bun, Python, PHP, Go, Ruby, Java, Vite and more. No Dockerfile needed.", "/docs/deploy#railpack"},
+	{"Dockerfile", "You have one? Your server builds it.", "/docs/deploy#dockerfile"},
+	{"Docker Compose", "Databases and workers. Your compose.yml runs as it is.", "/docs/deploy#compose-with-postgres"},
+	{"Image from your CI", "Your CI builds and tests. Your server pulls the image.", "/docs/deploy#image-from-your-ci"},
+	{"Many environments", "Staging, dev, test. Same code, same repo.", "/docs/deploy#environments"},
+	{"Your whole server in Git", "One folder per app. New server? Deploy them all.", "/docs/deploy#many-apps-in-one-repo"},
+}
+
+templ HomeStack() {
+	<section class="moin-band">
+		@components.BandHead(components.BandHeadProps{Title: "Any stack.", Line: "If it runs in Docker, it runs on " + build.Name + "."})
+		@homeFeatureGrid(homeStack)
 	</section>
 }
 
@@ -257,7 +278,7 @@ templ HomeLoseNothing() {
 						<span class="moin-step-num moin-small moin-mono moin-muted">01</span>
 						<div class="moin-stack" data-gap="1">
 							<h3 class="moin-heading">Explicit volumes</h3>
-							<p class="moin-text moin-muted">Data persists in <code>compose.yml</code> volumes. Zero hidden mounts.</p>
+							<p class="moin-text moin-muted">You name every folder that stays. Zero hidden mounts.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">

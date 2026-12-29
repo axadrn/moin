@@ -3,7 +3,7 @@ title: "FAQ"
 nav: "FAQ"
 description: "Direct technical answers about moin, Linux VPS requirements, security, declarative moin.yml deploys, S3 backups, moin cloud, and licensing."
 group: "Docs"
-order: 13
+order: 14
 ---
 
 ## moin
@@ -11,6 +11,14 @@ order: 13
 ### What is moin?
 
 A single open-source Go binary that deploys Docker, Docker Compose, and Railpack apps to any Linux VPS over SSH, encrypts database and file backups to S3, and restores a backup into a throwaway container every day to prove recovery works.
+
+### Does moin support my stack?
+
+If it runs in Docker, it runs on moin. With `build: railpack` you need no Dockerfile for Node.js, Bun, Deno, Python, PHP, Go, Ruby, Java, Rust, .NET, Elixir, or a static site. For everything else, bring a `Dockerfile`, a `compose.yml`, or a finished image. See [Which build](/docs/deploy#which-build).
+
+### Can I have staging, dev, and test?
+
+Yes. Add a `moin.staging.yml` next to `moin.yml`. It is the same code with its own domain, database, and secrets. See [Environments](/docs/deploy#environments).
 
 ### My coding agent can write Docker Compose and Caddy. Why use moin?
 
@@ -52,7 +60,7 @@ moin (`/mɔɪn/`) is Hamburg for hello, at any hour. Hamburg is a container port
 
 ### Do I need Docker on my computer?
 
-No. `moin server add` installs Docker 28+ on your Linux VPS automatically. Local Docker is only needed if you push an unpushed local image with `moin app deploy --image my-app:dev`.
+No. `moin server add` installs Docker 28+ on your Linux VPS automatically, and your server builds the app.
 
 ### Which Linux VPS providers work?
 
@@ -60,7 +68,7 @@ Any 64-bit Linux VPS (x86_64 or arm64, Ubuntu or Debian recommended) reachable o
 
 ### Does moin build on third-party servers?
 
-No. Your committed git source streams directly from your computer to your VPS over SSH and builds locally on your server.
+No. Your code goes from your computer or your Git host to your server, and the server builds it. Or your own CI builds the image and your server pulls it. See [Image from your CI](/docs/deploy#image-from-your-ci).
 
 ### Do I need a domain to start?
 
@@ -72,7 +80,7 @@ On your VPS under `/var/lib/moin/apps/<app>/volumes` (bind mounts) and `/var/lib
 
 ### Do env or password changes restart my app?
 
-No. `moin env set` and `moin password set` save immediately and show a pending-changes indicator until you run `moin app restart`. Changes in `moin.yml` (`domains`, `networks`, `backups`, `files`, `follow`) apply directly on `moin app deploy`. See [Pending changes](/docs/deploy#pending-changes).
+No. `moin env set` and `moin password set` save immediately and show a pending-changes indicator until you run `moin app restart`. Changes in `moin.yml` (`domains`, `networks`, `backups`, `files`, `follow`) apply directly on `moin app deploy`. See [Pending changes](/docs/apps#pending-changes).
 
 ### Does my server auto-update?
 

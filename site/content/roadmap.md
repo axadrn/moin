@@ -7,9 +7,9 @@ What moin does today, and what comes later. No dates.
 
 ## Now
 
-- **Declarative `moin.yml` + `moin init`**: Put `app`, `server`, `domains` (with ordered `www`/apex 301 redirects), `service_domains`, `backups`, `keep`, `files`, `networks`, `follow`, and `image` in git. Scaffold new repos or catalog apps with `moin init`, then deploy with zero flags using `moin app deploy`. [Configuration](/docs/config)
-- **Zero-downtime deploys over SSH**: Start the new Docker container beside the old one, switch Traefik once healthy, drain open requests, and stop the old one. Build with `compose.yml`, a `Dockerfile`, or Railpack, or deploy a registry/local container image. A failed deploy keeps the last good version live. [Deploy](/docs/deploy)
-- **Git and image auto-deploys**: Set `follow:` in `moin.yml` to deploy every push to a git branch (including monorepo subfolders with `path:`) or whenever a CI-pushed container image digest changes. [Deploy from CI](/docs/deploy#deploy-from-ci)
+- **One `moin.yml` per app**: How it is built, where it runs, and when it deploys, in Git. `moin init` asks for everything. Add `moin.staging.yml` for another environment. [Deploy](/docs/deploy)
+- **Zero-downtime deploys over SSH**: Start the new Docker container beside the old one, switch Traefik once healthy, drain open requests, and stop the old one. Build with Railpack, a `Dockerfile`, or `compose.yml`, or run an image from your CI. A failed deploy keeps the last good version live. [Deploy](/docs/deploy)
+- **Auto-deploy**: Your server deploys every push to a branch or every new version tag, and waits for the image of your CI. [Auto-deploy](/docs/deploy#auto-deploy)
 - **Backups tested every day**: Post-quantum encrypted (`age` `ML-KEM-768` + `X25519`) backups of SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse to your own S3 bucket and/or `moin cloud`, restored daily to prove they work. Plus opt-in encrypted app files and volumes (`files: true` in `moin.yml`) and hourly encrypted backups of each server's audit log and backup history. [Backups](/docs/backups)
 - **moin cloud**: 1-minute external domain checks with 24h, 7d, 30d, and 90d uptime, server offline alerts, and un-deletable off-site backups. [moin cloud](/docs/cloud)
 - **Live metrics and audit log**: `moin top` for live CPU, load, memory, and disk, and `moin history` for who changed what on every server. [CLI](/docs/cli)

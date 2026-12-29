@@ -3,87 +3,319 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/axadrn/moin/internal/alert"
+	"github.com/axadrn/moin/internal/dotenv"
+	"github.com/axadrn/moin/protocol"
 )
 
-type fakeFollower struct {
-	head     string
-	readFail error
-	fail     error
+type followTest struct {
+	*follower
+	repo     testRepo
 	deployed []string
 	alerts   []alert.Message
+	images   map[string]bool
+	fail     error
+	clock    time.Time
 }
 
-func (fake *fakeFollower) follower() *follower {
-	return &follower{
-		head: func(context.Context, Follow) (string, error) { return fake.head, fake.readFail },
-		deploy: func(_ context.Context, f Follow) (followDeploy, error) {
-			fake.deployed = append(fake.deployed, fake.head)
-			return followDeploy{tried: fake.head}, fake.fail
-		},
-		alert: func(_ context.Context, message alert.Message) { fake.alerts = append(fake.alerts, message) },
+func newFollowTest(t *testing.T, follow Follow) *followTest {
+	t.Helper()
+	a := newApps(t.TempDir())
+	repo := newTestRepo(t)
+	follow.Repo = repo.url()
+	if err := writeState(a.appFile("shop"), App{Current: 1, Follow: &follow}); err != nil {
+		t.Fatal(err)
+	}
+	ft := &followTest{follower: newFollower(a, newBackups(a), io.Discard), repo: repo, images: map[string]bool{}, clock: time.Unix(1_800_000_000, 0)}
+	ft.gitProtocol = "file"
+	ft.now = func() time.Time { return ft.clock }
+	ft.follower.alert = func(_ context.Context, message alert.Message) { ft.alerts = append(ft.alerts, message) }
+	ft.imageThere = func(_ context.Context, image string) error {
+		if ft.images[image] {
+			return nil
+		}
+		return errors.New("HTTP 404")
+	}
+	ft.runDeploy = func(_ context.Context, start protocol.DeployStart) (Result, error) {
+		ft.deployed = append(ft.deployed, archiveCommit(start.SourceFile))
+		return Result{Deploy: 2}, ft.fail
+	}
+	return ft
+}
+
+func (ft *followTest) next(t *testing.T) Follow {
+	t.Helper()
+	ft.round(t.Context())
+	ft.visits.Wait()
+	f, ok := ft.apps.following("shop")
+	if !ok {
+		t.Fatal("shop follows nothing")
+	}
+	return f
+}
+
+func (ft *followTest) wantDeployed(t *testing.T, want ...string) {
+	t.Helper()
+	if !slices.Equal(ft.deployed, want) {
+		t.Fatalf("deployed %v, want %v", ft.deployed, want)
 	}
 }
+
+const imageManifest = `app: shop
+server: prod
+build: image
+image: ghcr.io/you/shop:${MOIN_COMMIT}
+volumes: []
+domains: []
+backups: off
+follow: off
+`
+
+const composeManifest = `app: shop
+server: prod
+build: compose
+build_file: compose.yml
+domains: []
+backups: off
+follow: off
+`
 
 func TestFollowReadsOnlyOverSSH(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	repo := t.TempDir()
-	command := exec.Command("git", "init", "-q", "-b", "main", repo)
-	if out, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("git init: %s", out)
-	}
-	a := newApps(t.TempDir())
-	fw := newFollower(a, newBackups(a))
-	_, err := fw.head(t.Context(), Follow{App: "shop", Repo: "file://" + repo, Branch: "main"})
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.gitProtocol = ""
+	ft.repo.write("a", "1")
+	ft.repo.commit("one")
+	_, err := ft.head(t.Context(), Follow{App: "shop", Repo: ft.repo.url(), Branch: "main"})
 	if err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Fatalf("a file:// repo: %v", err)
 	}
 }
 
-func TestFollowRoundSavesUnderTheLock(t *testing.T) {
-	a := newApps(t.TempDir())
-	branch := &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main"}
-	if err := writeState(a.appFile("shop"), App{Current: 1, Follow: branch}); err != nil {
-		t.Fatal(err)
+func TestFollowDeploysEachNewCommitOfTheBranchOnce(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("a", "1")
+	one := ft.repo.commit("one")
+	ft.next(t)
+	ft.next(t)
+	ft.wantDeployed(t, one)
+	ft.repo.git("checkout", "-q", "-b", "feature")
+	ft.repo.write("a", "other branch")
+	ft.repo.commit("feature")
+	ft.next(t)
+	ft.wantDeployed(t, one)
+	ft.repo.git("checkout", "-q", "main")
+	ft.repo.write("a", "2")
+	two := ft.repo.commit("two")
+	ft.next(t)
+	ft.wantDeployed(t, one, two)
+}
+
+func TestFollowDoesNotRepeatAFailedCommit(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.fail = errors.New("the build broke")
+	ft.repo.write("a", "1")
+	one := ft.repo.commit("one")
+	ft.next(t)
+	f := ft.next(t)
+	ft.wantDeployed(t, one)
+	if len(ft.alerts) != 1 || f.Problem == "" {
+		t.Fatalf("alerts = %+v, problem = %q, want one alert", ft.alerts, f.Problem)
 	}
-	change := func(edit func(*App)) {
-		unlock, err := a.lockApp("shop")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer unlock()
-		if err := a.change("shop", func(state *App) error { edit(state); return nil }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	fake := &fakeFollower{head: "aaa1111"}
-	fw := fake.follower()
-	fw.apps = a
-	fw.deploy = func(context.Context, Follow) (followDeploy, error) {
-		change(func(state *App) { state.Current = 2 })
-		return followDeploy{tried: fake.head}, nil
-	}
-	fw.round(t.Context())
-	state, _ := a.load("shop")
-	if state.Current != 2 || state.Follow == nil || state.Follow.Commit != "aaa1111" || state.Follow.Branch != "main" {
-		t.Fatalf("after the round: %+v %+v", state, state.Follow)
+}
+
+func TestFollowTagDeploysOnlyHigherVersions(t *testing.T) {
+	ft := newFollowTest(t, Follow{Tag: "v*"})
+	ft.repo.write("a", "1")
+	one := ft.repo.commit("one")
+	ft.repo.git("tag", "v1.9")
+	ft.next(t)
+	ft.wantDeployed(t, one)
+
+	ft.repo.write("a", "2")
+	two := ft.repo.commit("two")
+	ft.next(t)
+	ft.wantDeployed(t, one)
+	ft.repo.git("tag", "-a", "v1.10", "-m", "annotated")
+	f := ft.next(t)
+	ft.wantDeployed(t, one, two)
+	if f.Version != "v1.10" || f.Commit != two {
+		t.Fatalf("follow = %+v, want v1.10 at %s", f, two)
 	}
 
-	fake.head = "bbb2222"
-	fw.deploy = func(context.Context, Follow) (followDeploy, error) {
-		change(func(state *App) { state.Follow = &Follow{Image: "ghcr.io/ada/shop:main"} })
-		return followDeploy{tried: fake.head}, nil
+	ft.repo.write("a", "3")
+	ft.repo.commit("three")
+	for _, tag := range []string{"v2.0.0-rc.1", "v1.9.9", "nightly", "v"} {
+		ft.repo.git("tag", tag)
 	}
-	fw.round(t.Context())
-	state, _ = a.load("shop")
-	if state.Follow == nil || *state.Follow != (Follow{Image: "ghcr.io/ada/shop:main"}) {
-		t.Fatalf("the round overwrote the new follow: %+v", state.Follow)
+	ft.next(t)
+	ft.wantDeployed(t, one, two)
+
+	ft.repo.git("tag", "-f", "v1.10")
+	ft.next(t)
+	ft.repo.git("tag", "-d", "v1.10")
+	f = ft.next(t)
+	ft.wantDeployed(t, one, two)
+	if f.Version != "v1.10" || len(ft.alerts) != 0 {
+		t.Fatalf("a moved and a deleted tag changed %+v, alerts %+v", f, ft.alerts)
+	}
+}
+
+func TestFollowTagTakesTheFirstDeployByHandAsItsVersion(t *testing.T) {
+	ft := newFollowTest(t, Follow{Tag: "v*"})
+	ft.repo.write("a", "1")
+	one := ft.repo.commit("one")
+	ft.repo.git("tag", "v1.0.0")
+	if err := ft.apps.change("shop", func(state *App) error { state.Follow.Commit = one; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if f := ft.next(t); f.Version != "v1.0.0" {
+		t.Fatalf("version = %q, want v1.0.0", f.Version)
+	}
+	ft.wantDeployed(t)
+}
+
+func TestFollowWaitsForTheImageOfTheCommit(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("moin.yml", imageManifest)
+	one := ft.repo.commit("one")
+	f := ft.next(t)
+	if want := "ghcr.io/you/shop:" + one; f.Waiting.Image != want || f.Waiting.Reason != "HTTP 404" {
+		t.Fatalf("waiting = %+v, want %s", f.Waiting, want)
+	}
+	ft.next(t)
+	ft.wantDeployed(t)
+	if len(ft.alerts) != 0 || len(ft.apps.deploys("shop")) != 0 {
+		t.Fatalf("waiting alerted %+v or left deploys %v", ft.alerts, ft.apps.deploys("shop"))
+	}
+	ft.images["ghcr.io/you/shop:"+one] = true
+	f = ft.next(t)
+	ft.wantDeployed(t, one)
+	if f.Waiting != (Waiting{}) {
+		t.Fatalf("still waiting after the deploy: %+v", f.Waiting)
+	}
+}
+
+func TestFollowWaitsForEveryImageOfTheCompose(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("moin.yml", composeManifest)
+	ft.repo.write("compose.yml", "services:\n  api:\n    image: ghcr.io/${OWNER}/api:$MOIN_COMMIT\n  db:\n    image: postgres:18\n  worker:\n    image: ghcr.io/you/worker:${MOIN_COMMIT}\n")
+	if err := os.WriteFile(ft.apps.envFile("shop"), []byte(dotenv.Format(map[string]string{"OWNER": "you"})), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	one := ft.repo.commit("one")
+	if f := ft.next(t); f.Waiting.Image != "ghcr.io/you/api:"+one {
+		t.Fatalf("waiting = %+v, want the image of api", f.Waiting)
+	}
+	ft.images["ghcr.io/you/api:"+one] = true
+	if f := ft.next(t); f.Waiting.Image != "ghcr.io/you/worker:"+one {
+		t.Fatalf("waiting = %+v, want the image of worker", f.Waiting)
+	}
+	ft.images["ghcr.io/you/worker:"+one] = true
+	ft.next(t)
+	ft.wantDeployed(t, one)
+}
+
+func TestFollowAlertsOnceWhenTheImageNeverComes(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("moin.yml", imageManifest)
+	ft.repo.commit("one")
+	ft.next(t)
+	ft.clock = ft.clock.Add(29 * time.Minute)
+	ft.next(t)
+	if len(ft.alerts) != 0 {
+		t.Fatalf("alerted after 29 minutes: %+v", ft.alerts)
+	}
+	ft.repo.write("a", "2")
+	two := ft.repo.commit("two")
+	ft.next(t)
+	ft.clock = ft.clock.Add(2 * time.Minute)
+	ft.next(t)
+	ft.next(t)
+	if len(ft.alerts) != 1 || !strings.Contains(ft.alerts[0].Text, two) {
+		t.Fatalf("alerts = %+v, want one about %s", ft.alerts, two)
+	}
+	ft.images["ghcr.io/you/shop:"+two] = true
+	ft.next(t)
+	ft.wantDeployed(t, two)
+	if len(ft.alerts) != 2 || !ft.alerts[1].OK {
+		t.Fatalf("alerts = %+v, want it over", ft.alerts)
+	}
+}
+
+func TestFollowLongBuildDoesNotHoldUpOtherApps(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("a", "1")
+	ft.repo.commit("one")
+	started, release := make(chan string, 8), make(chan struct{})
+	ft.runDeploy = func(_ context.Context, start protocol.DeployStart) (Result, error) {
+		started <- start.App
+		if start.App == "shop" {
+			<-release
+		}
+		return Result{Deploy: 2}, nil
+	}
+	ft.round(t.Context())
+	if app := <-started; app != "shop" {
+		t.Fatalf("started %s first", app)
+	}
+	if err := writeState(ft.apps.appFile("blog"), App{Current: 1, Follow: &Follow{Repo: ft.repo.url(), Branch: "main"}}); err != nil {
+		t.Fatal(err)
+	}
+	ft.round(t.Context())
+	if app := <-started; app != "blog" {
+		t.Fatalf("started %s, want blog while shop builds", app)
+	}
+	close(release)
+	ft.visits.Wait()
+	if len(started) != 0 {
+		t.Fatalf("shop was deployed twice")
+	}
+}
+
+func TestDeployFollowedRepeatsAFailedCommit(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.fail = errors.New("the build broke")
+	ft.repo.write("a", "1")
+	one := ft.repo.commit("one")
+	f := ft.next(t)
+	ft.fail = nil
+	next, _, err := ft.bring(t.Context(), f, followTarget{commit: one}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ft.wantDeployed(t, one, one)
+	if next.Problem != "" || len(ft.alerts) != 2 || !ft.alerts[1].OK {
+		t.Fatalf("problem = %q, alerts = %+v, want it over", next.Problem, ft.alerts)
+	}
+}
+
+func TestFollowSaveKeepsWhatChangedMeanwhile(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("a", "1")
+	ft.repo.commit("one")
+	other := Follow{Repo: "git@example.com:ada/other.git", Branch: "main"}
+	ft.runDeploy = func(context.Context, protocol.DeployStart) (Result, error) {
+		return Result{Deploy: 2}, ft.apps.change("shop", func(state *App) error {
+			state.Current, state.Follow = 2, &other
+			return nil
+		})
+	}
+	ft.next(t)
+	state, err := ft.apps.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Current != 2 || *state.Follow != other {
+		t.Fatalf("state = %+v %+v, want the new follow untouched", state, state.Follow)
 	}
 }
 
@@ -96,44 +328,34 @@ func TestValidBranch(t *testing.T) {
 }
 
 func TestFollowRoundSkipsStoppedApp(t *testing.T) {
-	a := newApps(t.TempDir())
-	branch := &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main"}
-	if err := writeState(a.appFile("shop"), App{Current: 1, Stopped: true, Follow: branch}); err != nil {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	if err := ft.apps.change("shop", func(state *App) error { state.Stopped = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	headCalls := 0
-	fake := &fakeFollower{head: "aaa1111"}
-	fw := fake.follower()
-	fw.apps = a
-	fw.head = func(context.Context, Follow) (string, error) {
-		headCalls++
-		return fake.head, nil
+	ft.head = func(context.Context, Follow) (followTarget, error) {
+		t.Error("asked the repo of a stopped app")
+		return followTarget{}, nil
 	}
-	fw.round(t.Context())
-	if headCalls != 0 || len(fake.deployed) != 0 || len(fake.alerts) != 0 {
-		t.Fatalf("stopped app was polled or deployed: heads=%d deploys=%v alerts=%+v", headCalls, fake.deployed, fake.alerts)
-	}
-	if !a.stoppedOnPurpose("shop") {
-		t.Fatal("stopped app lost Stopped flag")
-	}
+	ft.next(t)
+	ft.wantDeployed(t)
 }
 
 func TestFollowDeployAbortsWhenRemovedStoppedOrChanged(t *testing.T) {
 	orig := Follow{App: "shop", Repo: "git@example.com:ada/shop.git", Branch: "main", Path: "apps/web"}
-	cases := []struct {
-		name  string
-		state App
-	}{
-		{name: "removed", state: App{}},
-		{name: "stopped", state: App{Current: 1, Stopped: true, Follow: &Follow{Repo: orig.Repo, Branch: orig.Branch, Path: orig.Path}}},
-		{name: "changed branch", state: App{Current: 1, Follow: &Follow{Repo: orig.Repo, Branch: "release", Path: orig.Path}}},
-		{name: "changed path", state: App{Current: 1, Follow: &Follow{Repo: orig.Repo, Branch: orig.Branch, Path: "apps/api"}}},
-		{name: "switched to image", state: App{Current: 1, Follow: &Follow{Image: "ghcr.io/ada/shop:main"}}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	branch, folder, tag, done := orig, orig, orig, orig
+	branch.Branch, folder.Path, done.Commit = "release", "apps/api", "aaa1111"
+	tag.Branch, tag.Tag = "", "v*"
+	for name, before := range map[string]App{
+		"removed":          {},
+		"stopped":          {Current: 1, Stopped: true, Follow: &orig},
+		"changed branch":   {Current: 1, Follow: &branch},
+		"changed path":     {Current: 1, Follow: &folder},
+		"switched to tags": {Current: 1, Follow: &tag},
+		"already deployed": {Current: 1, Follow: &done},
+	} {
+		t.Run(name, func(t *testing.T) {
 			a := newApps(t.TempDir())
-			if err := writeState(a.appFile("shop"), tc.state); err != nil {
+			if err := writeState(a.appFile("shop"), before); err != nil {
 				t.Fatal(err)
 			}
 			start := a.newStart("shop")
@@ -145,20 +367,25 @@ func TestFollowDeployAbortsWhenRemovedStoppedOrChanged(t *testing.T) {
 			if got := a.deploys("shop"); len(got) != 0 {
 				t.Fatalf("aborted follow created deploy records: %v", got)
 			}
-			state, err := a.load("shop")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if state.Stopped != tc.state.Stopped {
-				t.Fatalf("Stopped = %v, want %v", state.Stopped, tc.state.Stopped)
-			}
 		})
 	}
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.fail = fmt.Errorf("deploy: %w", errFollowStopped)
+	ft.repo.write("a", "1")
+	ft.repo.commit("one")
+	if f := ft.next(t); f.Commit != "" || f.Problem != "" || len(ft.alerts) != 0 {
+		t.Fatalf("an aborted deploy changed %+v or alerted %+v", f, ft.alerts)
+	}
+}
 
-	fake := &fakeFollower{head: "bbb2222", fail: errFollowStopped}
-	fw := fake.follower()
-	got := fw.look(t.Context(), orig)
-	if got != orig || len(fake.alerts) != 0 {
-		t.Fatalf("look on errFollowStopped changed state or alerted: got=%+v alerts=%+v", got, fake.alerts)
+func TestFollowNeedsGit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	t.Setenv("PATH", t.TempDir())
+	f := ft.next(t)
+	if f.Problem == "" || len(ft.alerts) != 1 || !strings.Contains(ft.alerts[0].Text, "git is not installed") {
+		t.Fatalf("problem = %q, alerts = %+v", f.Problem, ft.alerts)
 	}
 }

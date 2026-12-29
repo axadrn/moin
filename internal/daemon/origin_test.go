@@ -8,7 +8,7 @@ func TestAppOriginNamesTheFollowedSource(t *testing.T) {
 		follow *Follow
 		want   string
 	}{
-		"image":    {&Follow{Image: "ghcr.io/you/shop:main"}, "follows ghcr.io/you/shop:main"},
+		"tag":      {&Follow{Repo: "git@github.com:you/shop.git", Tag: "v*"}, "follows tag v*"},
 		"branch":   {&Follow{Repo: "git@github.com:you/shop.git", Branch: "release"}, "follows release"},
 		"computer": {nil, "computer"},
 	}

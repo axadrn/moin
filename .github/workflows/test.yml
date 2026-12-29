@@ -66,7 +66,7 @@ jobs:
 
       - name: Test Docker safety
         run: |
-          go test -tags docker -count=1 -run '^(TestNoEnvValueLeaks|TestAppRoomRefused|TestEnvFileOutsideSource|TestEnvFileOfTheServer|TestBuildTagsRefused|TestEnvNeverReachesDocker|TestAppPassword)$' -v ./internal/daemon/ > "$RUNNER_TEMP/docker-safety.log" 2>&1 || { cat "$RUNNER_TEMP/docker-safety.log"; exit 1; }
+          go test -tags docker -count=1 -run '^(TestNoEnvValueLeaks|TestAppRoomRefused|TestEnvFileOutsideSource|TestEnvFileOfTheServer|TestBuildTagsRefused|TestEnvNeverReachesDocker|TestAppPassword|TestResolve.*)$' -v ./internal/daemon/ > "$RUNNER_TEMP/docker-safety.log" 2>&1 || { cat "$RUNNER_TEMP/docker-safety.log"; exit 1; }
           grep -- '--- PASS: TestNoEnvValueLeaks' "$RUNNER_TEMP/docker-safety.log"
           grep -- '--- PASS: TestAppRoomRefused' "$RUNNER_TEMP/docker-safety.log"
           grep -- '--- PASS: TestEnvFileOutsideSource' "$RUNNER_TEMP/docker-safety.log"
@@ -74,6 +74,7 @@ jobs:
           grep -- '--- PASS: TestBuildTagsRefused' "$RUNNER_TEMP/docker-safety.log"
           grep -- '--- PASS: TestEnvNeverReachesDocker' "$RUNNER_TEMP/docker-safety.log"
           grep -- '--- PASS: TestAppPassword' "$RUNNER_TEMP/docker-safety.log"
+          test "$(grep -c -- '^--- PASS: TestResolve' "$RUNNER_TEMP/docker-safety.log")" = "$(grep -c '^func TestResolve' internal/daemon/build_docker_test.go)"
 
   databases:
     runs-on: ubuntu-24.04

@@ -80,9 +80,11 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 		ServiceDomains: map[string][]string{"api": {"api.example.com"}},
 		Backups:        "daily",
 		Keep:           "30d",
-		Files:          true,
+		Files:          new(true),
 		Networks:       []string{"backend"},
-		Follow:         &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main", Path: "apps/web"},
+		Build:          protocol.BuildCompose,
+		BuildFile:      "deploy/compose.yml",
+		Follow:         &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"},
 	}
 	data, err := protocol.FormatManifest(initial)
 	if err != nil {
@@ -112,7 +114,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !got.Files {
+	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !*got.Files || got.BuildFile != "deploy/compose.yml" {
 		t.Fatalf("preserved scalar fields broken: %+v", got)
 	}
 	if len(got.Domains) != 1 || got.Domains[0] != "new.example.com" {
@@ -124,7 +126,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 	if len(got.Networks) != 1 || got.Networks[0] != "backend" {
 		t.Fatalf("networks lost: %+v", got.Networks)
 	}
-	if got.Follow == nil || got.Follow.Repo != "git@github.com:you/shop.git" || got.Follow.Branch != "main" || got.Follow.Path != "apps/web" {
+	if got.Follow == nil || got.Follow.Repo != "git@github.com:you/shop.git" || got.Follow.Branch != "main" {
 		t.Fatalf("follow lost: %+v", got.Follow)
 	}
 }
@@ -250,8 +252,17 @@ func TestInitInteractiveWithServerPicker(t *testing.T) {
 	enc := json.NewEncoder(&answers)
 	_ = enc.Encode(terminal.Answer{Text: "my-shop"})
 	_ = enc.Encode(terminal.Answer{Picked: 3})
+	_ = enc.Encode(terminal.Answer{Picked: 4})
+	_ = enc.Encode(terminal.Answer{Text: "ghcr.io/you/shop:${MOIN_COMMIT}"})
+	_ = enc.Encode(terminal.Answer{Text: "../out:/x"})
+	_ = enc.Encode(terminal.Answer{Text: "/app/data, cache:/cache"})
 	_ = enc.Encode(terminal.Answer{Text: "shop.example.com"})
 	_ = enc.Encode(terminal.Answer{Picked: 2})
+	_ = enc.Encode(terminal.Answer{Text: "30d"})
+	_ = enc.Encode(terminal.Answer{Picked: 1})
+	_ = enc.Encode(terminal.Answer{Picked: 3})
+	_ = enc.Encode(terminal.Answer{Text: "git@github.com:you/shop.git"})
+	_ = enc.Encode(terminal.Answer{Text: "v*"})
 
 	var asked bytes.Buffer
 	var out strings.Builder
@@ -266,15 +277,24 @@ func TestInitInteractiveWithServerPicker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := protocol.ParseManifest(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.App != "my-shop" || got.Server != "web-1" || got.Backups != "15m" {
-		t.Fatalf("manifest = %+v", got)
-	}
-	if len(got.Domains) != 1 || got.Domains[0] != "shop.example.com" {
-		t.Fatalf("domains = %v", got.Domains)
+	want := `app: my-shop
+server: web-1
+build: image
+image: ghcr.io/you/shop:${MOIN_COMMIT}
+volumes:
+  - ./data:/app/data
+  - cache:/cache
+domains:
+  - shop.example.com
+backups: 15m
+keep: 30d
+files: false
+follow:
+  repo: git@github.com:you/shop.git
+  tag: v*
+`
+	if string(raw) != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", raw, want)
 	}
 }
 
@@ -308,7 +328,7 @@ func TestInitCatalogHandlesAppURL(t *testing.T) {
 	}
 }
 
-func TestInitRejectsSymlinkAndConflictingComposeYaml(t *testing.T) {
+func TestInitRejectsSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "outside.yml")
 	if err := os.Symlink(outside, filepath.Join(dir, build.Name+".yml")); err != nil {
@@ -323,12 +343,12 @@ func TestInitRejectsSymlinkAndConflictingComposeYaml(t *testing.T) {
 	}
 
 	dir2 := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir2, "compose.yaml"), []byte("services:\n  web:\n    image: nginx\n"), 0o600); err != nil {
+	if err := os.Symlink(outside, filepath.Join(dir2, "compose.yml")); err != nil {
 		t.Fatal(err)
 	}
 	err = run(context.Background(), []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", dir2, "--yes", "--force"}, strings.NewReader(""), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "compose.yaml") {
-		t.Fatalf("expected compose.yaml conflict error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("expected the compose.yml symlink refused, got %v", err)
 	}
 }
 
@@ -360,7 +380,11 @@ func TestInitPrintsCommandsThatCommitEverything(t *testing.T) {
 			if err := run(t.Context(), []string{"init", "--app", "shop", "--server", "web-1", "--dir", dir, "--yes"}, strings.NewReader(""), &out); err != nil {
 				t.Fatal(err)
 			}
-			start := strings.Index(out.String(), "cd ")
+			first := "cd "
+			if test.repo {
+				first = "git add"
+			}
+			start := strings.Index(out.String(), first)
 			if start < 0 {
 				t.Fatalf("no commit command in:\n%s", out.String())
 			}
@@ -368,9 +392,13 @@ func TestInitPrintsCommandsThatCommitEverything(t *testing.T) {
 			if strings.Contains(line, "git init") == test.repo {
 				t.Errorf("git init in %q, repo %v", line, test.repo)
 			}
-			script := line + " && git status --porcelain && git ls-tree --name-only HEAD"
+			script := line + " && git status --porcelain && git ls-tree -r --name-only HEAD"
+			committed := ""
+			if test.repo {
+				committed = dir + "/"
+			}
 			got, err := exec.Command("sh", "-c", script).CombinedOutput()
-			if err != nil || !strings.HasSuffix(string(got), "compose.yml\n"+build.Name+".yml\n") {
+			if err != nil || !strings.HasSuffix(string(got), "compose.yml\n"+committed+build.Name+".yml\n") {
 				t.Fatalf("%s: %v\n%s", script, err, got)
 			}
 		})
@@ -388,5 +416,51 @@ func TestSecretLineMatchesTheSecretKind(t *testing.T) {
 		if got := secretLine(name, "shop", "web-1"); got != want+name+" --app shop --server web-1" {
 			t.Errorf("secretLine(%s) = %q", name, got)
 		}
+	}
+}
+
+func TestInitSuggestsWhatTheFolderHolds(t *testing.T) {
+	testComputer(t)
+	for file, want := range map[string]string{
+		"package.json":        "build: railpack\nvolumes: []\n",
+		"Dockerfile":          "build: dockerfile\nbuild_file: Dockerfile\nvolumes: []\n",
+		"docker-compose.yaml": "build: compose\nbuild_file: docker-compose.yaml\ndomains: []\n",
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, file), []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(t.Context(), []string{"init", "--app", "shop", "--server", "web-1", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		if body, _ := os.ReadFile(filepath.Join(dir, build.Name+".yml")); !strings.Contains(string(body), want) {
+			t.Errorf("%s: got\n%s\nwant\n%s", file, body, want)
+		}
+	}
+}
+
+func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
+	testComputer(t)
+	dir := t.TempDir()
+	writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{
+		App: "shop", Server: "web-1", Build: protocol.BuildCompose, BuildFile: "compose.yml", Domains: []string{"shop.example.com"},
+		ServiceDomains: map[string][]string{"api": {"api.example.com"}}, Backups: "hourly", Keep: "30d", Files: new(true),
+		Follow: &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Tag: "v*"},
+	})
+	live, _ := os.ReadFile(filepath.Join(dir, build.Name+".yml"))
+	args := []string{"init", "--file", build.Name + ".staging.yml", "--dir", dir, "--domain", "staging.example.com", "--repo", "git@github.com:you/shop.git", "--branch", "main", "--yes"}
+	if err := run(t.Context(), args, strings.NewReader(""), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := os.ReadFile(filepath.Join(dir, build.Name+".staging.yml"))
+	want := "app: shop-staging\nserver: web-1\nbuild: compose\nbuild_file: compose.yml\ndomains:\n  - staging.example.com\nbackups: hourly\nkeep: 30d\nfiles: true\nfollow:\n  repo: git@github.com:you/shop.git\n  branch: main\n"
+	if string(body) != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", body, want)
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, build.Name+".yml")); string(after) != string(live) {
+		t.Fatalf("the live manifest changed:\n%s", after)
+	}
+	if err := run(t.Context(), []string{"init", "--file", "staging.yml", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err == nil {
+		t.Fatal("a file name app deploy does not find was taken")
 	}
 }

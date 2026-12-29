@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -188,7 +189,7 @@ func (a *apps) checkFollowStillActive(app string, expected Follow) error {
 	if err != nil {
 		return err
 	}
-	if state.Stopped || !expected.sameTarget(state.Follow) {
+	if state.Stopped || !expected.sameTarget(state.Follow) || expected.Commit != state.Follow.Commit {
 		return errFollowStopped
 	}
 	return nil
@@ -265,7 +266,7 @@ func (a *apps) newDeploy(start protocol.DeployStart, record *recorder) (*deployR
 	}
 	dir := a.deployDir(start.App, start.Number)
 	kind := kindApply
-	if start.SourceFile != "" || start.Image != "" {
+	if start.SourceFile != "" {
 		kind = kindBuild
 	}
 	err = changeDeploy(dir, func(r *deployJSON) { r.Kind = kind })
@@ -295,10 +296,6 @@ func (a *apps) rollBack(ctx context.Context, d *deployRun) error {
 	if err != nil {
 		return err
 	}
-	if d.start.Image == "" {
-		d.start.Image = d.detected.Image
-	}
-	d.detected.Image = d.start.Image
 	err = copyIfThere(filepath.Join(old, ".env"), filepath.Join(d.dir, ".env"))
 	if err != nil {
 		return err
@@ -310,7 +307,6 @@ func (a *apps) rollBack(ctx context.Context, d *deployRun) error {
 }
 
 func (a *apps) prepareDeploy(ctx context.Context, d *deployRun) error {
-	pull := d.start.Image != "" && !isPinnedImage(d.start.App, d.start.Image)
 	var err error
 	if d.start.SourceFile != "" {
 		err = a.fetchSource(ctx, d)
@@ -323,12 +319,11 @@ func (a *apps) prepareDeploy(ctx context.Context, d *deployRun) error {
 	if err := saveJSON(filepath.Join(d.dir, "base.json"), d.config); err != nil {
 		return err
 	}
-	d.detected.Image = d.start.Image
 	err = a.writeCompose(ctx, d)
 	if err != nil {
 		return err
 	}
-	return a.build(ctx, d, pull)
+	return a.build(ctx, d)
 }
 
 func (a *apps) fetchSource(ctx context.Context, d *deployRun) error {
@@ -337,15 +332,37 @@ func (a *apps) fetchSource(ctx context.Context, d *deployRun) error {
 	if err != nil {
 		return err
 	}
-	err = copyIfThere(filepath.Join(src, ".env"), filepath.Join(d.dir, ".env"))
+	manifest, name, err := readManifest(src, d.start.Manifest)
 	if err != nil {
 		return err
 	}
-	d.config, d.detected, err = a.resolve(ctx, d.start.App, src, d.start.Image)
+	if manifest.App != d.start.App {
+		return fmt.Errorf("%s names app %q, not %q", name, manifest.App, d.start.App)
+	}
+	project := filepath.Dir(filepath.Join(src, manifest.BuildFile))
+	if manifest.Build != protocol.BuildCompose {
+		project = src
+	}
+	if err := writeDeployEnv(filepath.Join(project, ".env"), filepath.Join(d.dir, ".env"), d.record.Commit); err != nil {
+		return err
+	}
+	d.config, d.detected, err = a.resolve(ctx, appSource{app: d.start.App, src: src, manifest: manifest, commit: d.record.Commit})
 	if err != nil {
 		return err
 	}
-	return a.prepareManifest(d, src)
+	d.record.Image, d.detected.Manifest = d.detected.Image, name
+	return a.prepareManifest(d, manifest, name)
+}
+
+func writeDeployEnv(committed, deployEnv, commit string) error {
+	body, err := os.ReadFile(committed)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if len(body) > 0 && !bytes.HasSuffix(body, []byte("\n")) {
+		body = append(body, '\n')
+	}
+	return writeWhole(deployEnv, append(body, protocol.CommitVar+"="+commit+"\n"...))
 }
 
 func copyIfThere(from, to string) error {
@@ -365,7 +382,7 @@ func (a *apps) reuseRunningDeploy(ctx context.Context, d *deployRun) error {
 		return err
 	}
 	if current == 0 {
-		return errors.New("no deploy to take the compose file from: link the app's repo, then deploy the image again")
+		return errors.New("nothing is live yet: deploy the app first")
 	}
 	dir := a.deployDir(d.start.App, current)
 	err = loadBase(d, dir)
@@ -375,9 +392,6 @@ func (a *apps) reuseRunningDeploy(ctx context.Context, d *deployRun) error {
 	err = copyIfThere(filepath.Join(dir, ".env"), filepath.Join(d.dir, ".env"))
 	if err != nil {
 		return err
-	}
-	if d.start.Image == "" {
-		d.start.Image = d.detected.Image
 	}
 	return nil
 }
@@ -418,18 +432,12 @@ func needsProxy(detected protocol.Detected) bool {
 	return len(detected.Domains) > 0 || len(detected.ServiceDomains) > 0 || detected.Instant != ""
 }
 
-func (a *apps) build(ctx context.Context, d *deployRun, pull bool) error {
+func (a *apps) build(ctx context.Context, d *deployRun) error {
 	start := d.start
 	detected := d.detected
 	logf := d.logf
-	if pull {
-		logf("pulling %s", start.Image)
-		err := a.run(ctx, logf, nil, a.composeArgs(start.App, d.composeJSON, "--progress", "plain", "pull", detected.Service)...)
-		if err != nil {
-			return fmt.Errorf("pull: %w", err)
-		}
-	} else if start.SourceFile != "" {
-		logf("detected %s, service %s on port %d", detected.Kind, detected.Service, detected.Port)
+	if start.SourceFile != "" {
+		logf("build: %s, service %s on port %d", detected.Kind, detected.Service, detected.Port)
 		if detected.Builder != "" {
 			logf("→ Railpack: %s", detected.Builder)
 		}
@@ -453,7 +461,7 @@ func (a *apps) startDeploy(ctx context.Context, b *backups, d *deployRun) error 
 	if err != nil {
 		return err
 	}
-	restart := start.SourceFile == "" && start.Image == "" && start.FromNumber == 0
+	restart := start.SourceFile == "" && start.FromNumber == 0
 	if previous > 0 && !restart && !start.NoBackup {
 		if err := a.backupDataBefore(ctx, b, d); err != nil {
 			return err
@@ -517,21 +525,9 @@ func (a *apps) markDeployLive(d *deployRun, containers map[string][]string) erro
 		}
 		state.Domains = d.manifest.domains
 		state.Networks = d.networks
-		if follow := d.manifest.follow; follow == nil || !follow.sameTarget(state.Follow) {
-			state.Follow = follow
-		}
+		state.Follow = d.manifest.followFrom(state.Follow, d.record.Commit)
 		return nil
 	})
-}
-
-func deployAgain(start protocol.DeployStart) string {
-	switch {
-	case start.Source == "follow":
-		return ourName + " app deploy …"
-	case start.ImageName != "":
-		return appCommand(start.App, "app", "deploy") + " --image " + start.ImageName
-	}
-	return appCommand(start.App, "app", "deploy")
 }
 
 func (a *apps) backupDataBefore(ctx context.Context, b *backups, d *deployRun) error {
@@ -548,7 +544,7 @@ func (a *apps) backupDataBefore(ctx context.Context, b *backups, d *deployRun) e
 	case err != nil && start.FromNumber > 0:
 		d.logf("the backup before this rollback failed: %s. It goes on without it", err)
 	case err != nil:
-		return fmt.Errorf("the backup before this deploy failed: %w. Deploy anyway: %s --no-backup", err, deployAgain(start))
+		return fmt.Errorf("the backup before this deploy failed: %w. Deploy anyway: `%s`", err, appCommand(start.App, "app", "deploy", "--no-backup"))
 	case len(list) > 0:
 		d.record.Backups = list
 		d.logf("backed up the data before v%d: %s", start.Number, strings.Join(list, ", "))

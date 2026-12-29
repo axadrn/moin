@@ -3,7 +3,7 @@ title: "Teams & Agents"
 nav: "Teams & Agents"
 description: "Team access via SSH authorized_keys and audit history. AI coding agents drive the same CLI with --json, --yes, CI=1, and declarative moin.yml."
 group: "Docs"
-order: 10
+order: 11
 ---
 
 Your team is `/root/.ssh/authorized_keys`. No moin accounts, no proprietary user database, and no shared root passwords.
@@ -59,17 +59,15 @@ Removing an SSH key blocks future logins immediately, but does not revoke secret
 
 ## Deploy via Git
 
-Because deploying runs arbitrary container code on the server, a "deploy-only" SSH role is false security. Give contributors protected Git branch access instead of SSH keys by adding `follow:` to `moin.yml`, pushing the commit, and deploying once:
+Because deploying runs arbitrary container code on the server, a "deploy-only" SSH role is false security. Give contributors protected Git branch access instead of SSH keys by setting `follow` in `moin.yml`, pushing the commit, and deploying once:
 
 ```yaml
-app: shop
-server: prod-1
 follow:
   repo: git@github.com:you/shop.git
   branch: main
 ```
 
-Or follow a CI-pushed container image tag (`follow: { image: ghcr.io/you/shop:main }`). See [Deploy from CI](/docs/deploy#deploy-from-ci).
+See [Auto-deploy](/docs/deploy#auto-deploy).
 
 ## Agents
 

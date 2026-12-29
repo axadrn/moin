@@ -292,7 +292,7 @@ func addServer(ctx context.Context, c *Call) error {
 		return err
 	}
 	if res.fresh {
-		done(c.Stdout, "%s runs %s now. Deploy an app from its folder: `%s app deploy --app <app> --server %s`", res.name, build.Name, build.Name, res.name)
+		done(c.Stdout, "%s runs %s now. Set up an app in its folder: `%s init --server %s`", res.name, build.Name, build.Name, res.name)
 		return nil
 	}
 	done(c.Stdout, "This is %s, with %s. `%s` shows it now", res.name, human.Counted(res.apps, "app", "apps"), build.Name)

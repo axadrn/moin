@@ -84,13 +84,13 @@ func auditDeploy(args []string) (string, string, string, bool) {
 	flags := auditFlags()
 	flags.Bool("no-backup", false, "")
 	folder := flags.String("folder", "", "")
-	image := flags.String("image", "", "")
+	followed := flags.Bool("followed", false, "")
 	flags.String("manifest", "", "")
 	flags.String("message", "", "")
 	_ = parseAnywhere(flags, args)
 	detail := *folder
-	if *image != "" {
-		detail = *image
+	if *followed {
+		detail = "followed"
 	}
 	return firstArg(flags), "deploy", detail, true
 }

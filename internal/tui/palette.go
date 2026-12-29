@@ -55,6 +55,7 @@ func (m *model) buildJob(command runner.Command, preset []string, review bool) (
 	key, _ := m.selection()
 	for _, flag := range command.Flags {
 		switch {
+		case runner.ReadsFolder(command.Words):
 		case flag.Name == "server" && key.server != "":
 			j.flags["server"] = key.server
 		case flag.Name == "app" && key.app != "":
