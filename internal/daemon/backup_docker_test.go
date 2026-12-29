@@ -339,7 +339,7 @@ func TestBackupSQLite(t *testing.T) {
 		t.Fatalf("the download: %d rows, %v", n, err)
 	}
 	count := len(test.list())
-	if ids, err := test.b.backupBefore(test.ctx, app); err != nil || len(ids) != 1 || len(test.list()) != count+1 {
+	if ids, err := test.b.backupBefore(test.ctx, app, t.Logf); err != nil || len(ids) != 1 || len(test.list()) != count+1 {
 		t.Fatalf("the backup before a deploy: %v %v", ids, err)
 	}
 	test.b.mu.Lock()

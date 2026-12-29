@@ -120,7 +120,7 @@ func ExecOnServer(ctx context.Context, dir, app, service string, tty bool, argv 
 	if service == "" {
 		service = detected.Service
 	}
-	if !validService(service) {
+	if !protocol.ValidService(service) {
 		return fmt.Errorf("%q is not a service name", service)
 	}
 	args := a.composeArgs(app, a.composeJSON(app), "exec")

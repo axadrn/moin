@@ -209,7 +209,7 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 	var needs []Need
 	for _, app := range slices.Sorted(maps.Keys(statuses)) {
 		databases := statuses[app]
-		if len(databases) == 0 {
+		if len(databases) == 0 || config.backupsOff(app) {
 			continue
 		}
 		backedUp := slices.ContainsFunc(databases, func(database protocol.DatabaseBackup) bool { return database.BackedUpAt != nil })

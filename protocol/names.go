@@ -38,6 +38,10 @@ func CheckName(name string) error {
 	return nil
 }
 
+var servicePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+func ValidService(name string) bool { return len(name) <= 63 && servicePattern.MatchString(name) }
+
 const backupIDLayout = "20060102T150405Z"
 
 var backupID = regexp.MustCompile(`^\d{8}T\d{6}Z-\d{6}$`)

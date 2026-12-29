@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -82,7 +83,6 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 		Files:          true,
 		Networks:       []string{"backend"},
 		Follow:         &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main", Path: "apps/web"},
-		Image:          "ghcr.io/you/shop:v1",
 	}
 	data, err := protocol.FormatManifest(initial)
 	if err != nil {
@@ -112,7 +112,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !got.Files || got.Image != "ghcr.io/you/shop:v1" {
+	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !got.Files {
 		t.Fatalf("preserved scalar fields broken: %+v", got)
 	}
 	if len(got.Domains) != 1 || got.Domains[0] != "new.example.com" {
@@ -329,6 +329,51 @@ func TestInitRejectsSymlinkAndConflictingComposeYaml(t *testing.T) {
 	err = run(context.Background(), []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", dir2, "--yes", "--force"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "compose.yaml") {
 		t.Fatalf("expected compose.yaml conflict error, got %v", err)
+	}
+}
+
+func TestInitPrintsCommandsThatCommitEverything(t *testing.T) {
+	testComputer(t)
+	t.Setenv("GIT_AUTHOR_NAME", "Ada")
+	t.Setenv("GIT_AUTHOR_EMAIL", "ada@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "Ada")
+	t.Setenv("GIT_COMMITTER_EMAIL", "ada@example.com")
+	for _, test := range []struct {
+		name string
+		repo bool
+	}{{"inside a repo", true}, {"without a repo", false}} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			if test.repo {
+				initTestGitRepo(t, root)
+			}
+			t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(root))
+			dir := filepath.Join("apps", "my web")
+			if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, dir, "compose.yml"), []byte("services: {}\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(root)
+			var out bytes.Buffer
+			if err := run(t.Context(), []string{"init", "--app", "shop", "--server", "web-1", "--dir", dir, "--yes"}, strings.NewReader(""), &out); err != nil {
+				t.Fatal(err)
+			}
+			start := strings.Index(out.String(), "cd ")
+			if start < 0 {
+				t.Fatalf("no commit command in:\n%s", out.String())
+			}
+			line, _, _ := strings.Cut(out.String()[start:], "`")
+			if strings.Contains(line, "git init") == test.repo {
+				t.Errorf("git init in %q, repo %v", line, test.repo)
+			}
+			script := line + " && git status --porcelain && git ls-tree --name-only HEAD"
+			got, err := exec.Command("sh", "-c", script).CombinedOutput()
+			if err != nil || !strings.HasSuffix(string(got), "compose.yml\n"+build.Name+".yml\n") {
+				t.Fatalf("%s: %v\n%s", script, err, got)
+			}
+		})
 	}
 }
 

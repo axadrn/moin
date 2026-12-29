@@ -49,6 +49,9 @@ func (a *apps) deploying(app string) int {
 func (a *apps) endDeploy(ctx context.Context, app string, number int) {
 	current := a.current(app)
 	if current == number {
+		if err := a.settleManifest(ctx, app, number, nil); err != nil {
+			slog.Warn("settle the manifest", "app", app, "error", err)
+		}
 		if a.finishLiveDeploy(ctx, app) {
 			a.stopped(app, number, true)
 		}
@@ -175,6 +178,7 @@ type deployRun struct {
 	env         map[string]string
 	manifest    *preparedManifest
 	networks    []Network
+	oldNetworks []Network
 	logf        func(string, ...any)
 	record      *recorder
 }
@@ -235,7 +239,12 @@ func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.Deplo
 	if err != nil {
 		return d.detected, err
 	}
-	err = changeDeploy(d.dir, func(r *deployJSON) { r.Detected = d.detected })
+	err = changeDeploy(d.dir, func(r *deployJSON) {
+		r.Detected = d.detected
+		if d.manifest != nil {
+			r.Schedule = &d.manifest.schedule
+		}
+	})
 	if err != nil {
 		return d.detected, err
 	}
@@ -271,7 +280,8 @@ func (a *apps) newDeploy(start protocol.DeployStart, record *recorder) (*deployR
 	if err != nil {
 		return nil, err
 	}
-	return &deployRun{start: start, server: server, dir: dir, composeJSON: filepath.Join(dir, "compose.json"), envFile: a.envFile(start.App), env: env, networks: a.networkList(start.App), logf: record.logf, record: record}, nil
+	networks := a.networkList(start.App)
+	return &deployRun{start: start, server: server, dir: dir, composeJSON: filepath.Join(dir, "compose.json"), envFile: a.envFile(start.App), env: env, networks: networks, oldNetworks: networks, logf: record.logf, record: record}, nil
 }
 
 func (a *apps) rollBack(ctx context.Context, d *deployRun) error {
@@ -451,7 +461,9 @@ func (a *apps) startDeploy(ctx context.Context, b *backups, d *deployRun) error 
 	}
 	oldID, reason, swap := a.canSwap(ctx, d, previous, restart)
 	d.logf("starting")
+	var oldContainers map[string][]string
 	err = a.change(start.App, func(state *App) error {
+		oldContainers = state.Containers
 		state.Stopped = false
 		return nil
 	})
@@ -464,36 +476,52 @@ func (a *apps) startDeploy(ctx context.Context, b *backups, d *deployRun) error 
 	if reason != "" {
 		d.logf("restarting in place: %s", reason)
 	}
-	if err := a.start(ctx, d, restart); err != nil {
+	err = a.start(ctx, d, restart)
+	if err == nil {
+		err = a.markDeployLive(d, a.liveContainers(ctx, start.App, d.detected, oldContainers))
+	}
+	if err != nil {
 		return a.startPreviousAgain(ctx, d, previous, err)
 	}
-	return a.markDeployLive(ctx, start.App, start.Number, d.detected)
-}
-
-func (a *apps) markDeployLive(ctx context.Context, app string, number int, detected protocol.Detected) error {
-	prev, err := a.load(app)
-	if err != nil {
-		return err
-	}
-	containers := a.liveContainers(ctx, app, detected, prev.Containers)
-	err = a.change(app, func(state *App) error {
-		state.Current = number
-		state.Containers = containers
-		state.NeedsRestart = false
-		state.PendingChanges = nil
-		state.PendingCount = 0
-		return nil
-	})
-	if err != nil {
-		return err
+	if err := a.settleManifest(ctx, start.App, start.Number, d.oldNetworks); err != nil {
+		d.logf("apply %s: %s", manifestFileName(), err)
 	}
 	if err := a.connectProxy(ctx); err != nil {
 		return fmt.Errorf("connect the proxy: %w", err)
 	}
-	if err := a.writeRoutes(app); err != nil {
+	if err := a.writeRoutes(start.App); err != nil {
 		return fmt.Errorf("write the routes of the proxy: %w", err)
 	}
 	return nil
+}
+
+func (a *apps) markDeployLive(d *deployRun, containers map[string][]string) error {
+	unlock, err := fileLock(a.domainsLockFile())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if d.manifest != nil {
+		if err := a.checkDomainsFree(d.start.App, d.manifest.domains); err != nil {
+			return err
+		}
+	}
+	return a.change(d.start.App, func(state *App) error {
+		state.Current = d.start.Number
+		state.Containers = containers
+		state.NeedsRestart = false
+		state.PendingChanges = nil
+		state.PendingCount = 0
+		if d.manifest == nil {
+			return nil
+		}
+		state.Domains = d.manifest.domains
+		state.Networks = d.networks
+		if follow := d.manifest.follow; follow == nil || !follow.sameTarget(state.Follow) {
+			state.Follow = follow
+		}
+		return nil
+	})
 }
 
 func deployAgain(start protocol.DeployStart) string {
@@ -508,7 +536,14 @@ func deployAgain(start protocol.DeployStart) string {
 
 func (a *apps) backupDataBefore(ctx context.Context, b *backups, d *deployRun) error {
 	start := d.start
-	list, err := b.backupBefore(ctx, start.App)
+	off := d.server.backupsOff(start.App)
+	if d.manifest != nil {
+		off = d.manifest.schedule.Off
+	}
+	if off {
+		return nil
+	}
+	list, err := b.backupBefore(ctx, start.App, d.logf)
 	switch {
 	case err != nil && start.FromNumber > 0:
 		d.logf("the backup before this rollback failed: %s. It goes on without it", err)
@@ -555,9 +590,6 @@ func (a *apps) startPreviousAgain(ctx context.Context, d *deployRun, previous in
 }
 
 func (a *apps) afterStart(ctx context.Context, d *deployRun) {
-	if err := a.commitManifest(ctx, d); err != nil {
-		d.logf("commit %s settings: %s", manifestFileName(), err)
-	}
 	databases, noBackup, err := a.scanDatabases(ctx, d.composeJSON)
 	if err != nil {
 		d.logf("scan for databases: %s", err)

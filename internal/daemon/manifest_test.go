@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,7 +12,7 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-func TestPrepareAndCommitManifestIsTwoPhaseAtomic(t *testing.T) {
+func TestManifestSettingsAreSavedOnlyWhenTheDeployIsLive(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(t.TempDir(), "config.yml")
 	t.Setenv(strings.ToUpper(build.Name)+"_CONFIG", configPath)
@@ -34,7 +36,8 @@ follow:
 		t.Fatal(err)
 	}
 	d := &deployRun{
-		start:    protocol.DeployStart{App: "shop"},
+		start:    protocol.DeployStart{App: "shop", Number: 1},
+		dir:      a.deployDir("shop", 1),
 		config:   map[string]any{"services": map[string]any{"web": map[string]any{}, "api": map[string]any{}}},
 		detected: protocol.Detected{Service: "web", Port: 8080},
 	}
@@ -54,9 +57,7 @@ follow:
 		t.Fatalf("prepareManifest did not populate in-memory d.start.Domains: %+v", d.start.Domains)
 	}
 
-	if err := a.commitManifest(t.Context(), d); err != nil {
-		t.Fatalf("commitManifest: %v", err)
-	}
+	goLive(t, a, d)
 	domains, err := a.domainList("shop")
 	if err != nil {
 		t.Fatal(err)
@@ -87,9 +88,7 @@ backups: off
 	if err := a.prepareManifest(d, src); err != nil {
 		t.Fatalf("prepareManifest clear: %v", err)
 	}
-	if err := a.commitManifest(t.Context(), d); err != nil {
-		t.Fatalf("commitManifest clear: %v", err)
-	}
+	goLive(t, a, d)
 	domains, _ = a.domainList("shop")
 	if len(domains) != 0 {
 		t.Fatalf("expected domains cleared, got %+v", domains)
@@ -254,7 +253,8 @@ func TestManifestFollowKeepsTheManifestFile(t *testing.T) {
 	}
 }
 
-func TestCommitManifestFollowRemovesDeployKey(t *testing.T) {
+func TestDeployWithoutFollowRemovesDeployKey(t *testing.T) {
+	t.Setenv(strings.ToUpper(build.Name)+"_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	a := newApps(t.TempDir())
 	if err := writeState(a.appFile("blog"), App{Current: 1, Follow: &Follow{Repo: "git@github.com:you/blog.git", Branch: "main"}}); err != nil {
 		t.Fatal(err)
@@ -262,14 +262,180 @@ func TestCommitManifestFollowRemovesDeployKey(t *testing.T) {
 	if err := os.WriteFile(a.deployKey("blog"), []byte("key"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.commitManifestFollow("blog", nil); err != nil {
-		t.Fatal(err)
-	}
+	goLive(t, a, &deployRun{
+		start:    protocol.DeployStart{App: "blog", Number: 2},
+		dir:      a.deployDir("blog", 2),
+		manifest: &preparedManifest{},
+	})
 	state, err := a.load("blog")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if state.Follow != nil || exists(a.deployKey("blog")) {
 		t.Fatalf("follow = %+v, key exists = %v", state.Follow, exists(a.deployKey("blog")))
+	}
+}
+
+func goLive(t *testing.T, a *apps, d *deployRun) {
+	t.Helper()
+	if err := os.MkdirAll(d.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeDeploy(t, d.dir, deployJSON{Schedule: &d.manifest.schedule})
+	if err := a.markDeployLive(d, nil); err != nil {
+		t.Fatalf("markDeployLive: %v", err)
+	}
+	if err := a.settleManifest(t.Context(), d.start.App, d.start.Number, nil); err != nil {
+		t.Fatalf("settleManifest: %v", err)
+	}
+}
+
+func TestMarkDeployLiveSavesTheManifestWithTheVersion(t *testing.T) {
+	a := newApps(t.TempDir())
+	if err := writeState(a.appFile("shop"), App{Current: 1, Domains: []Domain{{Domain: "old.example.com"}}}); err != nil {
+		t.Fatal(err)
+	}
+	d := &deployRun{
+		start:    protocol.DeployStart{App: "shop", Number: 2},
+		networks: []Network{{Name: "shared"}},
+		manifest: &preparedManifest{
+			domains: []Domain{{Domain: "new.example.com"}},
+			follow:  &Follow{Image: "ghcr.io/you/shop:main"},
+		},
+	}
+	if err := a.markDeployLive(d, map[string][]string{"web": {"shop-web-2"}}); err != nil {
+		t.Fatal(err)
+	}
+	state, err := a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Current != 2 || !slices.Equal(state.Containers["web"], []string{"shop-web-2"}) {
+		t.Fatalf("state = %+v, want v2 with its container", state)
+	}
+	if !slices.Equal(state.Domains, d.manifest.domains) || !slices.Equal(state.Networks, d.networks) || state.Follow == nil {
+		t.Fatalf("state = %+v, want the domains, networks and follow of the manifest", state)
+	}
+}
+
+func TestMarkDeployLiveWithoutManifestKeepsTheSettings(t *testing.T) {
+	a := newApps(t.TempDir())
+	domains := []Domain{{Domain: "shop.example.com"}}
+	if err := writeState(a.appFile("shop"), App{Current: 1, Domains: domains, Follow: &Follow{Image: "shop:main"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.markDeployLive(&deployRun{start: protocol.DeployStart{App: "shop", Number: 2}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	state, err := a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Current != 2 || !slices.Equal(state.Domains, domains) || state.Follow == nil {
+		t.Fatalf("a restart or rollback changed the settings: %+v", state)
+	}
+}
+
+func TestMarkDeployLiveRefusesADomainAnotherAppTookDuringTheBuild(t *testing.T) {
+	a := newApps(t.TempDir())
+	taken := []Domain{{Domain: "shop.example.com"}}
+	if err := writeState(a.appFile("shop"), App{Current: 1, Domains: taken}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeState(a.appFile("copy"), App{Current: 1}); err != nil {
+		t.Fatal(err)
+	}
+	d := &deployRun{start: protocol.DeployStart{App: "copy", Number: 2}, manifest: &preparedManifest{domains: taken}}
+	if err := a.markDeployLive(d, nil); err == nil || !strings.Contains(err.Error(), "belongs to shop") {
+		t.Fatalf("err = %v, want the domain refused", err)
+	}
+	if state, _ := a.load("copy"); state.Current != 1 || len(state.Domains) != 0 {
+		t.Fatalf("a refused deploy changed the app: %+v", state)
+	}
+}
+
+func TestRestoreSwapStateBringsBackTheManifestSettings(t *testing.T) {
+	a, d := setupSwapFixture(t, map[string]any{}, map[string]any{}, protocol.Detected{Service: "web", Port: 8080}, App{Current: 1, Domains: []Domain{{Domain: "old.example.com"}}})
+	before, err := a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.manifest = &preparedManifest{domains: []Domain{{Domain: "new.example.com"}}, follow: &Follow{Image: "shop:main"}}
+	if err := a.markDeployLive(d, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.restoreSwapState("shop", before); err != nil {
+		t.Fatal(err)
+	}
+	state, err := a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Current != 1 || !slices.Equal(state.Domains, before.Domains) || state.Follow != nil {
+		t.Fatalf("state = %+v, want the state of v1", state)
+	}
+}
+
+func TestRecoverDeploysAppliesTheBackupScheduleOfALiveDeploy(t *testing.T) {
+	t.Setenv(strings.ToUpper(build.Name)+"_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
+	detected := protocol.Detected{Service: "web", Port: 8080}
+	a, d := setupSwapFixture(t, map[string]any{}, map[string]any{}, detected, App{Current: 2})
+	writeDeploy(t, d.dir, deployJSON{
+		Detected: detected,
+		Deploy:   &DeployRecord{Number: 2, Status: deployRunning},
+		Schedule: &Schedule{Every: "15m", Files: true},
+	})
+	fakeCommand(t, "docker", "exit 1\n")
+	a.recoverDeploys(t.Context())
+	server, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := server.Backups.Apps["shop"]; got.Every != "15m" || !got.Files {
+		t.Fatalf("schedule = %+v, want the one of the live deploy", got)
+	}
+}
+
+func TestPruneNeverRemovesANetworkMoinDidNotMake(t *testing.T) {
+	a := newApps(t.TempDir())
+	bin := fakeCommand(t, "docker", `echo "$*" >> "$(dirname "$0")/calls"
+case "$*" in
+"network ls"*) echo "ours" ;;
+esac
+`)
+	gone := a.pruneLocked(t.Context(), []Network{{Name: "shared"}, {Name: "ours"}})
+	if !slices.Equal(gone, []string{"ours"}) {
+		t.Fatalf("gone = %v, want only the network moin made", gone)
+	}
+	calls, err := os.ReadFile(filepath.Join(bin, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(calls), "network rm shared") {
+		t.Fatalf("removed a network of the user:\n%s", calls)
+	}
+}
+
+func TestFinishSkipsDomainsOfAServiceTheVersionDoesNotHave(t *testing.T) {
+	var logged string
+	d := &deployRun{
+		start:       protocol.DeployStart{App: "shop", Number: 3, FromNumber: 1},
+		composeJSON: filepath.Join(t.TempDir(), "compose.json"),
+		config:      map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}},
+		detected: protocol.Detected{
+			Kind: "compose", Service: "web", Port: 8080,
+			Domains:        []string{"shop.example.com"},
+			ServiceDomains: map[string][]string{"api": {"api.example.com"}},
+		},
+		logf: func(format string, args ...any) { logged += fmt.Sprintf(format, args...) },
+	}
+	if err := finish(d); err != nil {
+		t.Fatalf("a rollback to a version without the service api: %v", err)
+	}
+	if len(d.detected.ServiceDomains) != 0 || len(d.detected.Domains) != 1 {
+		t.Fatalf("detected = %+v, want only the domain of web", d.detected)
+	}
+	if !strings.Contains(logged, "api.example.com") {
+		t.Fatalf("log = %q, want the skipped domain named", logged)
 	}
 }

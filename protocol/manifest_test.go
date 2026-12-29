@@ -153,3 +153,25 @@ func TestCleanSubpath(t *testing.T) {
 		}
 	}
 }
+
+func TestParseManifestTakesEveryComposeServiceName(t *testing.T) {
+	for _, service := range []string{"api_server", "API", "api.v1"} {
+		m, err := ParseManifest([]byte("app: shop\nserver: prod\nservice_domains:\n  " + service + ": [api.example.com]\n"))
+		if err != nil || len(m.ServiceDomains[service]) != 1 {
+			t.Errorf("%s: %+v, %v, want the domain kept", service, m.ServiceDomains, err)
+		}
+	}
+	if _, err := ParseManifest([]byte("app: shop\nserver: prod\nservice_domains:\n  \"../api\": [api.example.com]\n")); err == nil {
+		t.Error("../api passed as a service name")
+	}
+}
+
+func TestParseManifestRefusesAnImageWithAFollowedBranch(t *testing.T) {
+	base := "app: shop\nserver: prod\nimage: ghcr.io/you/shop:1.4\nfollow:\n"
+	if _, err := ParseManifest([]byte(base + "  repo: git@github.com:you/shop.git\n  branch: main\n")); err == nil || !strings.Contains(err.Error(), "do not go together") {
+		t.Fatalf("err = %v, want image and follow.repo refused", err)
+	}
+	if _, err := ParseManifest([]byte(base + "  image: ghcr.io/you/shop:main\n")); err != nil {
+		t.Fatalf("image with follow.image: %v", err)
+	}
+}

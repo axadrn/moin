@@ -247,31 +247,27 @@ func (a *apps) swapStart(ctx context.Context, d *deployRun, oldID string) error 
 		a.removeContainer(ctx, newID)
 		return fmt.Errorf("connect the proxy: %w", err)
 	}
-	removeNew, err := a.switchSwapRoutes(ctx, app, d.start.Number, main, newName)
+	removeNew, err := a.switchSwapRoutes(ctx, d, newName)
 	if err != nil {
 		if removeNew {
 			a.removeContainer(ctx, newID)
 		}
 		return err
 	}
+	if err := a.settleManifest(ctx, app, d.start.Number, d.oldNetworks); err != nil {
+		d.logf("apply %s: %s", manifestFileName(), err)
+	}
 	a.stopOldSwapContainer(ctx, oldID, d.detected.Port, d.logf)
 	return nil
 }
 
-func (a *apps) switchSwapRoutes(ctx context.Context, app string, number int, main, newName string) (bool, error) {
+func (a *apps) switchSwapRoutes(ctx context.Context, d *deployRun, newName string) (bool, error) {
+	app := d.start.App
 	prevState, err := a.load(app)
 	if err != nil {
 		return true, err
 	}
-	err = a.change(app, func(state *App) error {
-		state.Current = number
-		state.Containers = map[string][]string{main: {newName}}
-		state.NeedsRestart = false
-		state.PendingChanges = nil
-		state.PendingCount = 0
-		return nil
-	})
-	if err != nil {
+	if err := a.markDeployLive(d, map[string][]string{d.detected.Service: {newName}}); err != nil {
 		return true, err
 	}
 	if err := a.writeRoutes(app); err != nil {
@@ -302,6 +298,9 @@ func (a *apps) restoreSwapState(app string, prevState App) error {
 		state.NeedsRestart = prevState.NeedsRestart
 		state.PendingChanges = prevState.PendingChanges
 		state.PendingCount = prevState.PendingCount
+		state.Domains = prevState.Domains
+		state.Networks = prevState.Networks
+		state.Follow = prevState.Follow
 		return nil
 	})
 	if err != nil {

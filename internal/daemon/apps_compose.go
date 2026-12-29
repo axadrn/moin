@@ -366,7 +366,8 @@ func finish(d *deployRun) error {
 	services, _ := config["services"].(map[string]any)
 	for name, domains := range detected.ServiceDomains {
 		if services[name] == nil {
-			return fmt.Errorf("%s is for the service %s, which this deploy does not have: change service_domains in %s", domains[0], name, manifestFileName())
+			d.logf("%s not served: v%d has no service %s", strings.Join(domains, ", "), d.start.Number, name)
+			delete(detected.ServiceDomains, name)
 		}
 	}
 	for name, item := range services {

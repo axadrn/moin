@@ -123,8 +123,8 @@ func cleanManifestDomains(m *Manifest) error {
 	}
 	cleaned := make(map[string][]string, len(m.ServiceDomains))
 	for _, svc := range slices.Sorted(maps.Keys(m.ServiceDomains)) {
-		if err := CheckName(svc); err != nil {
-			return fmt.Errorf("service_domains.%s: %w", svc, err)
+		if !ValidService(svc) {
+			return fmt.Errorf("service_domains: %q is not a service name", svc)
 		}
 		list := m.ServiceDomains[svc]
 		if len(list) == 0 {
@@ -245,6 +245,9 @@ func cleanManifestFollow(m *Manifest) error {
 			return errors.New("follow.image: must not contain whitespace")
 		}
 		return nil
+	}
+	if m.Image != "" {
+		return errors.New("image and follow.repo do not go together: follow.image deploys a new image, follow.repo builds the branch")
 	}
 	if f.Repo == "" || f.Branch == "" {
 		return errors.New("follow: set both repo and branch, or set image")

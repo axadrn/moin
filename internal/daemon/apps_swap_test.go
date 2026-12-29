@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -1865,61 +1864,6 @@ esac
 	}
 }
 
-func TestMarkDeployLiveSavesCurrentAndContainersTogether(t *testing.T) {
-	prev := map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}}
-	next := map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:2", "scale": 2}}}
-	detected := protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}}
-	a, _ := setupSwapFixture(t, prev, next, detected, App{
-		Current:    1,
-		Containers: map[string][]string{"web": {"shop-web-2"}},
-	})
-	appFile := a.appFile("shop")
-
-	bin := fakeCommand(t, "docker", `dir=$(dirname "$0")
-case "$*" in
-"ps -aq --filter label=com.docker.compose.project=shop --filter label=com.docker.compose.service=web --filter label=com.docker.compose.oneoff=False --filter status=running")
-	cp "`+appFile+`" "$dir/state-before-save.json"
-	printf "cid-2\ncid-3\n"
-	;;
-"inspect -f {{.Name}} cid-2")
-	echo "/shop-web-2"
-	;;
-"inspect -f {{.Name}} cid-3")
-	echo "/shop-web-3"
-	;;
-"inspect -f"*moin-traefik*)
-	exit 1
-	;;
-*)
-	echo "unexpected docker call: $*" >&2
-	exit 1
-	;;
-esac
-`)
-
-	if err := a.markDeployLive(t.Context(), "shop", 2, detected); err != nil {
-		t.Fatalf("markDeployLive: %v", err)
-	}
-	before, err := os.ReadFile(filepath.Join(bin, "state-before-save.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var beforeState App
-	if err := json.Unmarshal(before, &beforeState); err != nil {
-		t.Fatalf("unmarshal snapshot: %v", err)
-	}
-	if beforeState.Current != 1 {
-		t.Fatalf("markDeployLive updated Current before computing live containers: %+v", beforeState)
-	}
-	state, err := a.load("shop")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.Current != 2 || !slices.Equal(state.Containers["web"], []string{"shop-web-2", "shop-web-3"}) {
-		t.Fatalf("final state = %+v, want Current=2 web=[shop-web-2 shop-web-3]", state)
-	}
-}
-
 func TestStartJoinsNetworksBeforeTheContainersRun(t *testing.T) {
 	compose := map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}}
 	detected := protocol.Detected{Service: "web", Port: 8080}
@@ -1945,5 +1889,36 @@ esac
 	up := strings.Index(calls, " --wait ")
 	if create < 0 || connect < create || up < connect {
 		t.Fatalf("want network create, connect, then up:\n%s", calls)
+	}
+}
+
+func TestDeployWithATakenDomainStartsThePreviousVersionAgain(t *testing.T) {
+	compose := map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1", "ports": []any{"9000:9000"}}}}
+	detected := protocol.Detected{Service: "web", Port: 8080}
+	a, d := setupSwapFixture(t, compose, compose, detected, App{Current: 1})
+	taken := []Domain{{Domain: "shop.example.com"}}
+	if err := writeState(a.appFile("other"), App{Current: 1, Domains: taken}); err != nil {
+		t.Fatal(err)
+	}
+	d.manifest = &preparedManifest{domains: taken}
+	bin := fakeCommand(t, "docker", `echo "$*" >> "$(dirname "$0")/calls"
+case "$*" in
+*"ps --status running -q web") echo "cid-1" ;;
+*"State.Health"*) echo "yes" ;;
+esac
+`)
+	err := a.startDeploy(t.Context(), nil, d)
+	if err == nil || !strings.Contains(err.Error(), "belongs to other") || !strings.Contains(err.Error(), "v1 is running again") {
+		t.Fatalf("err = %v, want the domain refused and v1 back", err)
+	}
+	if a.current("shop") != 1 {
+		t.Fatalf("current = %d, want 1", a.current("shop"))
+	}
+	calls, err := os.ReadFile(filepath.Join(bin, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(calls), a.composeJSON("shop")) {
+		t.Fatalf("v1 was not started again:\n%s", calls)
 	}
 }

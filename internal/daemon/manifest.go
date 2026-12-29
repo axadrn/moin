@@ -183,36 +183,20 @@ func manifestFollow(start protocol.DeployStart, want *protocol.ManifestFollow) (
 	return &Follow{Repo: SSHRepo(want.Repo), Branch: want.Branch, Path: folder, Manifest: start.Manifest}, nil
 }
 
-func (a *apps) commitManifest(ctx context.Context, d *deployRun) error {
-	if d.manifest == nil {
-		return nil
+func (a *apps) settleManifest(ctx context.Context, app string, number int, oldNetworks []Network) error {
+	saved, err := readDeploy(a.deployDir(app, number))
+	if err != nil || saved.Schedule == nil {
+		return err
 	}
 	return errors.Join(
-		a.commitManifestDomains(d.start.App, d.manifest.domains),
-		a.commitManifestNetworks(ctx, d.start.App, d.networks),
-		a.commitManifestBackups(d, d.manifest.schedule),
-		a.commitManifestFollow(d.start.App, d.manifest.follow),
+		saveSchedule(app, *saved.Schedule),
+		a.syncDeployKey(app),
+		a.pruneNetworks(ctx, oldNetworks),
 	)
 }
 
-func (a *apps) commitManifestDomains(app string, want []Domain) error {
-	unlock, err := fileLock(a.domainsLockFile())
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	if err := a.checkDomainsFree(app, want); err != nil {
-		return err
-	}
-	return a.change(app, func(state *App) error {
-		state.Domains = want
-		return nil
-	})
-}
-
-func (a *apps) commitManifestNetworks(ctx context.Context, app string, want []Network) error {
-	old := a.networkList(app)
-	if slices.Equal(old, want) {
+func (a *apps) pruneNetworks(ctx context.Context, lines []Network) error {
+	if len(lines) == 0 {
 		return nil
 	}
 	unlock, err := fileLock(a.networksLockFile())
@@ -220,14 +204,7 @@ func (a *apps) commitManifestNetworks(ctx context.Context, app string, want []Ne
 		return err
 	}
 	defer unlock()
-	err = a.change(app, func(state *App) error {
-		state.Networks = want
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	a.pruneLocked(ctx, old)
+	a.pruneLocked(ctx, lines)
 	return nil
 }
 
@@ -248,44 +225,33 @@ func (a *apps) checkNetworkFree(app string, line Network) error {
 	return nil
 }
 
-func (a *apps) commitManifestBackups(d *deployRun, want Schedule) error {
-	have := d.server.Backups.Apps[d.start.App]
-	if have == want {
+func saveSchedule(app string, want Schedule) error {
+	server, err := LoadConfig()
+	if err != nil {
+		return err
+	}
+	if server.Backups.Apps[app] == want {
 		return nil
 	}
-	err := changeConfig(func(c *Config) error {
+	return changeConfig(func(c *Config) error {
 		if want == (Schedule{}) {
-			delete(c.Backups.Apps, d.start.App)
+			delete(c.Backups.Apps, app)
 			return nil
 		}
 		if c.Backups.Apps == nil {
 			c.Backups.Apps = map[string]Schedule{}
 		}
-		c.Backups.Apps[d.start.App] = want
+		c.Backups.Apps[app] = want
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	server, err := LoadConfig()
-	if err != nil {
-		return err
-	}
-	d.server = server
-	return nil
 }
 
-func (a *apps) commitManifestFollow(app string, want *Follow) error {
-	err := a.change(app, func(state *App) error {
-		if want == nil || !want.sameTarget(state.Follow) {
-			state.Follow = want
-		}
-		return nil
-	})
+func (a *apps) syncDeployKey(app string) error {
+	state, err := a.load(app)
 	if err != nil {
 		return err
 	}
-	if want == nil || want.Image != "" {
+	if state.Follow == nil || state.Follow.Image != "" {
 		return a.removeDeployKey(app)
 	}
 	_, err = a.ensureDeployKey(app)

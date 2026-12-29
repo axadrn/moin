@@ -176,6 +176,10 @@ func (a *apps) ourNetworks(ctx context.Context) ([]string, error) {
 }
 
 func (a *apps) pruneLocked(ctx context.Context, lines []Network) []string {
+	ours, err := a.ourNetworks(ctx)
+	if err != nil {
+		return nil
+	}
 	used := map[string]bool{}
 	for _, app := range a.names() {
 		for _, line := range a.networkList(app) {
@@ -184,7 +188,7 @@ func (a *apps) pruneLocked(ctx context.Context, lines []Network) []string {
 	}
 	var gone []string
 	for _, line := range lines {
-		if used[line.Name] || slices.Contains(gone, line.Name) {
+		if !slices.Contains(ours, line.Name) || used[line.Name] || slices.Contains(gone, line.Name) {
 			continue
 		}
 		if _, err := a.output(ctx, "docker", "network", "rm", line.Name); err == nil {
