@@ -180,10 +180,14 @@ func isSafeShellByte(b byte) bool {
 func ShellLine(args []string) string {
 	words := []string{build.Name}
 	for _, arg := range args {
-		if !isSafeShellArg(arg) {
-			arg = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
-		}
-		words = append(words, arg)
+		words = append(words, ShellWord(arg))
 	}
 	return strings.Join(words, " ")
+}
+
+func ShellWord(word string) string {
+	if isSafeShellArg(word) {
+		return word
+	}
+	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }

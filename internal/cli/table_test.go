@@ -150,6 +150,25 @@ func TestDaemonHintsNameRealCommands(t *testing.T) {
 	}
 }
 
+func TestCatalogTextsNameRealCommands(t *testing.T) {
+	files, err := filepath.Glob("../../catalog/*/app.md")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no catalog texts: %v", err)
+	}
+	command := regexp.MustCompile("`moin ([a-z]+)(?: ([a-z]+))?")
+	for _, file := range files {
+		body, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range command.FindAllStringSubmatch(string(body), -1) {
+			if !hasCommand(match[1], match[2]) {
+				t.Errorf("%s tells people to run `moin %s %s`, which does not exist", file, match[1], match[2])
+			}
+		}
+	}
+}
+
 func hasCommand(thing, action string) bool {
 	return slices.ContainsFunc(things, func(each Thing) bool {
 		return each.Name == thing && slices.ContainsFunc(each.Actions, func(a Action) bool { return a.Name == action })

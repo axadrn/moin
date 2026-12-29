@@ -271,10 +271,10 @@ func pickMissing(ctx context.Context, on tty, c *Call, rows []serverRow) error {
 		if row.err != nil {
 			return fmt.Errorf("%s did not answer: %w", row.server, row.err)
 		}
-		if len(row.status.Apps) == 0 && c.newApp == nil {
+		if len(row.status.Apps) == 0 {
 			return fmt.Errorf("no app runs on %s yet", row.server)
 		}
-		picked, err := pickApp(ctx, on, row.status.Apps, c.newApp)
+		picked, err := pickApp(ctx, on, row.status.Apps)
 		if err != nil {
 			return err
 		}
@@ -303,41 +303,16 @@ func pickServer(ctx context.Context, on tty, rows []serverRow, app string) (stri
 	return choices[index].Name, nil
 }
 
-const newAppRow = "+ New app"
-
-func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus, newApp *string) (string, error) {
+func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus) (string, error) {
 	var choices []terminal.Choice
-	if newApp != nil {
-		choices = append(choices, terminal.Choice{Name: newAppRow, Always: true})
-	}
 	for _, each := range apps {
 		choices = append(choices, terminal.Choice{Name: each.Name, Hint: appState(on.out, each)})
 	}
-	p := &terminal.Picker{Question: "Which app?", Choices: choices}
-	if err := on.ask(ctx, p); err != nil {
+	index, err := on.pick(ctx, "Which app?", choices, 0)
+	if err != nil {
 		return "", err
 	}
-	if picked := choices[p.Picked()]; picked.Name != newAppRow {
-		return picked.Name, nil
-	}
-	name := cmp.Or(p.Typed(), *newApp)
-	for {
-		var err error
-		if name, err = on.input(ctx, "Name of the new app?", name); err != nil {
-			return "", err
-		}
-		if err := protocol.CheckName(name); err != nil {
-			warn(on.out, err.Error())
-			continue
-		}
-		if !slices.ContainsFunc(apps, func(each daemon.AppStatus) bool { return each.Name == name }) {
-			return name, nil
-		}
-		update := &terminal.Confirm{Question: name + " runs there already. Update it?"}
-		if err := on.ask(ctx, update); err != nil || update.Yes {
-			return name, err
-		}
-	}
+	return choices[index].Name, nil
 }
 
 func onApp(ctx context.Context, c *Call, app string, do func(server string) error) error {

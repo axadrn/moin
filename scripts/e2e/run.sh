@@ -308,7 +308,7 @@ expect "$shop wrote a row in Postgres" "^[1-9][0-9]*$" rows
 step "2. Everyday work on $shop"
 echo 'keep: 30d' >>moin.yml
 out=$(moin app deploy 2>&1) && fail "a moin.yml with uncommitted changes does not deploy" "$out"
-said "a moin.yml with uncommitted changes does not deploy" "moin.yml has uncommitted changes"
+said "a moin.yml with uncommitted changes does not deploy" "uncommitted changes in moin.yml"
 git checkout -q moin.yml
 out=$(moin app deploy --app "other-$run" 2>&1) && fail "--app with another name than moin.yml does not deploy" "$out"
 said "--app with another name than moin.yml does not deploy" "names app \"$shop\", not \"other-$run\""
@@ -804,8 +804,8 @@ refuse "moin registry never shows the token" "$reg_pass" moin registry --json
 reg_app=whoami-reg-$run
 reg_url=https://$reg_app.$(dashed "$prod_ip").sslip.io
 ref=$registry/e2e/whoami:main
-git_app whoami "$reg_app" "image: $ref" "follow:" "  image: $ref"
-expect "image: and follow: in moin.yml deploy $ref" "$reg_app v[0-9]+ is live" moin app deploy
+git_app whoami "$reg_app" "follow:" "  image: $ref"
+expect "follow.image in moin.yml deploys $ref" "$reg_app v[0-9]+ is live" moin app deploy
 eventually 120 "the app from the private registry answers" "Hostname:" get "$reg_url/"
 running() { ssh prod "docker inspect --format '{{.Config.Image}}' \$(docker ps -q --filter name=$reg_app | head -1)"; }
 expect "the app runs the image of the registry, pinned by moin" "^$reg_app:" running

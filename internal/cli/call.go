@@ -24,7 +24,6 @@ type Call struct {
 	name   string
 	action Action
 	flags  map[string]string
-	newApp *string
 }
 
 func parse(thing Thing, action Action, args []string, stdin io.Reader, stdout io.Writer) (*Call, error) {

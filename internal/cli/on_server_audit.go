@@ -85,6 +85,7 @@ func auditDeploy(args []string) (string, string, string, bool) {
 	flags.Bool("no-backup", false, "")
 	folder := flags.String("folder", "", "")
 	image := flags.String("image", "", "")
+	flags.String("manifest", "", "")
 	flags.String("message", "", "")
 	_ = parseAnywhere(flags, args)
 	detail := *folder

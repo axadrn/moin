@@ -96,7 +96,10 @@ func NewRunner(ctx context.Context, binary string, commands []runner.Command) *R
 }
 
 func (r *Runner) Commands() []runner.Command {
-	return r.commands
+	return slices.DeleteFunc(slices.Clone(r.commands), func(command runner.Command) bool {
+		_, err := runner.ValidateArgs(r.commands, command.Words)
+		return err != nil
+	})
 }
 
 func (r *Runner) Start(args []string, inputs []string) (model.Snapshot, error) {

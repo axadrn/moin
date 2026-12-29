@@ -21,6 +21,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
@@ -53,6 +54,9 @@ func deploy(ctx context.Context, c *Call) error {
 		return err
 	}
 	image := cmp.Or(c.Flag("image"), manifest.Image)
+	if image == "" && manifest.Follow != nil {
+		image = manifest.Follow.Image
+	}
 	log := stdout
 	if c.JSON() {
 		log = colors(os.Stderr)
@@ -61,7 +65,10 @@ func deploy(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	if err := checkManifestCommitted(ctx, manifestFile, server); err != nil {
+	if err := checkCommitted(ctx, manifestFile, server); err != nil {
+		return err
+	}
+	if err := checkFollowPushed(ctx, manifest.Follow, server, log); err != nil {
 		return err
 	}
 	var pushed *bool
@@ -129,15 +136,65 @@ func handleMissingManifest(ctx context.Context, c *Call, manifestFile string) er
 	return runInitForFile(ctx, on, manifestFile, c.Stdout)
 }
 
-func checkManifestCommitted(ctx context.Context, manifestFile, server string) error {
-	dirty, err := gitOutput(ctx, "status", "--porcelain", "--ignored", "--", manifestFile)
+func checkCommitted(ctx context.Context, manifestFile, server string) error {
+	changed, err := gitOutput(ctx, "status", "--porcelain", "--ignored", "--", manifestFile)
 	if err != nil {
 		return fmt.Errorf("check git status for %s: %w", manifestFile, err)
 	}
-	if dirty != "" {
-		return fmt.Errorf("%s has uncommitted changes: commit it first so git and %s stay in sync (`git add %s && git commit -m \"update %s\"`)", manifestFile, server, manifestFile, filepath.Base(manifestFile))
+	files, err := changedComposeFiles(ctx, ".")
+	if err != nil {
+		return err
 	}
-	return nil
+	if changed != "" {
+		files = append([]string{manifestFile}, files...)
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	return fmt.Errorf("uncommitted changes in %s: commit first so git and %s stay in sync (`%s`)", strings.Join(files, " and "), server, commitLine("update", files))
+}
+
+func changedComposeFiles(ctx context.Context, dir string) ([]string, error) {
+	var files []string
+	for _, name := range composeFileNames {
+		changed, err := gitOutput(ctx, "-C", dir, "status", "--porcelain", "--", name)
+		if err != nil {
+			return nil, fmt.Errorf("check git status for %s: %w", name, err)
+		}
+		if changed != "" {
+			files = append(files, name)
+		}
+	}
+	return files, nil
+}
+
+func commitLine(verb string, files []string) string {
+	words, names := make([]string, len(files)), make([]string, len(files))
+	for i, file := range files {
+		words[i], names[i] = runner.ShellWord(file), filepath.Base(file)
+	}
+	return "git add " + strings.Join(words, " ") + " && git commit -m " + runner.ShellWord(verb+" "+strings.Join(names, " and "))
+}
+
+func checkFollowPushed(ctx context.Context, follow *protocol.ManifestFollow, server string, log io.Writer) error {
+	if follow == nil || follow.Repo == "" {
+		return nil
+	}
+	asking, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	ask := exec.CommandContext(asking, "git", "ls-remote", "--", follow.Repo, "refs/heads/"+follow.Branch)
+	ask.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	ask.WaitDelay = time.Second
+	out, err := ask.Output()
+	if err != nil {
+		fmt.Fprintln(log, terminal.Warn("This computer cannot read "+follow.Repo+". Is this commit pushed to "+follow.Branch+"? "+server+" deploys from there."))
+		return nil
+	}
+	head, _, _ := strings.Cut(string(out), "\t")
+	if head != "" && exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", "HEAD", head).Run() == nil {
+		return nil
+	}
+	return fmt.Errorf("%s of %s does not have this commit, or has newer ones you did not pull: %s deploys from there, so git pull and push this commit first", follow.Branch, follow.Repo, server)
 }
 
 func finishDeploy(ctx context.Context, server string, result daemon.Result, stdin io.Reader, stdout io.Writer) error {
@@ -160,8 +217,8 @@ func finishDeploy(ctx context.Context, server string, result daemon.Result, stdi
 	if result.Deploy != 1 {
 		return nil
 	}
-	if !hasAnyComposeFile(".") {
-		fmt.Fprintln(stdout, terminal.Warn("Stateless deploy (no compose.yml): files inside the container reset on next deploy. Add compose.yml with volumes: to persist SQLite or uploads."))
+	if sent, err := gitOutput(ctx, append([]string{"ls-tree", "--name-only", "HEAD", "--"}, composeFileNames...)...); err == nil && sent == "" {
+		fmt.Fprintln(stdout, terminal.Warn("Stateless deploy (no compose.yml in the commit): files inside the container reset on next deploy. Add compose.yml with volumes: to persist SQLite or uploads."))
 	}
 	if status, err := quietStatus(ctx, server); err == nil && !status.Cloud {
 		fmt.Fprintln(stdout)

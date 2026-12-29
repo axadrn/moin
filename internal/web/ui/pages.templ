@@ -2150,7 +2150,7 @@ func tunnelModal(server string, tunnel *bool) actionModal {
 func deployModal(servers []string, selected string) actionModal {
 	return actionModal{
 		Title:   "Deploy app",
-		Note:    "Deploy a container image to a server. To deploy a project folder or catalog app, run " + build.Name + " app deploy in that folder.",
+		Note:    "Deploys the committed " + build.Name + ".yml of the folder where you started " + build.Name + " web. The app name must match it. For another app, run " + build.Name + " app deploy in its folder.",
 		Submit:  "Deploy",
 		Command: []string{"app", "deploy"},
 		Fields: []modalField{

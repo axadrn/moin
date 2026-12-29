@@ -251,6 +251,123 @@ func TestDeployManifestGuards(t *testing.T) {
 		}
 	})
 
+	t.Run("uncommitted compose file rejected", func(t *testing.T) {
+		os.Remove(runs)
+		dir := t.TempDir()
+		git := initTestGitRepo(t, dir)
+		writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{App: "shop", Server: "web-1"})
+		git("add", ".")
+		git("commit", "-q", "--no-verify", "-m", "add manifest")
+		if err := os.WriteFile(filepath.Join(dir, "compose.yml"), []byte("services: {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(dir)
+
+		err := run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "git add compose.yml && git commit") {
+			t.Fatalf("untracked compose.yml err = %v, want the commit command", err)
+		}
+		git("add", "compose.yml")
+		git("commit", "-q", "--no-verify", "-m", "add compose")
+		if err := os.WriteFile(filepath.Join(dir, "compose.yml"), []byte("services: {web: {}}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		err = run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "uncommitted changes in compose.yml") {
+			t.Fatalf("modified compose.yml err = %v, want uncommitted error", err)
+		}
+		if ran, _ := os.ReadFile(runs); len(ran) > 0 {
+			t.Fatalf("ssh ran despite an uncommitted compose.yml: %s", ran)
+		}
+	})
+
+	t.Run("ignored compose file deploys and warns that it is stateless", func(t *testing.T) {
+		dir := t.TempDir()
+		git := initTestGitRepo(t, dir)
+		writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{App: "shop", Server: "web-1"})
+		for name, body := range map[string]string{".gitignore": "docker-compose.yml\n", "docker-compose.yml": "services: {}\n"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git("add", ".")
+		git("commit", "-q", "--no-verify", "-m", "add manifest")
+		t.Chdir(dir)
+		if err := os.WriteFile(deployResp, []byte(`{"app":"shop","deploy":1}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), &out); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "Stateless deploy") {
+			t.Fatalf("no stateless warning for an ignored docker-compose.yml:\n%s", out.String())
+		}
+	})
+
+	t.Run("followed branch without the commit rejected", func(t *testing.T) {
+		os.Remove(runs)
+		dir, remote := t.TempDir(), t.TempDir()
+		git := initTestGitRepo(t, dir)
+		git("commit", "-q", "--allow-empty", "--no-verify", "-m", "one")
+		initTestGitRepo(t, remote)("config", "receive.denyCurrentBranch", "ignore")
+		git("remote", "add", "origin", remote)
+		git("push", "-q", "origin", "main")
+		git("config", "url."+remote+".insteadOf", "git@github.com:you/shop.git")
+		writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{
+			App:    "shop",
+			Server: "web-1",
+			Follow: &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"},
+		})
+		git("add", ".")
+		git("commit", "-q", "--no-verify", "-m", "follow")
+		git("push", "-q", "-u", "origin", "main:feature")
+		t.Chdir(dir)
+		if err := os.WriteFile(deployResp, []byte(`{"app":"shop","deploy":2}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		err := run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "push this commit first") {
+			t.Fatalf("unpushed follow err = %v, want to push first", err)
+		}
+		if ran, _ := os.ReadFile(runs); len(ran) > 0 {
+			t.Fatalf("ssh ran before the commit was pushed: %s", ran)
+		}
+		git("push", "-q", "origin", "main")
+		if err := run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), io.Discard); err != nil {
+			t.Fatalf("deploy after the push: %v", err)
+		}
+		git("config", "url."+filepath.Join(remote, "gone")+".insteadOf", "git@github.com:you/shop.git")
+		git("config", "--unset", "url."+remote+".insteadOf")
+		if err := run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), io.Discard); err != nil {
+			t.Fatalf("deploy when this computer cannot read the repo: %v", err)
+		}
+	})
+
+	t.Run("followed image deploys instead of the source", func(t *testing.T) {
+		os.Remove(runs)
+		dir := t.TempDir()
+		git := initTestGitRepo(t, dir)
+		writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{
+			App:    "shop",
+			Server: "web-1",
+			Follow: &protocol.ManifestFollow{Image: "ghcr.io/you/shop:main"},
+		})
+		git("add", ".")
+		git("commit", "-q", "--no-verify", "-m", "follow the image")
+		t.Chdir(dir)
+		if err := os.WriteFile(deployResp, []byte(`{"app":"shop","deploy":2}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if ran, _ := os.ReadFile(runs); !strings.Contains(string(ran), shellJoin([]string{"--image", "ghcr.io/you/shop:main"})) {
+			t.Fatalf("the deploy did not use the followed image: %s", ran)
+		}
+	})
+
 	t.Run("app flag mismatch rejected", func(t *testing.T) {
 		os.Remove(runs)
 		dir := t.TempDir()

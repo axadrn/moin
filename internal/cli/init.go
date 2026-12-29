@@ -14,6 +14,7 @@ import (
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
@@ -75,7 +76,7 @@ func initManifest(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	return writeInitFiles(c.Stdout, manifestPath, manifest, catalogSlug, compose, composePath, existed, c.JSON())
+	return writeInitFiles(ctx, c.Stdout, manifestPath, manifest, catalogSlug, compose, composePath, existed, c.JSON())
 }
 
 func runInitForFile(ctx context.Context, on tty, manifestPath string, stdout io.Writer) error {
@@ -88,7 +89,7 @@ func runInitForFile(ctx context.Context, on tty, manifestPath string, stdout io.
 	if err != nil {
 		return err
 	}
-	return writeInitFiles(stdout, manifestPath, manifest, "", nil, "", existed, false)
+	return writeInitFiles(ctx, stdout, manifestPath, manifest, "", nil, "", existed, false)
 }
 
 var composeFileNames = []string{"compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"}
@@ -274,7 +275,7 @@ func validateInitDomains(domains []string) error {
 	return nil
 }
 
-func writeInitFiles(stdout io.Writer, manifestPath string, manifest protocol.Manifest, catalogSlug string, compose []byte, composePath string, existed, asJSON bool) error {
+func writeInitFiles(ctx context.Context, stdout io.Writer, manifestPath string, manifest protocol.Manifest, catalogSlug string, compose []byte, composePath string, existed, asJSON bool) error {
 	formatted, err := protocol.FormatManifest(manifest)
 	if err != nil {
 		return err
@@ -315,11 +316,12 @@ func writeInitFiles(stdout io.Writer, manifestPath string, manifest protocol.Man
 			Updated:  existed,
 		})
 	}
-	printInitSummary(stdout, manifestPath, normalized, catalogSlug, composePath, secrets, existed)
-	return nil
+	return printInitSummary(ctx, stdout, manifestPath, normalized, catalogSlug, composePath, secrets, existed)
 }
 
-func printInitSummary(stdout io.Writer, manifestPath string, manifest protocol.Manifest, catalogSlug, composePath string, secrets []string, existed bool) {
+func printInitSummary(ctx context.Context, stdout io.Writer, manifestPath string, manifest protocol.Manifest, catalogSlug, composePath string, secrets []string, existed bool) error {
+	dir := filepath.Dir(manifestPath)
+	composeFiles := composeFilesIn(dir)
 	verb := "Wrote"
 	commitVerb := "add"
 	if existed {
@@ -327,11 +329,10 @@ func printInitSummary(stdout io.Writer, manifestPath string, manifest protocol.M
 		commitVerb = "update"
 	}
 	done(stdout, "%s %s", verb, manifestPath)
-	filesToAdd := manifestPath
 	if catalogSlug != "" {
 		done(stdout, "Wrote %s (from catalog %s)", composePath, catalogSlug)
-		filesToAdd = manifestPath + " " + composePath
-	} else if !hasAnyComposeFile(filepath.Dir(manifestPath)) {
+	}
+	if len(composeFiles) == 0 {
 		fmt.Fprintln(stdout, terminal.Warn("No compose.yml found (stateless deploy): files inside the container reset on next deploy. Add compose.yml with volumes: to persist SQLite or uploads."))
 	}
 	if len(secrets) > 0 {
@@ -341,13 +342,20 @@ func printInitSummary(stdout io.Writer, manifestPath string, manifest protocol.M
 			fmt.Fprintln(stdout, "  "+command(stdout, secretLine(name, manifest.App, manifest.Server)))
 		}
 	}
-	fmt.Fprintln(stdout)
-	hint(stdout, "Commit it:", fmt.Sprintf("git add %s && git commit -m \"%s %s\"", filesToAdd, commitVerb, filepath.Base(manifestPath)))
-	deploy := build.Name + " app deploy"
-	if dir := filepath.Dir(manifestPath); dir != "." {
-		deploy = "cd " + dir + " && " + deploy
+	var steps []string
+	if dir != "." {
+		steps = append(steps, "cd "+runner.ShellWord(dir))
 	}
-	hint(stdout, "Then deploy:", deploy)
+	if _, err := gitOutput(ctx, "-C", dir, "rev-parse", "--git-dir"); err != nil {
+		steps = append(steps, "git init")
+	} else if composeFiles, err = changedComposeFiles(ctx, dir); err != nil {
+		return err
+	}
+	steps = append(steps, commitLine(commitVerb, append([]string{filepath.Base(manifestPath)}, composeFiles...)))
+	fmt.Fprintln(stdout)
+	hint(stdout, "Commit it:", strings.Join(steps, " && "))
+	hint(stdout, "Then deploy:", build.Name+" app deploy")
+	return nil
 }
 
 func defaultInitAppName(dir, catalogSlug string) string {
@@ -375,13 +383,14 @@ func sanitizeAppName(raw string) string {
 	return name
 }
 
-func hasAnyComposeFile(dir string) bool {
+func composeFilesIn(dir string) []string {
+	var files []string
 	for _, name := range composeFileNames {
 		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			return true
+			files = append(files, name)
 		}
 	}
-	return false
+	return files
 }
 
 func renderCatalogCompose(compose []byte, domains []string) ([]byte, []string) {
