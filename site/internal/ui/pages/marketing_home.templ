@@ -34,6 +34,11 @@ templ Home() {
 			</div>
 			<div class="moin-surface">
 				<div class="moin-page">
+					@HomeCompare()
+				</div>
+			</div>
+			<div class="moin-surface">
+				<div class="moin-page">
 					@HomeLayers()
 				</div>
 			</div>
@@ -45,11 +50,6 @@ templ Home() {
 			<div class="moin-surface">
 				<div class="moin-page">
 					@HomePricing()
-				</div>
-			</div>
-			<div class="moin-surface">
-				<div class="moin-page">
-					@HomeCompare()
 				</div>
 			</div>
 			<div class="moin-surface">
@@ -115,6 +115,7 @@ templ HomeHero() {
 				</div>
 				<p class="moin-small moin-muted moin-center">Works on any 64-bit Linux server (VPS or bare metal): Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, Netcup, and more.</p>
 			</div>
+			@homeFeatureGrid()
 		</div>
 	</section>
 }
@@ -132,6 +133,35 @@ var homeDeploy = []components.TerminalLine{
 	{Kind: "done", Text: "✓ Databases encrypted with age, backed up hourly, and test-restored daily."},
 }
 
+type homeFeature struct {
+	Title string
+	Line  string
+	Href  string
+}
+
+var homeFeatures = []homeFeature{
+	{"Deploys & Rollbacks", "Zero downtime. One command to go back.", "/docs/deploy"},
+	{"Backups & Restores", "Encrypted every hour. Test-restored every day.", "/docs/backups"},
+	{"Domains & HTTPS", "Add a domain. The certificate comes by itself.", "/docs/deploy#domains"},
+	{"Databases & Volumes", "Postgres, MySQL, SQLite, MongoDB and more.", "/docs/backups#databases"},
+	{"Firewall & Private SSH", "Close port 22. Get in over Tailscale.", "/docs/security#close-ssh"},
+	{"Alerts & Checks", "Telegram, Slack, Discord, email or webhook.", "/docs/cli#alert"},
+	{"Git Push & Auto-Deploy", "Push to a branch. Your server deploys it.", "/docs/deploy#deploy-from-ci"},
+	{"Secrets & Env Vars", "Root-only on your server. Never in Git.", "/docs/deploy#env-vars"},
+	{"Logs & Live Stats", "CPU, memory, disk and logs in your terminal.", "/docs/interfaces#live-stats-and-history"},
+}
+
+templ homeFeatureGrid() {
+	<div class="moin-features">
+		for _, feature := range homeFeatures {
+			<a class="moin-feature" href={ templ.SafeURL(feature.Href) }>
+				<h2 class="moin-feature-title">{ feature.Title }<span class="moin-muted" aria-hidden="true">→</span></h2>
+				<p class="moin-text moin-muted">{ feature.Line }</p>
+			</a>
+		}
+	</div>
+}
+
 templ HomeLayers() {
 	<section id="layers" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Every layer, zero black boxes.", Line: "Plain Linux tools on your VPS. Inspect every file and command."})
@@ -140,65 +170,8 @@ templ HomeLayers() {
 				@homeRoads()
 				@homeRoadsTall()
 			</div>
-			<div class="moin-security-grid">
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-shield" data-size="s"></i>
-						<h3 class="moin-heading">SSH &amp; nftables firewall</h3>
-					</div>
-					<p class="moin-text moin-muted">Only your SSH key. Optional Tailscale and Tunnel.</p>
-					<a href="/docs/security" class="moin-link moin-small">Read more →</a>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-refresh" data-size="s"></i>
-						<h3 class="moin-heading">Docker, Compose &amp; Railpack</h3>
-					</div>
-					<p class="moin-text moin-muted">Standard containers, zero-downtime swaps, instant rollback.</p>
-					<a href="/docs/deploy" class="moin-link moin-small">Read more →</a>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-route" data-size="s"></i>
-						<h3 class="moin-heading">Declarative { build.Name }.yml</h3>
-					</div>
-					<p class="moin-text moin-muted">Domains, networks, backups, and follow live in Git.</p>
-					<a href="/docs/deploy#moinyml" class="moin-link moin-small">Read more →</a>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-ban" data-size="s"></i>
-						<h3 class="moin-heading">Isolated Traefik HTTPS</h3>
-					</div>
-					<p class="moin-text moin-muted">Automatic Let's Encrypt. Zero Docker socket access.</p>
-					<a href="/docs/what-moin-runs" class="moin-link moin-small">Read more →</a>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-eye" data-size="s"></i>
-						<h3 class="moin-heading">CLI, TUI &amp; local web UI</h3>
-					</div>
-					<p class="moin-text moin-muted">Runs on your computer over SSH. No server dashboard.</p>
-					<a href="/docs/interfaces" class="moin-link moin-small">Read more →</a>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-cloud" data-size="s"></i>
-						<h3 class="moin-heading">Walk away anytime</h3>
-					</div>
-					<p class="moin-text moin-muted">Export plain Compose or uninstall while apps keep running.</p>
-					<a href="/docs/how-it-works" class="moin-link moin-small">Read more →</a>
-				</div>
-			</div>
 		</div>
-		<div class="moin-row" data-gap="2" data-center data-wrap>
-			@components.Button(components.ButtonProps{Href: "/docs/what-moin-runs"}) {
-				See every command { build.Name } runs
-			}
-			@components.Button(components.ButtonProps{Href: "/docs/security", Quiet: true}) {
-				Security details
-			}
-		</div>
+		@components.More(components.MoreProps{Href: "/docs/what-moin-runs", Text: "See every command " + build.Name + " runs"})
 	</section>
 }
 

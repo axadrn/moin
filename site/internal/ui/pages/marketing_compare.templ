@@ -9,7 +9,7 @@ import (
 
 templ HomeCompare() {
 	<section id="compare" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "See what the others skip.", Line: "From their own docs and code."})
+		@components.BandHead(components.BandHeadProps{Title: "The others don't test your backups.", Line: "Checked in their own docs and code."})
 		@components.Compare(homeCompare())
 		@components.More(components.MoreProps{Href: "/compare", Text: "See all " + strconv.Itoa(len(model.CompareRows)) + " facts with sources"})
 	</section>

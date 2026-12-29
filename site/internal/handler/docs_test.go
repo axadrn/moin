@@ -11,13 +11,10 @@ import (
 	"github.com/axadrn/moin/site/internal/service"
 )
 
-func TestDocsRootFallbackAndGuidesNotFound(t *testing.T) {
+func TestDocsRootFallbackAndUnknownNotFound(t *testing.T) {
 	files := fstest.MapFS{
 		"docs/getting-started.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Quickstart\ngroup: Docs\norder: 1\n---\n\n## One\n\n## Two\n"),
-		},
-		"docs/guides/deploy-nextjs.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: Next.js\ngroup: Guides\norder: 1\n---\n\n## One\n\n## Two\n"),
 		},
 	}
 	docs := service.NewDocs(files, false)
@@ -32,7 +29,7 @@ func TestDocsRootFallbackAndGuidesNotFound(t *testing.T) {
 		t.Errorf("GET /docs did not fall back to Quickstart")
 	}
 
-	for _, path := range []string{"/docs/guides", "/docs/guides.md", "/docs/guides/deploy-nextjs"} {
+	for _, path := range []string{"/docs/unknown", "/docs/unknown.md", "/docs/unknown/page"} {
 		rec = httptest.NewRecorder()
 		h(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusNotFound {
