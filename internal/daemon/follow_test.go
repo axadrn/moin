@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -313,33 +315,41 @@ func TestFollowSaveNeverGoesBackToAnOlderCommit(t *testing.T) {
 	}
 }
 
-func TestFollowLongBuildDoesNotHoldUpOtherApps(t *testing.T) {
+func TestFollowDeploysOneAppAfterTheOther(t *testing.T) {
 	ft := newFollowTest(t, Follow{Branch: "main"})
 	ft.repo.write("a", "1")
 	ft.repo.commit("one")
-	started, release := make(chan string, 8), make(chan struct{})
-	ft.runDeploy = func(_ context.Context, start protocol.DeployStart) (Result, error) {
-		started <- start.App
-		if start.App == "shop" {
-			<-release
+	for _, app := range []string{"blog", "docs"} {
+		if err := writeState(ft.apps.appFile(app), App{Current: 1, Follow: &Follow{Repo: ft.repo.url(), Branch: "main"}}); err != nil {
+			t.Fatal(err)
 		}
+	}
+	var running atomic.Int32
+	ft.runDeploy = func(_ context.Context, start protocol.DeployStart) (Result, error) {
+		if running.Add(1) > 1 {
+			t.Error("two apps deploy at the same time")
+		}
+		ft.deployed = append(ft.deployed, start.App)
+		runtime.Gosched()
+		running.Add(-1)
 		return Result{Deploy: 2}, nil
 	}
-	ft.round(t.Context())
-	if app := <-started; app != "shop" {
-		t.Fatalf("started %s first", app)
+	ft.next(t)
+	slices.Sort(ft.deployed)
+	ft.wantDeployed(t, "blog", "docs", "shop")
+}
+
+func TestFollowWaitingForAnImageHoldsUpNobody(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("moin.yml", imageManifest)
+	one := ft.repo.commit("one")
+	if f := ft.next(t); f.Waiting.Commit != one {
+		t.Fatalf("follow = %+v, want it to wait", f)
 	}
-	if err := writeState(ft.apps.appFile("blog"), App{Current: 1, Follow: &Follow{Repo: ft.repo.url(), Branch: "main"}}); err != nil {
-		t.Fatal(err)
-	}
-	ft.round(t.Context())
-	if app := <-started; app != "blog" {
-		t.Fatalf("started %s, want blog while shop builds", app)
-	}
-	close(release)
-	ft.visits.Wait()
-	if len(started) != 0 {
-		t.Fatalf("shop was deployed twice")
+	free := false
+	turn(t.Context(), ft.deploys, func() { free = true })
+	if !free {
+		t.Fatal("an app that waits for its image holds the turn")
 	}
 }
 

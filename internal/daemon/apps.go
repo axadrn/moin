@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -52,6 +53,48 @@ func (a *apps) lockApp(app string) (func(), error) {
 		unlockFile()
 		lock.Unlock()
 	}, nil
+}
+
+func (a *apps) queueFile() string { return a.lockFile("_deploys") }
+
+func (a *apps) takeTurn(ctx context.Context, app string, logf func(string, ...any)) (done func(), err error) {
+	done, free := tryFileLock(a.queueFile())
+	if !free {
+		running, _ := os.ReadFile(a.queueFile())
+		logf("waiting: this server deploys %s first", cmp.Or(string(running), "another app"))
+		if done, err = waitForLock(ctx, a.queueFile()); err != nil {
+			return nil, fmt.Errorf("wait for the deploy before this one: %w", err)
+		}
+	}
+	if err := os.WriteFile(a.queueFile(), []byte(app), 0o600); err != nil {
+		done()
+		return nil, err
+	}
+	return done, nil
+}
+
+func waitForLock(ctx context.Context, name string) (unlock func(), err error) {
+	type held struct {
+		unlock func()
+		err    error
+	}
+	got := make(chan held)
+	go func() {
+		unlock, err := fileLock(name)
+		select {
+		case got <- held{unlock, err}:
+		case <-ctx.Done():
+			if err == nil {
+				unlock()
+			}
+		}
+	}()
+	select {
+	case lock := <-got:
+		return lock.unlock, lock.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (a *apps) appDir(app string) string { return filepath.Join(a.dir, app) }

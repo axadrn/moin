@@ -747,6 +747,15 @@ expect "moin init writes railpack for a folder with only HTML" "^build: railpack
 first_commit || fail "commit $static"
 expect "Railpack deploys a static site" "$static v[0-9]+ is live" moin app deploy
 eventually 120 "the static site answers over HTTPS" "static e2e" get "https://$static.$(dashed "$prod_ip").sslip.io/"
+ssh prod "systemd-run --quiet --unit e2e-queue flock /var/lib/moin/locks/_deploys.lock sleep infinity" || fail "hold the deploy queue on prod"
+eventually 10 "another deploy holds the queue" "busy" ssh prod "flock --nonblock /var/lib/moin/locks/_deploys.lock true || echo busy"
+moin app deploy >"$work/queued.log" 2>&1 &
+queued=$!
+eventually 60 "a second deploy waits and names the app before it" "waiting: this server deploys $static first" cat "$work/queued.log"
+expect "a restart does not wait for the queue" "." moin app restart --app "$hello" --server prod
+ssh prod systemctl stop e2e-queue || fail "free the deploy queue on prod"
+wait "$queued" || fail "the waiting deploy goes live" "$(cat "$work/queued.log")"
+expect "the waiting deploy goes live" "$static v[0-9]+ is live" cat "$work/queued.log"
 refuse_fail "moin server rm prod, the server as a word, never acts" "forgot prod" ada_moin server rm prod
 refuse_fail "moin server rm --server prod without a terminal and --yes forgets nothing" "forgot prod" ada_moin server rm --server prod
 out=$(ada_moin server rm --server prod --yes 2>&1) && fail "moin server rm --server prod --yes stops when apps still run" "$out"

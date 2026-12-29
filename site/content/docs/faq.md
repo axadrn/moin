@@ -24,7 +24,7 @@ Yes. Add a `moin.staging.yml` next to `moin.yml`. It is the same code with its o
 
 Writing a `compose.yml` or a `pg_dump` cron script takes seconds. Running it for years without silent failures is the hard part. moin does these for you:
 
-- **Per-app locking:** serializes deploys and restores so concurrent runs never corrupt state.
+- **One deploy at a time:** the next one waits, and a restore never runs into a deploy of the same app.
 - **Zero-downtime swaps with rollback:** unhealthy containers are removed automatically while the previous container keeps serving traffic.
 - **Restore-tested backups:** detects PostgreSQL, SQLite, MySQL, MariaDB, MongoDB, and ClickHouse automatically, encrypts with post-quantum `age`, and restores into a fresh container daily.
 - **Self-healing `nftables` firewall:** blocks unsolicited inbound ports (including published Docker ports) and reconciles every minute.

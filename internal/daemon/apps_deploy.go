@@ -200,6 +200,13 @@ func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.Deplo
 	if err := protocol.CheckName(deploy.App); err != nil {
 		return protocol.Detected{}, err
 	}
+	if deploy.SourceFile != "" {
+		done, err := a.takeTurn(ctx, deploy.App, logf)
+		if err != nil {
+			return protocol.Detected{}, err
+		}
+		defer done()
+	}
 	unlock, err := a.lockApp(deploy.App)
 	if err != nil {
 		return protocol.Detected{}, err

@@ -27,7 +27,6 @@ const (
 	alertAfter      = 30 * time.Minute
 	unreadableAfter = 5 * time.Minute
 	parallelLooks   = 4
-	parallelDeploys = 2
 )
 
 type Follow struct {
@@ -248,7 +247,7 @@ type follower struct {
 }
 
 func newFollower(a *apps, b *backups, out io.Writer) *follower {
-	fw := &follower{apps: a, now: time.Now, looks: make(chan struct{}, parallelLooks), deploys: make(chan struct{}, parallelDeploys)}
+	fw := &follower{apps: a, now: time.Now, looks: make(chan struct{}, parallelLooks), deploys: make(chan struct{}, 1)}
 	fw.head = fw.remoteHead
 	fw.imageThere = func(ctx context.Context, image string) error {
 		_, err := remoteDigest(ctx, image)

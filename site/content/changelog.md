@@ -22,6 +22,7 @@ December 28, 2026
 
 ### Changed
 - **`env_file: .env` works**: `compose.yml` runs as it is. `${NAME}` gets that value from `moin env`, and `env_file: .env` gets all of them. A variable without a value stops the deploy.
+- **One deploy at a time**: Your server deploys one app after the other, by hand or by `follow`. The next one waits and says for which app.
 - **Railpack builds stay the same**: The deploy stops when your repo does not say which language version it needs, and shows the lines to add.
 - **Clear developer language across site and docs**: Site and docs now name Linux VPS providers, SSH, Docker, Railpack, Traefik, nftables, S3, and all 6 supported database engines (SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse) directly.
 - **Visible `what-moin-runs` docs**: [What moin runs](/docs/what-moin-runs) is now linked in the main Docs navigation so you can inspect every underlying command moin executes on your computer and server.
