@@ -72,14 +72,14 @@ A database must be on a [volume](/docs/apps#volumes) first. The volume keeps it 
 You configure nothing. moin follows two rules:
 
 1. **Compose image allowlist:** Any service in `compose.yml` running an official image for **PostgreSQL**, **MySQL**, **MariaDB**, **MongoDB**, or **ClickHouse** is automatically backed up using its native dump tool inside the container.
-2. **100-byte SQLite header check:** moin scans every mounted volume declared in `compose.yml` and checks the first 100 bytes of each file for the SQLite header. The file name does not matter.
+2. **100-byte SQLite header check:** moin scans every volume of the app and checks the first 100 bytes of each file for the SQLite header. The file name does not matter.
 
 ### Supported engines
 
 | Engine | Detected images / files | Native dump tool | Notes |
 | --- | --- | --- | --- |
 | **PostgreSQL** | `postgres`, `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb*`, `bitnami/postgresql` | `pg_dump -Fc` | Pin major version (e.g. `postgres:17`); daily restore checks require Postgres 10+ |
-| **SQLite** | Any regular file matching the 100-byte `"SQLite format 3"` header in a mounted volume | `VACUUM INTO` + gzip | Mount the database directory under `volumes:` in `compose.yml` |
+| **SQLite** | Any regular file matching the 100-byte `"SQLite format 3"` header in a mounted volume | `VACUUM INTO` + gzip | Put the folder of the database in `volumes` |
 | **MySQL / MariaDB** | `mysql`, `mariadb`, `bitnami/mysql`, `bitnami/mariadb` | `mysqldump` / `mariadb-dump` + gzip | Requires `MYSQL_DATABASE` or `MARIADB_DATABASE` and root password env var |
 | **MongoDB** | `mongo`, `bitnami/mongodb` | `mongodump --archive --gzip` | Dumps all databases; replica sets automatically add `--oplog` |
 | **ClickHouse** | `clickhouse`, `clickhouse/clickhouse-server`, `bitnami/clickhouse` | `BACKUP ALL` zip | `ReplicatedMergeTree` restore checks run an embedded Keeper |

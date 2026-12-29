@@ -37,7 +37,7 @@ moin puts your apps on your own Linux server. You run one command on your comput
 moin runs every app in a Docker container, for two reasons:
 
 - **Every app works the same way.** Go, Node.js, PHP, or a finished image: build, start, health check, and rollback are always the same steps.
-- **You can leave.** Run `moin app compose`. It prints a normal Compose file that starts anywhere with `docker compose up`.
+- **You can leave.** Run `moin app compose`. It prints a normal Compose file for `docker compose up`. A Railpack app also needs its image from the server.
 
 You do not need Docker on your computer. moin builds on the server.
 

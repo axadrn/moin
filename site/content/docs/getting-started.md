@@ -27,7 +27,7 @@ The installer [checks the signature](/docs/security#updates) before it installs 
 moin server add root@203.0.113.7
 ```
 
-moin installs Docker if it is missing and starts `moin-daemon`. An alias from `~/.ssh/config` works too.
+moin installs Docker if it is missing and starts `moin-daemon`. It asks for a name: this page uses `my-server`. An alias from `~/.ssh/config` works too.
 
 ## 3. Create `moin.yml`
 
@@ -39,7 +39,7 @@ moin init
 git add moin.yml && git commit -m "add moin.yml"
 ```
 
-`moin init` asks one question at a time and writes this file:
+`moin init` asks one question at a time and writes a file like this:
 
 ```yaml
 app: my-app
@@ -59,6 +59,8 @@ Not sure what to pick, or do you need a database? See [Which build](/docs/deploy
 
 No app at hand? `moin init --catalog umami` writes the files for a ready one. See [Catalog](/docs/catalog).
 
+With `railpack`, your app must listen on `$PORT`, and your repo must say its language version. If the version is missing, moin shows the lines to add.
+
 ## 4. Deploy
 
 If your app needs secrets, set them first. `moin env set` asks for the value without showing it:
@@ -77,8 +79,6 @@ moin sends your last commit to the server, builds it there, and prints the HTTPS
 
 - **With a domain:** point its `A` record at your server's IP. The certificate comes by itself.
 - **Without a domain:** you get `https://my-app.<ip>.sslip.io`. Behind NAT, like on AWS, GCP, or Azure, use a real domain.
-
-To change a secret later, run `moin env set` again and then `moin app restart --app my-app --server my-server`.
 
 ## 5. Turn on backups
 

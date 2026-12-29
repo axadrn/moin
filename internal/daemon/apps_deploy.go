@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -327,31 +328,49 @@ func (a *apps) prepareDeploy(ctx context.Context, d *deployRun) error {
 }
 
 func (a *apps) fetchSource(ctx context.Context, d *deployRun) error {
-	src := filepath.Join(d.dir, "src")
-	err := unpackFile(d.start.SourceFile, src)
+	from, name, err := openSource(d.start, d.dir, d.record.Commit)
 	if err != nil {
 		return err
 	}
-	manifest, name, err := readManifest(src, d.start.Manifest)
-	if err != nil {
-		return err
+	if expected, ok := expectedFollow(ctx); ok {
+		if err := checkSameFollow(d.start, from.manifest.Follow, expected, name); err != nil {
+			return err
+		}
 	}
-	if manifest.App != d.start.App {
-		return fmt.Errorf("%s names app %q, not %q", name, manifest.App, d.start.App)
-	}
-	project := filepath.Dir(filepath.Join(src, manifest.BuildFile))
-	if manifest.Build != protocol.BuildCompose {
-		project = src
-	}
-	if err := writeDeployEnv(filepath.Join(project, ".env"), filepath.Join(d.dir, ".env"), d.record.Commit); err != nil {
-		return err
-	}
-	d.config, d.detected, err = a.resolve(ctx, appSource{app: d.start.App, src: src, manifest: manifest, commit: d.record.Commit})
+	d.config, d.detected, err = a.resolve(ctx, from)
 	if err != nil {
 		return err
 	}
 	d.record.Image, d.detected.Manifest = d.detected.Image, name
-	return a.prepareManifest(d, manifest, name)
+	return a.prepareManifest(d, from.manifest, name)
+}
+
+func openSource(start protocol.DeployStart, dir, commit string) (appSource, string, error) {
+	src := filepath.Join(dir, "src")
+	if err := unpackFile(start.SourceFile, src); err != nil {
+		return appSource{}, "", err
+	}
+	manifest, name, err := readManifest(src, start.Manifest)
+	if err != nil {
+		return appSource{}, name, err
+	}
+	if manifest.App != start.App {
+		return appSource{}, name, fmt.Errorf("%s names app %q, not %q", name, manifest.App, start.App)
+	}
+	project := src
+	if manifest.Build == protocol.BuildCompose {
+		project = filepath.Dir(filepath.Join(src, manifest.BuildFile))
+	}
+	err = writeDeployEnv(filepath.Join(project, ".env"), filepath.Join(dir, ".env"), commit)
+	return appSource{app: start.App, src: src, manifest: manifest, commit: commit}, name, err
+}
+
+func checkSameFollow(start protocol.DeployStart, want *protocol.ManifestFollow, now Follow, name string) error {
+	next, err := manifestFollow(start, want)
+	if err != nil || next == nil || next.sameTarget(&now) {
+		return err
+	}
+	return fmt.Errorf("%s now follows %s of %s, but this server deploys it from %s of %s. To switch, run `%s app deploy` once in your folder", name, next.from(), next.Repo, now.from(), now.Repo, build.Name)
 }
 
 func writeDeployEnv(committed, deployEnv, commit string) error {
@@ -397,6 +416,9 @@ func (a *apps) reuseRunningDeploy(ctx context.Context, d *deployRun) error {
 }
 
 func (a *apps) writeCompose(ctx context.Context, d *deployRun) error {
+	if err := a.checkVariables(appSource{app: d.start.App, src: filepath.Join(d.dir, "src")}, d.start.App, d.config); err != nil {
+		return err
+	}
 	detected, err := setDomains(d.start.App, d.detected, d.start.Domains)
 	d.detected = detected
 	if err != nil {

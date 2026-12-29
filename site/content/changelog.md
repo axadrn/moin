@@ -58,9 +58,9 @@ December 28, 2026
 
 ### Upgrade
 1. Run `moin update` on your computer to upgrade the CLI and every server (including the `traefik:v3.8.3` proxy update).
-2. Run `moin init` in the folder of each app. Use the app name and server it has now. For `volumes`, `domains`, `networks`, and `follow`, take over what `moin app compose`, `moin domain`, `moin network`, and `moin follow` show. For an app without a compose file that kept data in `/data`, write `./data:/data`.
-3. Commit `moin.yml` and run `moin app deploy` once per app, also when the app follows a branch. Until then the running version stays live, and the server does not deploy new commits of it.
-4. An app that followed an image: set `build: image` with `image: ghcr.io/you/shop:${MOIN_COMMIT}`, and let your CI push the image with the full commit ID as its tag.
+2. Run `moin init` in the folder of each app. Use the app name and server it has now. Take over the settings it has now: `volumes` from `moin app compose`, `domains` from `moin domain`, `networks` from `moin network`, `follow` from `moin follow`, and `backups`, `keep`, and `files` from `moin backup`. What `moin.yml` says replaces them. For an app without a compose file that kept data in `/data`, write `./data:/data`. If it reads `DATA_DIR`, set that yourself now: `echo /data | moin env set DATA_DIR --app <app> --server <server>`.
+3. Commit and push `moin.yml`, then run `moin app deploy` once per app, also when the app follows a branch. Until then the running version stays live, and the server does not deploy new commits of it.
+4. An app that followed an image: set `build: image` with `image: ghcr.io/you/shop:${MOIN_COMMIT}`, and let your CI push the image with the full commit ID as its tag. Until you deploy it, `moin follow` shows nothing for it, and you may get one alert.
 5. An app from the old catalog has no repository yet. Run `moin init --catalog <name> --app <app> --server <server>`, compare `compose.yml` with `moin app compose --app <app> --server <server>`, keep the volumes and the image version it has now, commit, and run `moin app deploy --app <app> --force`.
 
 ## v1.0.0

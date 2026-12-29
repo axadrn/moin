@@ -33,7 +33,8 @@ func (a *apps) resolve(ctx context.Context, from appSource) (map[string]any, pro
 			return nil, detected, err
 		}
 	}
-	from.file, from.folder = filepath.Join(from.src, manifest.BuildFile), filepath.Dir(filepath.Join(from.src, manifest.BuildFile))
+	from.file = filepath.Join(from.src, manifest.BuildFile)
+	from.folder = filepath.Dir(from.file)
 	if manifest.Build != protocol.BuildCompose {
 		from.file, from.folder = filepath.Join(filepath.Dir(from.src), "generated.json"), from.src
 		builder, err := a.generateCompose(ctx, from)

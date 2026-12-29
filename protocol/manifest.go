@@ -304,18 +304,28 @@ func VolumeName(volume string) string {
 	return ""
 }
 
+func CheckDomains(domains []string) error {
+	for i, domain := range domains {
+		if !ValidDomain(domain) {
+			return fmt.Errorf("%q is not a valid domain", domain)
+		}
+		if slices.Contains(domains[:i], domain) {
+			return fmt.Errorf("%s is listed twice", domain)
+		}
+	}
+	return nil
+}
+
 func cleanManifestDomains(m *Manifest) error {
-	seen := map[string]bool{}
 	for i, raw := range m.Domains {
-		d := strings.ToLower(strings.TrimSpace(raw))
-		if !ValidDomain(d) {
-			return fmt.Errorf("domains: %q is not a valid domain", raw)
-		}
-		if seen[d] {
-			return fmt.Errorf("domains: %s is listed twice", d)
-		}
-		seen[d] = true
-		m.Domains[i] = d
+		m.Domains[i] = strings.ToLower(strings.TrimSpace(raw))
+	}
+	if err := CheckDomains(m.Domains); err != nil {
+		return fmt.Errorf("domains: %w", err)
+	}
+	seen := map[string]bool{}
+	for _, domain := range m.Domains {
+		seen[domain] = true
 	}
 	if len(m.ServiceDomains) == 0 {
 		m.ServiceDomains = nil

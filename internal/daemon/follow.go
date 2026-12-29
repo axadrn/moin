@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,7 +20,6 @@ import (
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
-	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -341,7 +339,7 @@ func (fw *follower) save(f, next Follow) error {
 	}
 	defer unlock()
 	return fw.apps.change(f.App, func(state *App) error {
-		if f.sameTarget(state.Follow) {
+		if f.sameTarget(state.Follow) && (state.Follow.Commit == f.Commit || state.Follow.Commit == next.Commit) {
 			state.Follow = &next
 		}
 		return nil
@@ -371,11 +369,14 @@ func (fw *follower) look(ctx context.Context, f Follow) Follow {
 	if f.Problem == cannotRead {
 		f = fw.over(ctx, f)
 	}
-	if f.Tag != "" && f.Version == "" && target.commit == f.Commit {
+	if f.Tag != "" && target.commit == f.Commit && protocol.TagIsNewer(f.Tag, target.tag, f.Version) {
 		f.Version = target.tag
 	}
 	if f.reached(target) {
 		f.Waiting = Waiting{}
+		if f.Problem == imageMissing(f.App) {
+			f = fw.over(ctx, f)
+		}
 		return f
 	}
 	if f.Waiting.Commit == target.commit && fw.imageThere(ctx, f.Waiting.Image) != nil {
@@ -393,12 +394,13 @@ func (fw *follower) look(ctx context.Context, f Follow) Follow {
 	return next
 }
 
+func imageMissing(app string) string { return app + ": the image of its newest commit is missing" }
+
 func (fw *follower) waitedLong(ctx context.Context, f Follow) Follow {
 	if fw.now().Sub(time.Unix(f.Waiting.Since, 0)) < alertAfter {
 		return f
 	}
-	title := fmt.Sprintf("%s: the image of its newest commit is missing", f.App)
-	return fw.problem(ctx, f, title, fmt.Errorf("%s waits for %s since %s. The version before it keeps running. %s", build.Name, f.Waiting.Image, alertAfter, f.Waiting.Reason))
+	return fw.problem(ctx, f, imageMissing(f.App), fmt.Errorf("%s waits for %s since %s. The version before it keeps running. %s", build.Name, f.Waiting.Image, alertAfter, f.Waiting.Reason))
 }
 
 func (fw *follower) problem(ctx context.Context, f Follow, title string, err error) Follow {
@@ -429,17 +431,17 @@ func (fw *follower) bring(ctx context.Context, f Follow, target followTarget, no
 		f.Commit, f.Version, f.Waiting = source.commit, target.tag, Waiting{}
 		return f, Result{}, nil
 	}
+	start := fw.apps.newStart(f.App)
+	start.SourceFile, start.Message, start.Manifest, start.Folder = source.archive, source.message, f.Manifest, cmp.Or(f.Path, ".")
+	start.Source, start.NoBackup = "follow", noBackup
 	if err == nil {
-		if waiting := fw.missingImage(ctx, f, source); waiting.Image != "" {
+		if waiting := fw.missingImage(ctx, f, start, source.commit); waiting.Image != "" {
 			f.Waiting = waiting
 			return f, Result{}, fmt.Errorf("%s is not there yet: wait until your CI pushed it. %s", waiting.Image, waiting.Reason)
 		}
 	}
 	var result Result
 	if err == nil {
-		start := fw.apps.newStart(f.App)
-		start.SourceFile, start.Message, start.Manifest, start.Folder = source.archive, source.message, f.Manifest, cmp.Or(f.Path, ".")
-		start.Source, start.NoBackup = "follow", noBackup
 		result, err = fw.runDeploy(withExpectedFollow(ctx, f), start)
 		err = whyFailed(f.App, result, err)
 	}
@@ -495,8 +497,8 @@ func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, wo
 	return source, err
 }
 
-func (fw *follower) missingImage(ctx context.Context, f Follow, source fetched) Waiting {
-	for _, image := range fw.apps.commitImages(f, source) {
+func (fw *follower) missingImage(ctx context.Context, f Follow, start protocol.DeployStart, commit string) Waiting {
+	for _, image := range fw.apps.commitImages(ctx, start, commit) {
 		err := fw.imageThere(ctx, image)
 		if err == nil {
 			continue
@@ -505,46 +507,37 @@ func (fw *follower) missingImage(ctx context.Context, f Follow, source fetched) 
 		if since == 0 {
 			since = fw.now().Unix()
 		}
-		return Waiting{Commit: source.commit, Image: image, Reason: err.Error(), Since: since}
+		return Waiting{Commit: commit, Image: image, Reason: err.Error(), Since: since}
 	}
 	return Waiting{}
 }
 
-func (a *apps) commitImages(f Follow, source fetched) []string {
-	manifest, _, err := readManifest(source.folder, f.Manifest)
+func (a *apps) commitImages(ctx context.Context, start protocol.DeployStart, commit string) []string {
+	from, name, err := openSource(start, filepath.Join(filepath.Dir(start.SourceFile), "app"), commit)
 	if err != nil {
 		return nil
 	}
-	if manifest.Build == protocol.BuildImage && manifest.Image != manifest.ImageOf("") {
-		return []string{manifest.ImageOf(source.commit)}
+	if from.manifest.Build == protocol.BuildImage && from.manifest.Image != from.manifest.ImageOf("") {
+		return []string{from.manifest.ImageOf(commit)}
 	}
-	if manifest.Build != protocol.BuildCompose || checkBuildFile(source.folder, manifest.BuildFile) != nil {
+	if from.manifest.Build != protocol.BuildCompose || checkBuildFile(from.src, from.manifest.BuildFile) != nil {
 		return nil
 	}
-	body, err := os.ReadFile(filepath.Join(source.folder, manifest.BuildFile))
+	from.file = filepath.Join(from.src, from.manifest.BuildFile)
+	from.folder = filepath.Dir(from.file)
+	_, filled, err := a.readComposeConfig(ctx, from)
 	if err != nil {
+		slog.Info("follow: the deploy will say why", "app", start.App, "file", name, "error", err)
 		return nil
 	}
-	var compose struct {
-		Services map[string]struct{ Image string }
-	}
-	if yaml.Unmarshal(body, &compose) != nil {
-		return nil
-	}
-	env, _ := a.env(f.App)
 	images := []string{}
-	for _, name := range slices.Sorted(maps.Keys(compose.Services)) {
-		image := compose.Services[name].Image
-		if !slices.Contains(neededVariables(image), protocol.CommitVar) {
-			continue
+	services, _ := filled["services"].(map[string]any)
+	for _, name := range sortedKeys(services) {
+		service, _ := services[name].(map[string]any)
+		image, _ := service["image"].(string)
+		if service["build"] == nil && strings.Contains(image, commit) {
+			images = append(images, image)
 		}
-		full := os.Expand(image, func(variable string) string {
-			if variable == protocol.CommitVar {
-				return source.commit
-			}
-			return env[variable]
-		})
-		images = append(images, full)
 	}
 	return slices.Compact(images)
 }

@@ -49,7 +49,7 @@ var initThing = Thing{
 				{"file", "<name>", "file to write, like " + environmentFile("staging")},
 				{"catalog", "<name>", "ready dev app from the catalog, like umami"},
 				{"dir", "<path>", "target directory (defaults to .)"},
-				{"force", "", "overwrite existing compose.yml when using --catalog"},
+				{"force", "", "overwrite compose.yml and " + manifestFileName() + " when using --catalog"},
 				flagYes,
 				flagJSON,
 			},
@@ -88,6 +88,7 @@ type initRun struct {
 	catalog  string
 	compose  []byte
 	manifest protocol.Manifest
+	before   []byte
 }
 
 func (r *initRun) path() string { return filepath.Join(r.dir, r.file) }
@@ -96,22 +97,23 @@ func initManifest(ctx context.Context, c *Call) error {
 	if len(c.Args) > 0 {
 		return c.wrong()
 	}
-	r := &initRun{Call: c, dir: filepath.Join(cmp.Or(c.Flag("dir"), "."), filepath.Dir(c.Flag("file"))), file: manifestFileName(), catalog: strings.TrimSpace(c.Flag("catalog"))}
-	if c.Flag("file") != "" {
-		r.file = filepath.Base(c.Flag("file"))
+	file := cmp.Or(c.Flag("file"), manifestFileName())
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(cmp.Or(c.Flag("dir"), "."), file)
 	}
+	r := &initRun{Call: c, dir: filepath.Dir(file), file: filepath.Base(file), catalog: strings.TrimSpace(c.Flag("catalog"))}
 	if !protocol.IsManifestFile(r.file, manifestFileName()) {
 		return fmt.Errorf("--file %s: name it %s or like %s", r.file, manifestFileName(), environmentFile("staging"))
 	}
 	on, ok := onTerminal(ctx)
 	asks := ok && !c.Yes()
 	var err error
-	if asks && r.catalog != "" && !c.given("dir") {
+	if asks && r.catalog != "" && !c.given("dir") && r.dir == "." {
 		if r.dir, err = askChecked(ctx, on, "Which folder? A dot is this one:", r.catalog, checkFolder); err != nil {
 			return err
 		}
 	}
-	if r.compose, err = prepareInitCatalog(r.dir, r.catalog, c.On("force")); err != nil {
+	if r.compose, err = r.prepareCatalog(); err != nil {
 		return err
 	}
 	if asks && !c.given("file") {
@@ -134,10 +136,6 @@ func initManifest(ctx context.Context, c *Call) error {
 		}
 	}
 	return r.write(ctx, c.Stdout)
-}
-
-func askInit(ctx context.Context, path string, stdout io.Writer) error {
-	return initManifest(ctx, &Call{Stdout: stdout, flags: map[string]string{"file": path}})
 }
 
 func (r *initRun) pickFile(ctx context.Context, on tty) error {
@@ -168,8 +166,11 @@ func (r *initRun) prefill(ctx context.Context) error {
 	environment := environmentOf(r.file)
 	base, found, err := readExistingManifest(filepath.Join(r.dir, manifestFileName()))
 	if found && environment != "" {
+		if shared := slices.IndexFunc(base.Volumes, path.IsAbs); shared >= 0 && !r.given("volume") {
+			return fmt.Errorf("%s keeps its data in %s on the server, and %s would write there too. Pass --volume with folders of its own", manifestFileName(), base.Volumes[shared], environment)
+		}
 		r.manifest = base
-		r.manifest.App = strings.Trim(base.App+"-"+environment, "-")
+		r.manifest.App = base.App + "-" + environment
 		r.manifest.Domains, r.manifest.ServiceDomains = []string{}, nil
 		r.manifest.Follow = &protocol.ManifestFollow{}
 		return nil
@@ -178,11 +179,10 @@ func (r *initRun) prefill(ctx context.Context) error {
 		return err
 	}
 	r.manifest = protocol.Manifest{
-		App:     sanitizeAppName(strings.TrimSuffix(cmp.Or(r.catalog, folderBase(r.dir))+"-"+environment, "-")),
+		App:     sanitizeAppName(cmp.Or(r.catalog, folderBase(r.dir)) + "-" + environment),
 		Build:   protocol.BuildRailpack,
 		Domains: []string{},
 		Backups: "hourly",
-		Keep:    "7d",
 		Follow:  &protocol.ManifestFollow{},
 	}
 	switch file := firstFile(r.dir, "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"); {
@@ -219,6 +219,12 @@ func (r *initRun) takeFlags(ctx context.Context) error {
 		m.Build, m.BuildFile, m.Image, m.ServiceDomains = r.Flag("build"), "", "", nil
 	}
 	m.BuildFile, m.Image = cmp.Or(r.Flag("build-file"), m.BuildFile), cmp.Or(r.Flag("image"), m.Image)
+	if r.given("volume") && m.Build == protocol.BuildCompose {
+		return errors.New("--volume does not go with build: compose. Write the volumes in the compose file")
+	}
+	if m.Backups == "off" && (r.given("keep") || r.given("files")) {
+		return errors.New("--keep and --files do not go with backups: off")
+	}
 	if r.given("volume") {
 		m.Volumes = keptFolders(r.Flag("volume"))
 	}
@@ -275,7 +281,11 @@ func keptFolders(raw string) protocol.Volumes {
 	volumes := protocol.Volumes{}
 	for _, folder := range commaList(raw) {
 		if !strings.Contains(folder, ":") && path.IsAbs(folder) {
-			folder = "./" + path.Base(folder) + ":" + folder
+			source := "./" + path.Base(folder)
+			if slices.ContainsFunc(volumes, func(volume string) bool { return strings.HasPrefix(volume, source+":") }) {
+				source = "." + path.Clean(folder)
+			}
+			folder = source + ":" + folder
 		}
 		volumes = append(volumes, folder)
 	}
@@ -383,7 +393,7 @@ func (r *initRun) askDomains(ctx context.Context, on tty) error {
 		return nil
 	}
 	answer, err := askChecked(ctx, on, "Domains (comma-separated, empty for none):", strings.Join(r.manifest.Domains, ", "), func(raw string) error {
-		return validateInitDomains(commaList(strings.ToLower(raw)))
+		return protocol.CheckDomains(commaList(strings.ToLower(raw)))
 	})
 	r.manifest.Domains = commaList(strings.ToLower(answer))
 	return err
@@ -456,20 +466,22 @@ func (r *initRun) askFollow(ctx context.Context, on tty) error {
 	return err
 }
 
-func prepareInitCatalog(dir, slug string, force bool) ([]byte, error) {
-	if slug == "" {
+func (r *initRun) prepareCatalog() ([]byte, error) {
+	if r.catalog == "" {
 		return nil, nil
 	}
-	compose, ok := catalog.Compose(slug)
-	if !ok {
-		return nil, fmt.Errorf("the catalog has no %s: see them with `%s catalog`", slug, build.Name)
+	if r.given("build") || r.given("build-file") || r.given("image") {
+		return nil, errors.New("--catalog brings its own compose.yml: leave out --build, --build-file and --image")
 	}
-	composePath := filepath.Join(dir, catalogComposeFile)
-	if err := checkRegularOrMissing(composePath); err != nil {
+	compose, ok := catalog.Compose(r.catalog)
+	if !ok {
+		return nil, fmt.Errorf("the catalog has no %s: see them with `%s catalog`", r.catalog, build.Name)
+	}
+	if err := checkRegularOrMissing(filepath.Join(r.dir, catalogComposeFile)); err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(composePath); err == nil && !force {
-		return nil, fmt.Errorf("%s already exists: pass --force to overwrite it", composePath)
+	if there := firstFile(r.dir, catalogComposeFile, r.file); there != "" && !r.On("force") {
+		return nil, fmt.Errorf("%s already exists: pass --force to overwrite it", filepath.Join(r.dir, there))
 	}
 	return compose, nil
 }
@@ -544,23 +556,12 @@ func pickInit(ctx context.Context, on tty, question string, options []string, fa
 	return options[index], nil
 }
 
-func validateInitDomains(domains []string) error {
-	seen := map[string]bool{}
-	for _, d := range domains {
-		if !protocol.ValidDomain(d) {
-			return fmt.Errorf("%q is not a valid domain", d)
-		}
-		if seen[d] {
-			return fmt.Errorf("%s is listed twice", d)
-		}
-		seen[d] = true
-	}
-	return nil
-}
-
 func (r *initRun) write(ctx context.Context, stdout io.Writer) error {
 	formatted, err := protocol.FormatManifest(r.manifest)
 	if err != nil {
+		return err
+	}
+	if r.before, err = os.ReadFile(r.path()); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if r.manifest, err = protocol.ParseManifest(formatted); err != nil {
@@ -595,6 +596,9 @@ func (r *initRun) printSummary(ctx context.Context, stdout io.Writer, result ini
 	if r.catalog != "" {
 		done(stdout, "Wrote %s (from catalog %s)", result.Compose, r.catalog)
 	}
+	if gone := lostLines(r.before, r.manifest); gone != "" {
+		fmt.Fprintln(stdout, terminal.Warn(gone+" of the old "+r.file+" are gone. `git diff` shows them."))
+	}
 	files := []string{r.file}
 	if name := r.manifest.BuildFile; name != "" && firstFile(r.dir, name) == "" {
 		fmt.Fprintln(stdout, terminal.Warn(name+" is not here yet. Write it before you deploy."))
@@ -628,6 +632,21 @@ func (r *initRun) printSummary(ctx context.Context, stdout io.Writer, result ini
 	}
 	hint(stdout, "Then deploy:", deploy)
 	return nil
+}
+
+func lostLines(before []byte, now protocol.Manifest) string {
+	lost := []string{}
+	old, err := protocol.ParseManifest(before)
+	if err == nil && len(old.Volumes) > 0 && now.Volumes == nil {
+		lost = append(lost, "volumes ("+strings.Join(old.Volumes, ", ")+")")
+	}
+	if err == nil && len(old.ServiceDomains) > 0 && now.ServiceDomains == nil {
+		lost = append(lost, "service_domains")
+	}
+	if bytes.HasPrefix(before, []byte("#")) || bytes.Contains(before, []byte("\n#")) || bytes.Contains(before, []byte(" #")) {
+		lost = append(lost, "comments")
+	}
+	return strings.Join(lost, " and ")
 }
 
 func sanitizeAppName(raw string) string {

@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -91,22 +90,25 @@ func (a *apps) swapBlocker(d *deployRun, previous int, restart bool) string {
 		return reason
 	}
 	if len(nextServices) > 1 {
-		if reason := multiServiceSwapBlocker(prevDir, d.dir, prevConfig, nextConfig, state, restart); reason != "" {
+		if reason := multiServiceSwapBlocker(prevDir, d.dir, prevConfig, nextConfig, main, state, restart); reason != "" {
 			return reason
 		}
 	}
 	return otherServicesBlocker(prevServices, nextServices, main)
 }
 
-func multiServiceSwapBlocker(prevDir, nextDir string, prevConfig, nextConfig map[string]any, state App, restart bool) string {
+func multiServiceSwapBlocker(prevDir, nextDir string, prevConfig, nextConfig map[string]any, main string, state App, restart bool) string {
 	if restart {
 		return "restarting multiple services"
 	}
 	if state.NeedsRestart {
 		return "pending changes affect multiple services"
 	}
-	if !sameOptionalFile(filepath.Join(prevDir, ".env"), filepath.Join(nextDir, ".env")) {
+	if !sameDeployEnv(prevDir, nextDir) {
 		return ".env changed with multiple services"
+	}
+	if usesCommit(nextConfig, main) {
+		return "another service uses " + protocol.CommitVar
 	}
 	for _, key := range []string{"volumes", "configs", "secrets"} {
 		if !reflect.DeepEqual(prevConfig[key], nextConfig[key]) {
@@ -116,16 +118,31 @@ func multiServiceSwapBlocker(prevDir, nextDir string, prevConfig, nextConfig map
 	return ""
 }
 
-func sameOptionalFile(first, second string) bool {
-	aBody, aErr := os.ReadFile(first)
-	bBody, bErr := os.ReadFile(second)
-	if errors.Is(aErr, os.ErrNotExist) && errors.Is(bErr, os.ErrNotExist) {
-		return true
+func sameDeployEnv(prevDir, nextDir string) bool {
+	prev, prevErr := readEnvFile(filepath.Join(prevDir, ".env"))
+	next, nextErr := readEnvFile(filepath.Join(nextDir, ".env"))
+	for _, err := range []error{prevErr, nextErr} {
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
 	}
-	if aErr != nil || bErr != nil {
-		return false
+	delete(prev, protocol.CommitVar)
+	delete(next, protocol.CommitVar)
+	return maps.Equal(prev, next)
+}
+
+func usesCommit(config map[string]any, except string) bool {
+	services, _ := config["services"].(map[string]any)
+	used := false
+	for name, service := range services {
+		if name == except {
+			continue
+		}
+		walkStrings(service, func(text string) {
+			used = used || slices.Contains(neededVariables(text), protocol.CommitVar)
+		})
 	}
-	return bytes.Equal(aBody, bBody)
+	return used
 }
 
 func mainSwapBlocker(service map[string]any) string {

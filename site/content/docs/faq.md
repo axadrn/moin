@@ -22,7 +22,7 @@ Yes. Add a `moin.staging.yml` next to `moin.yml`. It is the same code with its o
 
 ### My coding agent can write Docker Compose and Caddy. Why use moin?
 
-Writing a `compose.yml` or a `pg_dump` cron script takes seconds. Operating it reliably without silent failure is the hard part. moin handles the sharp operational edges deterministically every time:
+Writing a `compose.yml` or a `pg_dump` cron script takes seconds. Running it for years without silent failures is the hard part. moin does these for you:
 
 - **Per-app locking:** serializes deploys and restores so concurrent runs never corrupt state.
 - **Zero-downtime swaps with rollback:** unhealthy containers are removed automatically while the previous container keeps serving traffic.

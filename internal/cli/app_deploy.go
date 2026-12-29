@@ -39,11 +39,6 @@ func (p project) git(ctx context.Context, args ...string) (string, error) {
 	return gitOutput(ctx, append([]string{"-C", p.dir}, args...)...)
 }
 
-func (p project) has(ctx context.Context, commit string) bool {
-	_, err := p.git(ctx, "merge-base", "--is-ancestor", commit, "HEAD")
-	return err == nil
-}
-
 func (p project) follows(live daemon.AppStatus, folder string) bool {
 	want := p.manifest.Follow
 	return !want.Off() && daemon.SSHRepo(want.Repo) == live.Repo && want.Branch == live.Branch && want.Tag == live.Tag &&
@@ -87,7 +82,7 @@ func deploy(ctx context.Context, c *Call) error {
 		}
 		results = append(results, result)
 	}
-	if c.JSON() && c.On("all") {
+	if c.JSON() && (c.On("all") || len(picked) > 1) {
 		err = printJSON(c.Stdout, results)
 	} else if c.JSON() {
 		err = printJSON(c.Stdout, results[0])
@@ -107,19 +102,18 @@ func findProjects(ctx context.Context, file string) ([]project, error) {
 		}
 		return []project{readProject(file)}, nil
 	}
-	names, err := gitOutput(ctx, "-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard")
+	names, err := gitOutput(ctx, "ls-files", "-z", "--deduplicate", "--cached", "--others", "--exclude-standard")
 	if err != nil {
 		entries, err := os.ReadDir(".")
 		if err != nil {
 			return nil, err
 		}
 		for _, entry := range entries {
-			names += entry.Name() + "\n"
+			names += entry.Name() + "\x00"
 		}
 	}
 	projects := []project{}
-	for name := range strings.Lines(names) {
-		name = strings.TrimSuffix(name, "\n")
+	for name := range strings.SplitSeq(names, "\x00") {
 		if !protocol.IsManifestFile(filepath.Base(name), manifestFileName()) {
 			continue
 		}
@@ -132,6 +126,9 @@ func findProjects(ctx context.Context, file string) ([]project, error) {
 
 func readProject(name string) project {
 	p := project{dir: filepath.Dir(name), file: filepath.Base(name)}
+	if p.err = checkRegularOrMissing(name); p.err != nil {
+		return p
+	}
 	body, err := os.ReadFile(name)
 	if err != nil {
 		p.err = err
@@ -148,6 +145,10 @@ func pickProjects(ctx context.Context, c *Call, projects []project) ([]project, 
 	matching := slices.DeleteFunc(slices.Clone(projects), func(p project) bool {
 		return p.err == nil && (app != "" && p.manifest.App != app || server != "" && p.manifest.Server != server)
 	})
+	readable := slices.DeleteFunc(slices.Clone(matching), func(p project) bool { return p.err != nil })
+	if app != "" && len(readable) > 0 {
+		matching = readable
+	}
 	if len(matching) == 0 && len(projects) == 1 {
 		p := projects[0]
 		return nil, fmt.Errorf("%s names app %q on server %q: change it there, commit and deploy again", p.path(), p.manifest.App, p.manifest.Server)
@@ -262,7 +263,11 @@ func deployFollowed(ctx context.Context, c *Call, p project, log io.Writer) (dep
 	app, server, follow := p.manifest.App, p.manifest.Server, p.manifest.Follow
 	fmt.Fprintf(log, "%s · newest commit of %s → %s\n", terminal.Bold.Render(app), cmp.Or(follow.Branch, "tag "+follow.Tag), server)
 	if target, err := followedCommit(ctx, p); err == nil && !p.isHead(ctx, target) {
-		fmt.Fprintln(log, terminal.Warn("Your last commit here is not the one it deploys. Push it to deploy it."))
+		how := "Push it to deploy it."
+		if follow.Tag != "" {
+			how = "Tag it with a higher version and push the tag to deploy it."
+		}
+		fmt.Fprintln(log, terminal.Warn("Your last commit here is not the one it deploys. "+how))
 	}
 	args := []string{"deploy", app, "--followed"}
 	if c.On("no-backup") {
@@ -295,7 +300,7 @@ func handleMissingManifest(ctx context.Context, c *Call, file string) error {
 	if !q.Yes {
 		return nil
 	}
-	return askInit(ctx, file, c.Stdout)
+	return initManifest(ctx, &Call{Stdout: c.Stdout, flags: map[string]string{"file": file}})
 }
 
 func checkCommitted(ctx context.Context, p project) error {
@@ -313,7 +318,7 @@ func checkCommitted(ctx context.Context, p project) error {
 	if p.manifest.BuildFile == "" {
 		return nil
 	}
-	if _, err := p.git(ctx, "cat-file", "-e", "HEAD:./"+p.manifest.BuildFile); err != nil {
+	if kind, err := p.git(ctx, "cat-file", "-t", "HEAD:./"+p.manifest.BuildFile); err != nil || kind != "blob" {
 		return fmt.Errorf("%s says build_file: %s, but that file is not there. Write it, or change build", p.path(), p.manifest.BuildFile)
 	}
 	return nil
@@ -462,15 +467,19 @@ func liveApp(ctx context.Context, server, app string) (daemon.AppStatus, error) 
 
 func forward(ctx context.Context, p project, live daemon.AppStatus, folder, again string) error {
 	app, server := p.manifest.App, p.manifest.Server
-	switch {
-	case live.Name == "":
+	if live.Name == "" {
 		return nil
+	}
+	_, missing := p.git(ctx, "merge-base", "--is-ancestor", live.Commit, "HEAD")
+	switch {
 	case live.Folder != "" && live.Folder != folder:
 		return fmt.Errorf("%s on %s was deployed from %s. This folder is %s. cd to %s, or: `%s`",
 			app, server, folderName(live.Folder), folderName(folder), folderName(live.Folder), again)
 	case live.Commit == "":
 		return fmt.Errorf("%s on %s was not deployed from git. Deploying this folder replaces it: `%s`", app, server, again)
-	case p.has(ctx, live.Commit):
+	case live.Manifest != "" && live.Manifest != p.file:
+		return fmt.Errorf("%s on %s was deployed from %s, and %s names the same app. Give it an app name of its own, or replace the app: `%s`", app, server, live.Manifest, p.file, again)
+	case missing == nil:
 		return nil
 	}
 	return fmt.Errorf("%s runs %s of %s, deployed %s. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `%s`",

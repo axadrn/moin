@@ -7,7 +7,7 @@ order: 2
 hidden: false
 ---
 
-moin is a thin, transparent wrapper over native Linux tools. Every command runs in three predictable steps:
+moin runs normal Linux tools. Every command runs in three predictable steps:
 
 1. Your computer verifies `/usr/local/bin/moin version` on the server matches your local CLI (a mismatch exits `95`), then runs `ssh root@server-1 /usr/local/bin/moin on-server …`.
 2. On the server, `moin on-server …` acquires the per-app lock and executes the operation (only SSH can invoke it).
@@ -32,7 +32,7 @@ Where a step says "Go code", moin performs the file, S3, TLS, or `age` operation
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin app` | Lists apps and state | Server: `docker compose -p my-app ps --status running --quiet`, reads `app.json` |
-| `moin app deploy` | Deploys latest committed `HEAD` and syncs `moin.yml` | Computer: finds every `moin.yml` with `git ls-files`, checks it and its `build_file` with `git status`, checks the branch or tag of `follow` with `git ls-remote`, streams `git archive --format=tar.gz HEAD` over `ssh`. Server: unpacks, reads `moin.yml`, backs up DBs if bucket set, builds, swaps or runs `up -d`, writes Traefik route ([Deploy steps](#deploy-steps)) |
+| `moin app deploy` | Deploys latest committed `HEAD` and syncs `moin.yml` | Computer: finds every `moin.yml` with `git ls-files`, checks it and its `build_file` with `git status`, checks the branch or tag of `follow` with `git ls-remote`, streams `git archive --format=tar.gz HEAD` over `ssh`. Server: unpacks, reads `moin.yml`, builds, backs up DBs if bucket set, swaps or runs `up -d`, writes Traefik route ([Deploy steps](#deploy-steps)) |
 | `moin app deploy` of an app with `follow` | Deploys the newest commit of its branch or tag now | Server: `git ls-remote` and `git clone --depth=1` with `apps/my-app/deploy.key`, then the same [deploy steps](#deploy-steps) |
 | `moin app rm` | Removes app, keeps volumes and backups | Server: disconnects `moin-traefik`, `docker compose -p my-app down --rmi all --remove-orphans` (app volumes stay), deletes `deploys/`, `routes/my-app.yml`, `app.env`, `deploy.key`, prunes unused moin networks |
 | `moin app logs` | Prints or follows container logs | Server: `docker compose -p my-app logs --no-color --timestamps --tail 200` (`--follow` adds `--follow`) |
@@ -47,7 +47,7 @@ Where a step says "Go code", moin performs the file, S3, TLS, or `age` operation
 1. Unpacks `git archive HEAD` to `/var/lib/moin/apps/my-app/deploys/<n>/src`.
 2. Reads `moin.yml` and writes `deploys/<n>/compose.json` from its `build`: your `build_file` with `compose`, else a Compose file with one service and your `volumes`. `railpack` runs `railpack prepare`, `image` runs `docker pull`. `docker compose config` fills in `${NAME}` from `app.env`.
 3. Applies `domains`, `service_domains`, `networks` (`docker network create --label moin.network=true`), `backups`/`keep`/`files` (into `/etc/moin/config.yml`), and `follow` (creating or removing `deploy.key` as needed).
-4. Backs up detected databases when the server has a bucket (`--no-backup` skips), then runs `docker compose -p my-app -f … build` (or pulls/pins images).
+4. Runs `docker compose -p my-app -f … build` (or pulls and pins images), then backs up detected databases when the server has a bucket (`--no-backup` skips).
 5. Starts `traefik:v3.8.3` if needed, runs zero-downtime swap (below) or `docker compose -p my-app -f … up -d --remove-orphans --wait --wait-timeout 120`.
 6. Connects `moin-traefik` and writes `/var/lib/moin/routes/my-app.yml`, then scans services and mounted volumes for databases.
 
@@ -74,14 +74,7 @@ For a running web app (including multi-service stacks when only the main service
 
 ## Database detection
 
-After every deploy (and periodically in `moin-daemon`), moin detects databases to back up using two deterministic rules:
-
-1. **Compose image allowlist:** Any service in `compose.yml` running a supported database image is registered for native logical dumps:
-   - PostgreSQL: `postgres`, `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb*`, `bitnami/postgresql`
-   - MySQL / MariaDB: `mysql`, `mariadb`, `bitnami/mysql`, `bitnami/mariadb`
-   - MongoDB: `mongo`, `bitnami/mongodb`
-   - ClickHouse: `clickhouse`, `clickhouse/clickhouse-server`, `bitnami/clickhouse`
-2. **100-byte SQLite header check:** moin walks every mounted volume declared in `compose.yml` (bind mounts and named Docker volumes) and reads the first 100 bytes of each regular file, matching the 16-byte `"SQLite format 3\0"` magic header and a valid SQLite page size. Deploys without `compose.yml` are strictly stateless with zero hidden mounts.
+After every deploy, and periodically in `moin-daemon`, moin looks at the images in your Compose file and reads the first 100 bytes of every file in your volumes (Go code). See [How moin detects databases](/docs/backups#how-moin-detects-databases).
 
 ## server
 

@@ -464,3 +464,54 @@ func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
 		t.Fatal("a file name app deploy does not find was taken")
 	}
 }
+
+func TestInitRefusesWhatItWouldDropOrShare(t *testing.T) {
+	testComputer(t)
+	dir := t.TempDir()
+	base := protocol.Manifest{App: "shop", Server: "web-1", Build: protocol.BuildRailpack, Volumes: protocol.Volumes{"/srv/shop:/data"}}
+	writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), base)
+	for want, args := range map[string][]string{
+		"/srv/shop":     {"--file", build.Name + ".staging.yml"},
+		"--volume":      {"--build", "compose", "--volume", "/data"},
+		"--keep":        {"--backups", "off", "--keep", "7d"},
+		"leave out":     {"--catalog", "umami", "--build", "railpack"},
+		"--force":       {"--catalog", "umami"},
+		"name it":       {"--file", "staging.yml"},
+		"not a valid d": {"--domain", "no domain"},
+	} {
+		err := run(t.Context(), append([]string{"init", "--dir", dir, "--yes"}, args...), strings.NewReader(""), &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("init %v: err = %v, want %q", args, err, want)
+		}
+	}
+	files, _ := os.ReadDir(dir)
+	if len(files) != 1 {
+		t.Errorf("a refused init wrote files: %v", files)
+	}
+}
+
+func TestInitNamesTheLinesThatAreGone(t *testing.T) {
+	testComputer(t)
+	dir := t.TempDir()
+	file := filepath.Join(dir, build.Name+".yml")
+	writeTestManifest(t, file, protocol.Manifest{App: "shop", Server: "web-1", Build: protocol.BuildRailpack, Volumes: protocol.Volumes{"./data:/data"}})
+	body, _ := os.ReadFile(file)
+	if err := os.WriteFile(file, append([]byte("# ours\n"), body...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"init", "--file", file, "--build", "compose", "--build-file", "compose.yml", "--yes"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "volumes (./data:/data) and comments") {
+		t.Fatalf("got:\n%s", out.String())
+	}
+}
+
+func TestKeptFoldersNeverShareAFolder(t *testing.T) {
+	got := keptFolders("/app/data, /var/lib/data, db:/var/lib/postgresql")
+	want := protocol.Volumes{"./data:/app/data", "./var/lib/data:/var/lib/data", "db:/var/lib/postgresql"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("volumes = %v, want %v", got, want)
+	}
+}

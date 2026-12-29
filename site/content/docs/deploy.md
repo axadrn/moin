@@ -9,7 +9,7 @@ order: 3
 Every app has one file: `moin.yml`. It says how the app is built, where it runs, and when it deploys.
 
 ```bash
-moin init                                            # asks for everything
+moin init              # asks for everything
 git add moin.yml && git commit -m "add moin.yml"
 moin app deploy
 ```
@@ -131,7 +131,7 @@ follow:
   branch: main
 ```
 
-`${MOIN_COMMIT}` is the full commit ID, like `${{ github.sha }}` in GitHub Actions. It works in `compose.yml` too. The server waits until the image is there, and the old version keeps running. After 30 minutes you get one alert.
+`${MOIN_COMMIT}` is the full commit ID, like `${{ github.sha }}` in GitHub Actions. It works in `compose.yml` too. The server waits until the image is there, and the old version keeps running. After 30 minutes you get one alert. For the first deploy, the image must be there already.
 
 A fixed version like `ghost:6.10` works too. For a private registry, run `moin registry add ghcr.io you --server prod-1` once.
 
@@ -162,24 +162,26 @@ All paths start at the folder of `moin.yml`. Secrets never go in here: use [`moi
 `follow` says when your server deploys by itself:
 
 ```yaml
-follow: off                            # only when you run moin app deploy
+follow: off   # only when you run moin app deploy
 ```
 
 ```yaml
 follow:
   repo: git@github.com:you/shop.git
-  branch: main                         # every push to main
+  branch: main   # every push to main
 ```
 
 ```yaml
 follow:
   repo: git@github.com:you/shop.git
-  tag: v*                              # every new version, like v1.2.0
+  tag: v*   # every new version, like v1.2.0
 ```
 
-Run `moin app deploy` once. It gives your server a read-only deploy key for the repo. From then on the server looks for new commits every 15 seconds. No webhook, no SSH key in your CI.
+Push your commit, and its tag if you follow tags. Then run `moin app deploy` once. It adds a read-only deploy key to your GitHub repo with `gh`, or shows you the key to add. From then on the server looks for new commits every 15 seconds. No webhook, no SSH key in your CI.
 
 - Code, `compose.yml`, `moin.yml`, and image always come from the same commit.
+- An app in a subfolder deploys only when that folder changes.
+- Changed the repo, branch, or tag in `follow`? Run `moin app deploy` once more. The server never switches by itself.
 - With `tag`, the highest version wins. Prereleases like `v2.0.0-rc.1` are ignored, and a deleted or moved tag changes nothing.
 - A failed deploy sends one alert. Push a fix, or run `moin app deploy` to try the same commit again.
 
@@ -225,7 +227,7 @@ Now your whole server is in Git. To build it again on a new one:
 Your app runs with `railpack` and now needs Postgres:
 
 1. Add a `Dockerfile`. Your framework's docs have one.
-2. Add a `compose.yml` like [the one above](#compose-with-postgres). Copy the lines under `volumes` from `moin.yml` into the `web` service.
+2. Add a `compose.yml` like [the one above](#compose-with-postgres). Copy the lines under `volumes` from `moin.yml` into the `web` service. Add `env_file: .env` there, so it keeps every value from `moin env`, and `PORT: 8080` under `environment`.
 3. In `moin.yml`, delete `volumes`, and set `build: compose` and `build_file: compose.yml`.
 4. Set the password with `moin env set`, commit, and deploy.
 

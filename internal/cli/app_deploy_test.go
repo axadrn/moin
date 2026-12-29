@@ -161,6 +161,8 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		{name: "the root of the repo", folder: mono, app: fromFolder("."), args: []string{"--file", "moin.yml"}, sends: "--folder ."},
 		{name: "a folder over the root", folder: mono, sub: "apps/web", app: fromFolder("."), stop: true},
 		{name: "the same commit", folder: blog, app: runsBlog},
+		{name: "the same file", folder: blog, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Folder: ".", Manifest: build.Name + ".yml"}},
+		{name: "another file that names the live app", folder: blog, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Folder: ".", Manifest: build.Name + ".prod.yml"}, stop: true},
 		{name: "forward", folder: blog, head: "three", app: runsBlog},
 		{name: "behind", folder: blog, app: runsBlog, stop: true},
 		{name: "another app's folder", folder: shop, app: runsBlog, stop: true},
@@ -529,6 +531,40 @@ func TestDeployFindsEveryAppInTheFolder(t *testing.T) {
 	writeTestManifest(t, filepath.Join(dir, "apps/web/moin.yml"), protocol.Manifest{App: "shop", Server: "web-1"})
 	if got, err := sent(t.Context(), "--all"); err == nil || got != "" || !strings.Contains(err.Error(), "both name shop on web-1") {
 		t.Fatalf("two files for one app deployed %q, %v", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "apps/web/moin.yml"), []byte("app: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := sent(t.Context(), "--app", "shop"); err != nil || got != "shop" {
+		t.Fatalf("a broken file next to it: deployed %q, %v", got, err)
+	}
+	if got, err := sent(t.Context(), "--all"); err == nil || got != "" {
+		t.Fatalf("--all with a broken file deployed %q, %v", got, err)
+	}
+	if err := os.Remove(filepath.Join(dir, "apps/web/moin.yml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "moin.yml"), filepath.Join(dir, "apps/web/moin.yml")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := sent(t.Context(), "--file", "apps/web/moin.yml"); err == nil || got != "" || !strings.Contains(err.Error(), "regular file") {
+		t.Fatalf("a symlink deployed %q, %v", got, err)
+	}
+}
+
+func TestDeployJSONWithoutASuccessIsAnEmptyList(t *testing.T) {
+	testComputer(t)
+	dir := t.TempDir()
+	git := initTestGitRepo(t, dir)
+	writeTestManifest(t, filepath.Join(dir, "moin.yml"), protocol.Manifest{App: "shop", Server: "gone-1"})
+	writeTestManifest(t, filepath.Join(dir, "moin.b.yml"), protocol.Manifest{App: "shop", Server: "gone-2"})
+	git("add", ".")
+	git("commit", "-q", "--no-verify", "-m", "apps")
+	t.Chdir(dir)
+	var out bytes.Buffer
+	err := run(t.Context(), []string{"app", "deploy", "--app", "shop", "--json"}, strings.NewReader(""), &out)
+	if err == nil || strings.TrimSpace(out.String()) != "[]" {
+		t.Fatalf("got %q, %v, want an empty list and an error", out.String(), err)
 	}
 }
 

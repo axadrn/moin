@@ -102,7 +102,7 @@ func (a *apps) checkVariables(from appSource, name string, config map[string]any
 		return nil
 	}
 	names := slices.Sorted(maps.Keys(missing))
-	return fmt.Errorf("%s needs %s, which the server does not have. Set it with `%s`, then deploy again", name, strings.Join(names, ", "), appCommand(from.app, append([]string{"env", "set"}, names...)...))
+	return fmt.Errorf("%s needs %s, which the server does not have. Set it with `%s`, then try again", name, strings.Join(names, ", "), appCommand(from.app, append([]string{"env", "set"}, names...)...))
 }
 
 var variablePattern = regexp.MustCompile(`^(?:\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*))`)
