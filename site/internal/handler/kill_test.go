@@ -28,10 +28,8 @@ func TestKillSwapsCloudCommands(t *testing.T) {
 		command string
 		what    string
 	}{
-		"UptimeRobot":     {"moin cloud connect --server my-server", "Checks your site every minute. Tells you when it is down."},
-		"Statuspage":      {`moin cloud status add <your-name> --title "My App" --domains <your-domain>`, "A public page that shows you are up."},
-		"Healthchecks.io": {"moin cloud heartbeat add nightly-job --every 1d", "Tells you when a nightly job did not run."},
-		"SnapShooter":     {"moin backup set --server my-server --new-key", "50 GB of database backups. A hacked server can't delete them."},
+		"UptimeRobot": {"moin cloud connect --server my-server", "1-minute checks alert you when your VPS or domain goes down."},
+		"SnapShooter": {"moin backup set --server my-server --new-key", "50 GB of encrypted R2 database backups locked for 14 days that even root cannot delete."},
 	}
 	found := 0
 	for _, s := range swaps {
@@ -57,6 +55,15 @@ func TestKillSwapsCloudCommands(t *testing.T) {
 	}
 }
 
+func TestKillSwapsGiveEveryAppItsOwnFolder(t *testing.T) {
+	prices := []model.Price{{Tool: "Sentry", App: "glitchtip"}, {Tool: "Zapier", App: "n8n"}}
+	for _, swap := range KillSwaps(prices, []model.CatalogEntry{{Slug: "glitchtip"}, {Slug: "n8n"}}) {
+		if want := "moin init --catalog " + swap.App + " --dir " + swap.App; swap.Command != want {
+			t.Errorf("command = %q, want %q", swap.Command, want)
+		}
+	}
+}
+
 func TestKillPageRedesign(t *testing.T) {
 	entries, err := service.LoadCatalog(catalogfiles.Files)
 	if err != nil {
@@ -77,10 +84,10 @@ func TestKillPageRedesign(t *testing.T) {
 	for _, want := range []string{
 		`Kill your SaaS subscriptions.`,
 		`You pay every month for tools you can run yourself. Tick your bills and copy the commands.`,
-		`<p class="moin-receipt-total moin-digits"><span data-kill-year>$3,800.88</span> <small>a year. Gone.</small></p>`,
-		`<span data-kill-total>$316.74</span> a month`,
+		`<p class="moin-receipt-total moin-digits"><span data-kill-year>$1,247.88</span> <small>a year. Gone.</small></p>`,
+		`<span data-kill-total>$103.99</span> a month`,
 		`<details class="moin-expand" data-quiet>`,
-		`11 more bills`,
+		`2 more bills`,
 		`>$0<`,
 		`$49 a year`,
 		`from about $5 a month`,
@@ -89,6 +96,7 @@ func TestKillPageRedesign(t *testing.T) {
 		`First time?`,
 		`curl -fsSL https://moin.run/cli.sh | sh`,
 		`moin server add root@&lt;ip&gt;`,
+		`moin init --catalog glitchtip --dir glitchtip`,
 		`Copy all commands`,
 		`Get the commands`,
 		`data-kill-connect="moin cloud connect --server my-server"`,
@@ -99,6 +107,8 @@ func TestKillPageRedesign(t *testing.T) {
 	}
 	for _, unwanted := range []string{
 		`Prices checked December 2026`,
+		`Statuspage`,
+		`Healthchecks.io`,
 		`· Source`,
 		`id="start"`,
 		`See the swap`,
@@ -109,18 +119,18 @@ func TestKillPageRedesign(t *testing.T) {
 			t.Errorf("kill page should not contain %q", unwanted)
 		}
 	}
-	if strikes := strings.Count(body, `moin-tick-strike`); strikes != 21 {
-		t.Errorf("moin-tick-strike count = %d, want 21 (price only)", strikes)
+	if strikes := strings.Count(body, `moin-tick-strike`); strikes != 7 {
+		t.Errorf("moin-tick-strike count = %d, want 7 (price only)", strikes)
 	}
 }
 
 func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 	swaps := []pages.KillSwap{
 		{
-			Price:   model.Price{Tool: "Slack", USD: 8.75, PerSeat: true, Checked: "2026-11-28", App: "rocketchat", Ticked: true},
-			ID:      "slack",
-			Name:    "Rocket.Chat",
-			Command: "moin app deploy --app rocketchat --server my-server --catalog rocketchat",
+			Price:   model.Price{Tool: "Doppler", USD: 21, PerSeat: true, Checked: "2026-11-28", App: "infisical", Ticked: true},
+			ID:      "doppler",
+			Name:    "Infisical",
+			Command: "moin init --catalog infisical --dir infisical",
 		},
 		{
 			Price:   model.Price{Tool: "UptimeRobot", USD: 12, Checked: "2026-12-25", Ticked: false},
@@ -129,27 +139,27 @@ func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 			Command: "moin cloud connect --server my-server",
 		},
 		{
-			Price:   model.Price{Tool: "Healthchecks.io", USD: 20, Checked: "2026-12-25", Ticked: true},
-			ID:      "healthchecks-io",
+			Price:   model.Price{Tool: "SnapShooter", USD: 19, Checked: "2026-12-25", Ticked: true},
+			ID:      "snapshooter",
 			Name:    "moin cloud",
-			Command: "moin cloud heartbeat add nightly-job --every 1d",
+			Command: "moin backup set --server my-server --new-key",
 		},
 		{
-			Price:   model.Price{Tool: "Statuspage", USD: 29, Checked: "2026-12-25", Ticked: true},
-			ID:      "statuspage",
+			Price:   model.Price{Tool: "Placeholder", USD: 10, Checked: "2026-12-25", Ticked: true},
+			ID:      "placeholder",
 			Name:    "moin cloud",
-			Command: `moin cloud status add <your-name> --title "My App" --domains <your-domain>`,
+			Command: `moin cloud example <your-name>`,
 		},
 	}
 
 	var buf strings.Builder
-	if err := pages.Kill(swaps, 10).Render(t.Context(), &buf); err != nil {
+	if err := pages.Kill(swaps, 8).Render(t.Context(), &buf); err != nil {
 		t.Fatal(err)
 	}
 	wantCopy := strings.Join([]string{
 		"moin cloud connect --server my-server",
-		"moin app deploy --app rocketchat --server my-server --catalog rocketchat",
-		"moin cloud heartbeat add nightly-job --every 1d",
+		"moin init --catalog infisical --dir infisical",
+		"moin backup set --server my-server --new-key",
 	}, " && \\\n")
 	wantAttr := `data-copy="` + html.EscapeString(wantCopy) + `"`
 	if !strings.Contains(buf.String(), wantAttr) {
@@ -160,7 +170,7 @@ func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 		swaps[i].Ticked = false
 	}
 	buf.Reset()
-	if err := pages.Kill(swaps, 10).Render(t.Context(), &buf); err != nil {
+	if err := pages.Kill(swaps, 8).Render(t.Context(), &buf); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "Tick a bill to see its command.") {
@@ -168,7 +178,7 @@ func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 	}
 }
 
-func TestKillCopyAllSkipsPlaceholderAndSharedStatusName(t *testing.T) {
+func TestKillCopyAllSkipsPlaceholders(t *testing.T) {
 	prices, err := service.Prices(content.FS(false))
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +208,7 @@ func TestKillCopyAllSkipsPlaceholderAndSharedStatusName(t *testing.T) {
 	if !strings.Contains(copyAll, "moin cloud connect --server my-server") {
 		t.Errorf("Copy all missing connect command: %q", copyAll)
 	}
-	for _, forbidden := range []string{"status add", "my-app", "<your-name>", "<your-domain>", "<", ">"} {
+	for _, forbidden := range []string{"status add", "heartbeat", "<", ">"} {
 		if strings.Contains(copyAll, forbidden) {
 			t.Errorf("Copy all must not contain %q, got:\n%s", forbidden, copyAll)
 		}

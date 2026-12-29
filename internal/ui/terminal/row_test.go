@@ -25,7 +25,4 @@ func TestFillRowFullWidthAndNoLeftBar(t *testing.T) {
 	if hover := FillRow(text, 24, RowHover); !strings.Contains(hover, "\x1b[") {
 		t.Errorf("RowHover did not emit highlight ANSI styling: %q", hover)
 	}
-	if strings.Contains(Row("umami", true), "▌") {
-		t.Errorf("Row must not contain left bar: %q", Row("umami", true))
-	}
 }

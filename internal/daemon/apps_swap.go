@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -58,7 +57,7 @@ func (a *apps) swapBlocker(d *deployRun, previous int, restart bool) string {
 		return "domains on multiple services"
 	case a.changesNetworks(app, d.composeJSON, d.detected):
 		return "networks changed"
-	case len(a.networkList(app)) > 0:
+	case len(d.networks) > 0 || len(a.networkList(app)) > 0:
 		return "shared networks"
 	}
 	state, err := a.load(app)
@@ -91,22 +90,25 @@ func (a *apps) swapBlocker(d *deployRun, previous int, restart bool) string {
 		return reason
 	}
 	if len(nextServices) > 1 {
-		if reason := multiServiceSwapBlocker(prevDir, d.dir, prevConfig, nextConfig, state, restart); reason != "" {
+		if reason := multiServiceSwapBlocker(prevDir, d.dir, prevConfig, nextConfig, main, state, restart); reason != "" {
 			return reason
 		}
 	}
 	return otherServicesBlocker(prevServices, nextServices, main)
 }
 
-func multiServiceSwapBlocker(prevDir, nextDir string, prevConfig, nextConfig map[string]any, state App, restart bool) string {
+func multiServiceSwapBlocker(prevDir, nextDir string, prevConfig, nextConfig map[string]any, main string, state App, restart bool) string {
 	if restart {
 		return "restarting multiple services"
 	}
 	if state.NeedsRestart {
 		return "pending changes affect multiple services"
 	}
-	if !sameOptionalFile(filepath.Join(prevDir, ".env"), filepath.Join(nextDir, ".env")) {
+	if !sameDeployEnv(prevDir, nextDir) {
 		return ".env changed with multiple services"
+	}
+	if usesCommit(nextConfig, main) {
+		return "another service uses " + protocol.CommitVar
 	}
 	for _, key := range []string{"volumes", "configs", "secrets"} {
 		if !reflect.DeepEqual(prevConfig[key], nextConfig[key]) {
@@ -116,16 +118,31 @@ func multiServiceSwapBlocker(prevDir, nextDir string, prevConfig, nextConfig map
 	return ""
 }
 
-func sameOptionalFile(first, second string) bool {
-	aBody, aErr := os.ReadFile(first)
-	bBody, bErr := os.ReadFile(second)
-	if errors.Is(aErr, os.ErrNotExist) && errors.Is(bErr, os.ErrNotExist) {
-		return true
+func sameDeployEnv(prevDir, nextDir string) bool {
+	prev, prevErr := readEnvFile(filepath.Join(prevDir, ".env"))
+	next, nextErr := readEnvFile(filepath.Join(nextDir, ".env"))
+	for _, err := range []error{prevErr, nextErr} {
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
 	}
-	if aErr != nil || bErr != nil {
-		return false
+	delete(prev, protocol.CommitVar)
+	delete(next, protocol.CommitVar)
+	return maps.Equal(prev, next)
+}
+
+func usesCommit(config map[string]any, except string) bool {
+	services, _ := config["services"].(map[string]any)
+	used := false
+	for name, service := range services {
+		if name == except {
+			continue
+		}
+		walkStrings(service, func(text string) {
+			used = used || slices.Contains(neededVariables(text), protocol.CommitVar)
+		})
 	}
-	return bytes.Equal(aBody, bBody)
+	return used
 }
 
 func mainSwapBlocker(service map[string]any) string {
@@ -222,7 +239,7 @@ func (a *apps) swapStart(ctx context.Context, d *deployRun, oldID string) error 
 	app := d.start.App
 	main := d.detected.Service
 	a.removeOtherContainers(ctx, app, main, oldID)
-	err := a.upApp(ctx, app, d.composeJSON, d.detected, d.logf, "up", "-d", "--no-recreate", "--no-deps", "--scale", main+"=2", main)
+	err := a.upApp(ctx, app, d.composeJSON, d.detected, d.networks, d.logf, "up", "-d", "--no-recreate", "--no-deps", "--scale", main+"=2", main)
 	if err != nil {
 		a.cleanupOtherContainers(ctx, app, main, oldID)
 		return fmt.Errorf("start: %w", err)
@@ -247,31 +264,27 @@ func (a *apps) swapStart(ctx context.Context, d *deployRun, oldID string) error 
 		a.removeContainer(ctx, newID)
 		return fmt.Errorf("connect the proxy: %w", err)
 	}
-	removeNew, err := a.switchSwapRoutes(ctx, app, d.start.Number, main, newName)
+	removeNew, err := a.switchSwapRoutes(ctx, d, newName)
 	if err != nil {
 		if removeNew {
 			a.removeContainer(ctx, newID)
 		}
 		return err
 	}
+	if err := a.settleManifest(ctx, app, d.start.Number, d.oldNetworks); err != nil {
+		d.logf("apply %s: %s", manifestFileName(), err)
+	}
 	a.stopOldSwapContainer(ctx, oldID, d.detected.Port, d.logf)
 	return nil
 }
 
-func (a *apps) switchSwapRoutes(ctx context.Context, app string, number int, main, newName string) (bool, error) {
+func (a *apps) switchSwapRoutes(ctx context.Context, d *deployRun, newName string) (bool, error) {
+	app := d.start.App
 	prevState, err := a.load(app)
 	if err != nil {
 		return true, err
 	}
-	err = a.change(app, func(state *App) error {
-		state.Current = number
-		state.Containers = map[string][]string{main: {newName}}
-		state.NeedsRestart = false
-		state.PendingChanges = nil
-		state.PendingCount = 0
-		return nil
-	})
-	if err != nil {
+	if err := a.markDeployLive(d, map[string][]string{d.detected.Service: {newName}}); err != nil {
 		return true, err
 	}
 	if err := a.writeRoutes(app); err != nil {
@@ -302,6 +315,9 @@ func (a *apps) restoreSwapState(app string, prevState App) error {
 		state.NeedsRestart = prevState.NeedsRestart
 		state.PendingChanges = prevState.PendingChanges
 		state.PendingCount = prevState.PendingCount
+		state.Domains = prevState.Domains
+		state.Networks = prevState.Networks
+		state.Follow = prevState.Follow
 		return nil
 	})
 	if err != nil {

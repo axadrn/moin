@@ -9,6 +9,6 @@ image: ghcr.io/gethomepage/homepage
 logo: https://simpleicons.org (CC0)
 ---
 
-One page with a tile for every app you run, live widgets and quick search. Its settings are YAML files in the app's data folder.
+One page with a tile for every app you run, live widgets and quick search. Sign in with the password you set as ADMIN_PASSWORD.
 
-Turn on `moin backup files on` so your settings files are backed up too.
+Its settings are YAML files in `./data`, on the server in `/var/lib/moin/apps/<app>/volumes/data`. Set `files: true` in `moin.yml` and run `moin app deploy`, so they are backed up too.

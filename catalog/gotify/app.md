@@ -7,7 +7,7 @@ source: github.com/gotify/server
 license: MIT
 image: gotify/server
 database: sqlite
-login: "Sign in as admin with the password in ADMIN_PASSWORD, shown once when you install."
+login: "Sign in as admin with the password you set as ADMIN_PASSWORD."
 logo: https://github.com/gotify/server/blob/HEAD/ui/public/static/apple-touch-icon-152x152.png
 ---
 

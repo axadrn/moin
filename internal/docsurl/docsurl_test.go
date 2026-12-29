@@ -10,11 +10,7 @@ import (
 )
 
 func TestSectionsMatchDocsFilesAndHeadings(t *testing.T) {
-	all := Sections()
-	if len(all) == 0 {
-		t.Fatal("Sections returned empty map")
-	}
-	for key, target := range all {
+	for key, target := range sections {
 		if !strings.HasPrefix(target, "/docs") {
 			t.Errorf("section %q -> %q does not start with /docs", key, target)
 			continue
@@ -40,8 +36,8 @@ func TestSectionsMatchDocsFilesAndHeadings(t *testing.T) {
 }
 
 func TestPathAndURL(t *testing.T) {
-	if got := Path("env"); got != "/docs/deploy#env-vars" {
-		t.Errorf("Path(env) = %q, want /docs/deploy#env-vars", got)
+	if got := Path("env"); got != "/docs/apps#env-vars" {
+		t.Errorf("Path(env) = %q, want /docs/apps#env-vars", got)
 	}
 	if got := Path("unknown-section"); got != "/docs" {
 		t.Errorf("Path(unknown-section) = %q, want /docs", got)
@@ -51,18 +47,6 @@ func TestPathAndURL(t *testing.T) {
 	}
 	if got := URL("unknown-section"); got != Site+"/docs" {
 		t.Errorf("URL(unknown-section) = %q, want %s/docs", got, Site)
-	}
-}
-
-func TestSectionsReturnsCopy(t *testing.T) {
-	copyMap := Sections()
-	copyMap["env"] = "/mutated"
-	copyMap["injected"] = "/injected"
-	if got := Path("env"); got != "/docs/deploy#env-vars" {
-		t.Errorf("mutating Sections() affected Path(env): got %q", got)
-	}
-	if got := Path("injected"); got != "/docs" {
-		t.Errorf("mutating Sections() affected Path(injected): got %q", got)
 	}
 }
 

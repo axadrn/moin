@@ -339,7 +339,7 @@ func TestBackupSQLite(t *testing.T) {
 		t.Fatalf("the download: %d rows, %v", n, err)
 	}
 	count := len(test.list())
-	if ids, err := test.b.backupBefore(test.ctx, app); err != nil || len(ids) != 1 || len(test.list()) != count+1 {
+	if ids, err := test.b.backupBefore(test.ctx, app, t.Logf); err != nil || len(ids) != 1 || len(test.list()) != count+1 {
 		t.Fatalf("the backup before a deploy: %v %v", ids, err)
 	}
 	test.b.mu.Lock()
@@ -355,7 +355,7 @@ func TestBackupSQLite(t *testing.T) {
 	}
 }
 
-func TestBackupBeforeCatalogUpdate(t *testing.T) {
+func TestBackupBeforeDeploy(t *testing.T) {
 	defer func(stable, window time.Duration) { stableFor, startWindow = stable, window }(stableFor, startWindow)
 	stableFor, startWindow = time.Second, 30*time.Second
 	dir := t.TempDir()
@@ -377,7 +377,7 @@ func TestBackupBeforeCatalogUpdate(t *testing.T) {
 	}
 
 	start := test.a.newStart(app)
-	start.Number, start.Source, start.Catalog, start.Pull = 2, "catalog", "umami", true
+	start.Number, start.SourceFile = 2, "source.tar.gz"
 	record, err := test.a.startRecord(start, func(string, ...any) {})
 	if err != nil {
 		t.Fatal(err)
@@ -396,7 +396,7 @@ func TestBackupBeforeCatalogUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(test.list()) != before+1 || len(d.record.Backups) != 1 {
-		t.Fatalf("the update of a catalog app made no backup of its database before it: %v", d.record.Backups)
+		t.Fatalf("the deploy made no backup of its database before it: %v", d.record.Backups)
 	}
 }
 

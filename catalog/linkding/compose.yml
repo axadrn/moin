@@ -1,6 +1,6 @@
 services:
   web:
-    image: sissbruecker/linkding:${VERSION}
+    image: sissbruecker/linkding:${VERSION:-latest}
     expose: ["9090"]
     environment:
       LD_SUPERUSER_NAME: ${LD_SUPERUSER_NAME:-admin}

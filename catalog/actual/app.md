@@ -11,3 +11,5 @@ logo: https://github.com/actualbudget/actual/blob/HEAD/packages/docs/static/img/
 ---
 
 Give every euro a job, sync your accounts and see where the money goes, on the web and your phone. Your budget stays in files on your server. The first visit sets the password.
+
+Set `files: true` in `moin.yml` and run `moin app deploy`, so your budget files in `./data` are backed up too.

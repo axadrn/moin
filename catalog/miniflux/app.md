@@ -7,7 +7,7 @@ source: github.com/miniflux/v2
 license: Apache-2.0
 image: miniflux/miniflux
 database: postgres
-login: "Sign in as admin with the password in ADMIN_PASSWORD, shown once when you install."
+login: "Sign in as admin with the password you set as ADMIN_PASSWORD."
 logo: https://github.com/miniflux/v2/blob/HEAD/internal/ui/static/bin/icon.svg
 ---
 

@@ -82,22 +82,6 @@ func TestUptimeFormattingAndGrouping(t *testing.T) {
 	}
 }
 
-func TestHeartbeatState(t *testing.T) {
-	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
-	if got := HeartbeatState(now, false); got != "ok" {
-		t.Errorf("HeartbeatState(now, false) = %q, want ok", got)
-	}
-	if got := HeartbeatState(time.Time{}, false); got != "waiting" {
-		t.Errorf("HeartbeatState(zero, false) = %q, want waiting", got)
-	}
-	if got := HeartbeatState(now, true); got != "overdue" {
-		t.Errorf("HeartbeatState(now, true) = %q, want overdue", got)
-	}
-	if got := HeartbeatState(time.Time{}, true); got != "overdue" {
-		t.Errorf("HeartbeatState(zero, true) = %q, want overdue", got)
-	}
-}
-
 func TestOutageTime(t *testing.T) {
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	started := now.Add(-2 * time.Hour)

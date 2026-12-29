@@ -1,15 +1,11 @@
 package cli
 
 import (
-	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
-	"strings"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
@@ -92,69 +88,6 @@ func removeRegistry(ctx context.Context, c *Call) error {
 	return nil
 }
 
-func bringImage(ctx context.Context, server, image string, stdout io.Writer) error {
-	pull := func() error {
-		why, err := pullImage(ctx, server, image)
-		if why != "" {
-			return fmt.Errorf("the image %s is in no registry %s can pull from, and not on this computer. Docker said: %s. A private registry needs a login: `%s registry add <registry> <user> --server %s`", image, server, why, build.Name, server)
-		}
-		return err
-	}
-	here, err := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", daemon.RepoDigests, "--", image).Output()
-	if err != nil {
-		return task(stdout, "pulling image "+image+" on "+server, pull)
-	}
-	var remote daemon.Digest
-	err = task(stdout, "asking the registry for image "+image, func() error {
-		return sshJSON(ctx, server, []string{"registry", "digest", image}, nil, &remote)
-	})
-	if err != nil {
-		return err
-	}
-	if daemon.InDigests(string(here), remote.Digest) {
-		return task(stdout, "pulling image "+image+" on "+server, pull)
-	}
-	return task(stdout, "sending image "+image, func() error {
-		return sendImage(ctx, server, image)
-	})
-}
-
-func pullImage(ctx context.Context, server, image string) (why string, err error) {
-	var said bytes.Buffer
-	var pulled daemon.Pulled
-	err = sshAnswer(ctx, server, []string{"registry", "pull", image}, nil, &said, &pulled)
-	var refused exitCode
-	if !errors.As(err, &refused) {
-		return "", err
-	}
-	why = strings.TrimSpace(strings.TrimPrefix(strings.Join(strings.Fields(said.String()), " "), terminal.SymbolFailed))
-	return cmp.Or(strings.TrimSuffix(why, "."), err.Error()), nil
-}
-
-func startFollowImage(ctx context.Context, server, app, image string, stdout io.Writer) error {
-	body, _ := json.Marshal(map[string]string{"image": image})
-	var f daemon.Follow
-	if err := sshJSON(ctx, server, []string{"follow", "set", app}, bytes.NewReader(body), &f); err != nil {
-		return err
-	}
-	var check struct {
-		Head string `json:"head"`
-	}
-	err := sshJSON(ctx, server, []string{"follow", "check", app}, nil, &check)
-	if err != nil {
-		var said exitCode
-		if !errors.As(err, &said) {
-			printError(stdout, err)
-		}
-		hint(stdout, server+" tries again every minute, and alerts once while it cannot pull it. A private registry needs a login:", build.Name+" registry add <registry> <user> --server "+server)
-		return errReported
-	}
-	id := strings.TrimPrefix(check.Head, "sha256:")
-	done(stdout, "%s follows %s. It deploys %s within a minute, then each new image under that tag", app, image, id[:min(len(id), 12)])
-	note(stdout, "Whoever can push to "+image+" deploys to "+server+". A deploy that fails alerts.")
-	return nil
-}
-
 func onServerRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 0:
@@ -168,12 +101,6 @@ func onServerRegistry(ctx context.Context, args []string, stdin io.Reader, stdou
 		return daemon.SetRegistryOnServer(ctx, login)
 	case len(args) == 2 && args[0] == "rm":
 		return daemon.RemoveRegistryOnServer(ctx, args[1])
-	case len(args) == 2 && args[0] == "pull":
-		pulled, err := daemon.PullOnServer(ctx, args[1])
-		return respond(stdout, pulled, err)
-	case len(args) == 2 && args[0] == "digest":
-		digest, err := daemon.DigestOnServer(ctx, args[1])
-		return respond(stdout, digest, err)
 	}
-	return usageError("usage: on-server registry [set | rm <registry> | pull <image> | digest <image>]")
+	return usageError("usage: on-server registry [set | rm <registry>]")
 }

@@ -1,26 +1,20 @@
 package docsurl
 
-import (
-	"maps"
-
-	"github.com/axadrn/moin/internal/build"
-)
+import "github.com/axadrn/moin/internal/build"
 
 const Site = "https://" + build.Name + ".run"
 
 var sections = map[string]string{
 	"":                 "/docs",
 	"docs":             "/docs",
-	"apps":             "/docs/deploy",
-	"overview":         "/docs/deploy",
-	"env":              "/docs/deploy#env-vars",
-	"domains":          "/docs/deploy#domains",
+	"apps":             "/docs/apps",
+	"overview":         "/docs/apps",
+	"env":              "/docs/apps#env-vars",
+	"domains":          "/docs/apps#domains",
 	"backups":          "/docs/backups",
 	"lock-your-bucket": "/docs/backups#lock-your-bucket",
-	"deploys":          "/docs/deploy#every-deploy",
-	"settings":         "/docs/deploy#password",
-	"preview":          "/docs/deploy#preview-deploys",
-	"previews":         "/docs/deploy#preview-deploys",
+	"deploys":          "/docs/apps#every-deploy",
+	"settings":         "/docs/deploy#every-field",
 	"servers":          "/docs/security",
 	"server-overview":  "/docs/security",
 	"top":              "/docs/cli",
@@ -30,8 +24,6 @@ var sections = map[string]string{
 	"server-settings":  "/docs/config",
 	"catalog":          "/docs/catalog",
 	"cloud":            "/docs/cloud",
-	"status-pages":     "/docs/cloud#public-status-pages",
-	"heartbeats":       "/docs/cloud#cron-heartbeats",
 	"security":         "/docs/security",
 	"interfaces":       "/docs/interfaces",
 	"cli":              "/docs/cli",
@@ -49,8 +41,4 @@ func Path(section string) string {
 
 func URL(section string) string {
 	return Site + Path(section)
-}
-
-func Sections() map[string]string {
-	return maps.Clone(sections)
 }

@@ -209,6 +209,7 @@ cloud_pid=$!
 
 step "2. Provision app server and deploy $shop (Postgres + HTTPS)"
 cp -r "$repo/scripts/e2e/shop" "$work/$shop"
+moin init --app "$shop" --server prod --dir "$work/$shop" --yes >/dev/null
 git -C "$work/$shop" init -q
 git -C "$work/$shop" add .
 git -C "$work/$shop" -c user.name=ada -c user.email=ada@example.com commit -qm v1
@@ -217,7 +218,7 @@ ssh "root@$app_ip" printenv MOIN_CLOUD_URL | grep -qx "$cloud_url" || fail "MOIN
 moin server add "root@$app_ip" --name prod --yes </dev/null >/dev/null
 ssh app "mkdir -p /etc/systemd/system/moin-daemon.service.d && printf '[Service]\nEnvironment=MOIN_CLOUD_URL=%s\n' '$cloud_url' > /etc/systemd/system/moin-daemon.service.d/e2e.conf && systemctl daemon-reload && systemctl restart moin-daemon"
 pass "prod added (MOIN_CLOUD_URL verified on SSH and moin-daemon)"
-(cd "$work/$shop" && moin app deploy --app "$shop" --server prod </dev/null >/dev/null)
+(cd "$work/$shop" && moin app deploy </dev/null >/dev/null)
 pass "$shop deployed"
 
 ready=0
@@ -496,7 +497,21 @@ moin backup restore --app "$shop" --server prod --to "$backup" --key-file - --ye
 [ "$(sql 'SELECT count(*) FROM marks')" = "1" ] || fail "expected 1 mark after restore"
 pass "restored $backup from moin cloud: 1 mark"
 
-step "6. Real domain outage detection and recovery"
+step "6. Real domain outage detection, alerts and recovery"
+hooked() {
+    local what=$1 pattern=$2
+    for _ in $(seq 18); do
+        if ssh cloud cat /root/cloud-hooks.log 2>/dev/null | grep -q "$pattern"; then
+            pass "$what"
+            return 0
+        fi
+        sleep 5
+    done
+    fail "$what" "$(ssh cloud cat /root/cloud-hooks.log 2>/dev/null)"
+}
+moin alert add webhook --server prod --url "$cloud_url/e2e-hook" >/dev/null
+ssh app systemctl restart moin-daemon
+pass "added a public HTTPS webhook on prod for cloud alerts"
 web_id=$(ssh app "docker ps -q --filter label=com.docker.compose.project=${shop} --filter label=com.docker.compose.service=web") || fail "list web container for $shop on app server"
 [ -n "$web_id" ] || fail "no running web container found for $shop"
 ssh app "docker stop $web_id" </dev/null >/dev/null
@@ -523,6 +538,7 @@ sys.exit(1)
 done
 [ "$down_ok" = 1 ] || fail "outage for $shop_host was not detected as active within 280s" "$(moin cloud --json)"
 pass "cloud detected active outage for $shop_host"
+hooked "the webhook got the outage alert" "$shop_host is down"
 
 moin app start --app "$shop" --server prod </dev/null >/dev/null
 pass "$shop started again to trigger recovery"
@@ -548,6 +564,8 @@ sys.exit(1)
 done
 [ "$up_ok" = 1 ] || fail "outage recovery for $shop_host was not recorded within 280s" "$(moin cloud --json)"
 pass "cloud recorded outage recovery for $shop_host"
+hooked "the webhook got the recovery alert" "$shop_host is up again"
+moin alert rm 1 --server prod --yes >/dev/null
 
 step "7. Billing, moin web /cloud, and moin TUI Cloud tab"
 billing_url=$(moin cloud billing --no-open --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])')
@@ -770,82 +788,6 @@ for window in ("24h", "7d", "30d", "90d"):
 print(f"  ✓ {host} uptime present: 24h={uptime['24h']}% 7d={uptime['7d']}% 30d={uptime['30d']}% 90d={uptime['90d']}%")
 PY
 ) || fail "uptime percentages missing in moin cloud --json"
-
-step "Public status page shows live uptime with zero JS and zero leaks"
-moin cloud status add e2e-shop --title "Shop" --domains "$shop_host" --json </dev/null >/dev/null
-pass "created public status page e2e-shop"
-status_body=$(curl -sS --max-time 20 -w '\n%{http_code}' "$cloud_url/s/e2e-shop")
-status_code=$(printf '%s' "$status_body" | tail -n 1)
-status_html=$(printf '%s' "$status_body" | sed '$d')
-[ "$status_code" = "200" ] || fail "GET /s/e2e-shop returned HTTP $status_code" "$status_html"
-SHOP_HOST="$shop_host" APP_IP="$app_ip" CLOUD_IP="$cloud_ip" python3 <(cat <<'PY'
-import os, re, sys
-html = sys.stdin.read()
-assert not re.search(r"<script\b", html, re.I), "public status page contains a <script> tag!"
-assert "Shop" in html, "title 'Shop' missing"
-assert os.environ["SHOP_HOST"] in html, "domain missing from status page"
-assert "90d" in html and re.search(r"\d+\.\d{2}%", html), "90d uptime percentage missing from status page"
-assert "ada@example.com" not in html, "account email leaked on public status page!"
-assert os.environ["APP_IP"] not in html, "raw app IP leaked on public status page!"
-assert os.environ["CLOUD_IP"] not in html, "raw cloud IP leaked on public status page!"
-assert not re.search(r"\bprod\b", html), "server name 'prod' leaked on public status page!"
-print("  ✓ GET /s/e2e-shop -> 200, 0 <script> tags, domain & 90d uptime shown, zero leaks")
-PY
-) <<<"$status_html" || fail "public status page checks failed"
-moin cloud status rm e2e-shop --yes </dev/null >/dev/null
-gone_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$cloud_url/s/e2e-shop")
-[ "$gone_code" = "404" ] || fail "expected HTTP 404 after removing status page e2e-shop, got $gone_code"
-pass "removed e2e-shop and verified GET /s/e2e-shop -> 404"
-
-step "Cron heartbeats alert when overdue and recover on next ping"
-moin alert add webhook --server prod --url "$cloud_url/e2e-hook" </dev/null >/dev/null
-ssh app systemctl restart moin-daemon
-pass "registered public HTTPS webhook on prod for cloud alerts"
-
-hb_json=$(moin cloud heartbeat add e2e-job --every 1m --grace 1s --json </dev/null)
-hb_url=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["url"])' <<<"$hb_json")
-[ -n "$hb_url" ] || fail "moin cloud heartbeat add returned no ping URL" "$hb_json"
-pass "created heartbeat e2e-job ($hb_url)"
-
-ping_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$hb_url")
-[ "$ping_code" = "204" ] || [ "$ping_code" = "200" ] || fail "initial heartbeat ping failed with HTTP $ping_code"
-pass "initial heartbeat ping succeeded (HTTP $ping_code)"
-
-overdue_ok=0
-for _ in $(seq 36); do
-    hooks=$(ssh cloud cat /root/cloud-hooks.log 2>/dev/null || true)
-    hb_list=$(moin cloud heartbeat --json 2>/dev/null || true)
-    if grep -q "e2e-job missed its ping" <<<"$hooks" && grep -q '"down": *true' <<<"$hb_list"; then
-        overdue_ok=1
-        break
-    fi
-    sleep 5
-done
-[ "$overdue_ok" = 1 ] || fail "overdue heartbeat webhook alert did not arrive within 180s" "$(ssh cloud cat /root/cloud-hooks.log 2>/dev/null; moin cloud heartbeat --json 2>/dev/null)"
-pass "overdue webhook alert arrived for e2e-job"
-
-ping_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$hb_url")
-[ "$ping_code" = "204" ] || [ "$ping_code" = "200" ] || fail "recovery heartbeat ping failed with HTTP $ping_code"
-recover_ok=0
-for _ in $(seq 18); do
-    hooks=$(ssh cloud cat /root/cloud-hooks.log 2>/dev/null || true)
-    hb_list=$(moin cloud heartbeat --json 2>/dev/null || true)
-    if grep -q "e2e-job pinged again" <<<"$hooks" && grep -q '"down": *false' <<<"$hb_list"; then
-        recover_ok=1
-        break
-    fi
-    sleep 5
-done
-[ "$recover_ok" = 1 ] || fail "recovery heartbeat webhook alert did not arrive within 90s" "$(ssh cloud cat /root/cloud-hooks.log 2>/dev/null; moin cloud heartbeat --json 2>/dev/null)"
-pass "recovery webhook alert arrived for e2e-job"
-
-moin cloud heartbeat rm e2e-job --yes </dev/null >/dev/null
-hb_after=$(moin cloud heartbeat --json) || fail "list heartbeats after removing e2e-job"
-if grep -q '"e2e-job"' <<<"$hb_after"; then
-    fail "e2e-job still listed after moin cloud heartbeat rm" "$hb_after"
-fi
-moin alert rm 1 --server prod --yes </dev/null >/dev/null
-pass "removed heartbeat e2e-job and cleaned up webhook alert"
 
 step "Built-in encrypted cloud.db backup and restore check (no Litestream)"
 cloud_containers=$(ssh cloud 'docker ps --format "{{.Names}} {{.Image}}"') || fail "list running containers on cloud server"

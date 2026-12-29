@@ -1,42 +1,44 @@
 ---
 title: "CLI, TUI & Web UI"
 nav: "CLI, TUI & Web UI"
-description: "One binary on your laptop with three calm interfaces: CLI, 5-tab TUI, and local 127.0.0.1 web UI."
+description: "One binary on your computer with three synchronized interfaces over SSH: scriptable CLI (--json), 5-tab TUI, and local 127.0.0.1 web UI."
 group: "Docs"
-order: 2
+order: 9
 ---
 
-One `moin` binary gives you three ways to run your servers from your laptop. All three run the same commands over SSH and leave zero admin ports open on your server.
+One `moin` binary on your computer gives you three interfaces that do and show the same: a scriptable CLI, an interactive 5-tab TUI, and a local `127.0.0.1` web UI. All three execute the exact same commands over SSH and leave zero admin ports open on any Linux VPS.
 
 ```text
 ┌──────────────────────┐               ┌───────────────────┐
-│ Your computer        │   ┌── SSH ───▶│ prod              │
+│ Your computer        │   ┌── SSH ───▶│ prod-1            │
 │                      │   │           │ Hetzner           │
-│ moin CLI             │   │           └───────────────────┘
+│ moin CLI (--json)    │   │           └───────────────────┘
 │ moin TUI             ├───┤           ┌───────────────────┐
-│ moin web (127.0.0.1) │   ├── SSH ───▶│ staging           │
+│ moin web (127.0.0.1) │   ├── SSH ───▶│ staging-1         │
 │                      │   │           │ DigitalOcean      │
 │ (one binary,         │   │           └───────────────────┘
-│  any provider)       │   │           ┌───────────────────┐
-└──────────────────────┘   └── SSH ───▶│ eu-db             │
-                                       │ any Linux server  │
+│  any Linux VPS)      │   └── SSH ───▶│ eu-db             │
+└──────────────────────┘               │ any 64-bit Linux  │
                                        └───────────────────┘
 ```
 
 ## CLI
 
-Every command is `moin <thing> <action>` with `--app` and `--server`. Add `--json` on reading commands for scripts and AI agents.
+Every command follows `moin <thing> <action>` with `--app` and `--server`. Only `moin init` and `moin app deploy` work with the folder you are in. Every reading command accepts `--json` for scripts and AI coding agents.
 
 ```bash
-moin app deploy --app my-app --server my-server
-moin backup --app my-app --server my-server --json
+moin init
+moin app deploy
+moin backup --app shop --server prod-1 --json
 ```
 
-See every command and flag in the [CLI Reference](/docs/cli).
+See every command, flag, and exit code in the [CLI Reference](/docs/cli) and exact native commands in [What moin runs](/docs/what-moin-runs).
 
 ## TUI
 
-Run `moin` alone in a terminal for the 5-tab TUI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`), refreshed every 5 seconds. Press `ctrl+k` anywhere to search and run any command with inline prompts and secret inputs.
+Run `moin` with no arguments to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`), refreshed every 5 seconds over SSH. Press `ctrl+k` anywhere to search and run any command with inline prompts and masked secret inputs.
+
+Start it in your project folder: **Set up an app here** and **Deploy** use the `moin.yml` files there, and **Settings** of an app shows what applies on the server.
 
 See every keybinding in [The terminal UI](/docs/cli#the-terminal-ui).
 
@@ -47,23 +49,23 @@ moin web
 moin web --no-open
 ```
 
-Opens the matching 5-tab interface in your browser on `127.0.0.1` with a one-time URL token, `cmd+k`/`ctrl+k` command palette, live CLI preview, status indicators, and pending-change counts. Stop the command and it disappears. See [The local web UI](/docs/security#the-local-web-ui).
+Starts the matching 5-tab browser UI bound strictly to `127.0.0.1` on a random port with a one-time URL token, `cmd+k`/`ctrl+k` command palette, live CLI command preview, health badges, and pending-change counts. **Set up app** and **Deploy** use the folder where you started it. Actions run by invoking your local `moin` CLI over SSH; press `Ctrl-C` and the local server disappears completely. See [The local web UI](/docs/security#the-local-web-ui).
 
 ## Live stats and history
 
-Watch live CPU, load, memory, and disk usage per server and per app, or see who changed what on any server:
+Inspect live CPU, load average, memory, and disk usage per server and per container, or review the SSH audit log:
 
 ```bash
 moin top --watch
-moin top --app my-app --server my-server --json
-moin history --server my-server
+moin top --app shop --server prod-1 --json
+moin history --server prod-1
 ```
 
-The same live numbers and change history are built into the **Top** and **History** tabs of every server in the TUI and `moin web`.
+The same live metrics and audit trail appear in the **Top** and **History** views of every server in the TUI and `moin web`.
 
 ## Bar widget
 
-On Omarchy Linux, watch servers and apps from the top bar with one-click logs and TUI/web shortcuts:
+On Omarchy Linux, monitor servers and apps from the top bar with one-click logs and TUI/web shortcuts:
 
 ```bash
 omarchy plugin add https://github.com/axadrn/omarchy-moin --enable

@@ -66,4 +66,26 @@ func TestRootRedirectsToDocs(t *testing.T) {
 	if missRec.Code != http.StatusNotFound {
 		t.Errorf("GET /does-not-exist = %d, want %d", missRec.Code, http.StatusNotFound)
 	}
+
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/s/acme"},
+		{http.MethodGet, "/hb/token"},
+		{http.MethodPost, "/hb/token"},
+		{http.MethodGet, "/api/cloud/status-pages"},
+		{http.MethodPut, "/api/cloud/status-pages/acme"},
+		{http.MethodDelete, "/api/cloud/status-pages/acme"},
+		{http.MethodGet, "/api/cloud/heartbeats"},
+		{http.MethodPost, "/api/cloud/heartbeats"},
+		{http.MethodDelete, "/api/cloud/heartbeats/nightly"},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s = %d, want %d", tc.method, tc.path, rec.Code, http.StatusNotFound)
+		}
+	}
 }

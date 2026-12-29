@@ -1,95 +1,121 @@
 ---
 title: "Quickstart"
 nav: "Quickstart"
-description: "Put your first app online in two minutes. Two commands: moin server add, then moin app deploy."
+description: "From an empty Linux server to a live app with HTTPS and tested backups."
 group: "Docs"
 order: 1
 ---
 
-Put your first app online. You need a 64-bit Linux server (Intel or ARM) over SSH and an app in git. No account, and no Docker on your computer.
+You need:
 
-New to servers? Start with [From zero to live](/docs/basics/from-zero-to-live).
+- a 64-bit Linux server you can reach over SSH as `root` or with passwordless `sudo`. Ubuntu or Debian is the safe choice.
+- an app in a git repository.
 
-```text
-┌──────────────┐   ┌───────────────┐   ┌────────────────┐
-│ 1. Install   │──▶│ 2. Add server │──▶│ 3. Deploy      │
-│    moin CLI  │   │    over SSH   │   │    & back up   │
-└──────────────┘   └───────────────┘   └────────────────┘
-```
+You do not need an account, and you do not need Docker on your computer.
 
-## 1. Install
+## 1. Install the CLI
 
 ```bash
 curl -fsSL https://moin.run/cli.sh | sh
 ```
 
-Verifies the signed release with `ssh-keygen` (OpenSSH 8.1+) and installs to `/usr/local/bin` (or `~/.local/bin`). See [Updates](/docs/security#updates).
+The installer [checks the signature](/docs/security#updates) before it installs anything.
 
-## 2. Add a server
-
-Add an existing server over SSH (pass `user@host`, an IP, a tailnet name, or a `~/.ssh/config` host; add `--name my-server --yes` in scripts):
+## 2. Add your server
 
 ```bash
 moin server add root@203.0.113.7
 ```
 
-Or create a fresh Ubuntu server at Hetzner, DigitalOcean, Vultr, Linode, Scaleway, or UpCloud right from your CLI, TUI, or `moin web` (**Create server**):
+moin installs Docker if it is missing and starts `moin-daemon`. It asks for a name: this page uses `my-server`. An alias from `~/.ssh/config` works too.
 
-```bash
-moin server create
-moin server create --provider hetzner --name my-server --place fsn1 --size cx23
-```
+## 3. Create `moin.yml`
 
-In a terminal or `moin web`, moin asks for your API token, shows every location and server size (CPU, memory, and price) from your provider, adds your SSH key, waits for the server to boot, and sets it up automatically. Your API token stays on your computer, is never saved to disk, and moin never deletes servers.
-
-## 3. Deploy
-
-From your app's git folder:
+In your app's folder:
 
 ```bash
 cd my-app
-moin app deploy --app my-app --server my-server
+moin init
+git add moin.yml && git commit -m "add moin.yml"
 ```
 
-moin sends your last commit over SSH, builds with `compose.yml`, a `Dockerfile`, or [Railpack](https://railpack.com), and prints a live HTTPS link (`https://my-app.<ip>.sslip.io`). Behind NAT (AWS, GCP, Azure), add your own domain in step 7.
+`moin init` asks one question at a time and writes a file like this:
 
-## 4. Close SSH
+```yaml
+app: my-app
+server: my-server
+build: railpack          # or dockerfile, compose, image
+volumes:
+  - ./data:/app/data     # this folder survives every deploy
+domains:
+  - my-app.example.com
+backups: hourly
+keep: 7d
+files: true
+follow: off              # or deploy on every git push
+```
 
-Install [Tailscale](https://tailscale.com/download) and sign in on your computer first. After your first deploy, press `y` when moin asks to move SSH onto Tailscale (or run `moin server secure --server my-server`).
+Not sure what to pick, or do you need a database? See [Which build](/docs/deploy#which-build).
 
-moin verifies Tailscale SSH before closing port 22, and reopens it automatically after two minutes if confirmation fails. See [SSH only over Tailscale](/docs/security#ssh-only-over-tailscale).
+No app at hand? `moin init --catalog umami` writes the files for a ready one. See [Catalog](/docs/catalog).
 
-## 5. Back up
+Does your app run on Coolify, Dokploy, Kamal, CapRover, or Dokku today? See [Switch to moin](/docs/switch).
+
+With `railpack`, your app must listen on `$PORT`, and your repo must say its language version. If the version is missing, moin shows the lines to add.
+
+## 4. Deploy
+
+If your app needs secrets, set them first. `moin env set` asks for the value without showing it:
 
 ```bash
-moin backup set --server my-server --bucket backups
+moin env set DATABASE_URL --app my-app --server my-server
 ```
 
-moin asks for your bucket details without saving them in shell history, checks whether the bucket is [locked](/docs/backups#lock-your-bucket), and shows your backup key once (save it in your password manager). Databases back up every hour and are restore-tested every day. See [Backups](/docs/backups).
+Then deploy:
 
-## 6. Watch it
+```bash
+moin app deploy
+```
 
-Connect [moin cloud](/docs/cloud) for server offline alerts, 1-minute domain uptime checks, and backups your server can't delete:
+moin sends your last commit to the server, builds it there, and prints the HTTPS address.
+
+- **With a domain:** point its `A` record at your server's IP. The certificate comes by itself.
+- **Without a domain:** you get `https://my-app.<ip>.sslip.io`. Behind NAT, like on AWS, GCP, or Azure, use a real domain.
+
+## 5. Turn on backups
+
+Take any S3 bucket: Cloudflare R2, AWS S3, Backblaze B2, Hetzner Object Storage, or MinIO.
+
+```bash
+moin backup set --server my-server --bucket my-backups
+```
+
+moin asks for the bucket's keys and shows you a backup key once. Save it in your password manager: without it, nobody can read your backups when the server is gone.
+
+From now on moin backs up every database on your schedule and restores one backup a day to prove it works. See [Backups](/docs/backups).
+
+## 6. Close the ports
+
+Install [Tailscale](https://tailscale.com/download) on your computer and sign in. Then:
+
+```bash
+moin server secure --server my-server
+```
+
+SSH moves into your private Tailscale network and a firewall closes every other port except 80 and 443. If the new way in does not work, port 22 opens again after 2 minutes. See [Close SSH](/docs/security#close-ssh).
+
+## 7. Optional: connect moin cloud
+
+A dead server cannot tell you that it died. [moin cloud](/docs/cloud) checks from outside every minute, and keeps a locked copy of your database backups:
 
 ```bash
 moin cloud connect --server my-server
 ```
 
-Without moin cloud, point any uptime monitor at your domains.
+## Troubleshooting
 
-## 7. Add a domain
-
-```bash
-moin domain add my-app.example.com --app my-app --server my-server
-moin app restart --app my-app --server my-server
-```
-
-Point an A record at your server's IP, then restart the app. Let's Encrypt gets and renews HTTPS automatically. See [Domains](/docs/deploy#domains) and [CLI, TUI & Web UI](/docs/interfaces).
-
-## If it breaks
-
-- **Can't connect?** Test `ssh root@203.0.113.7` first (non-root users need passwordless sudo).
-- **Build failed?** Your old version stays live and moin prints the logs.
-- **Setup stopped?** Run `moin server add root@203.0.113.7` again.
-- **Signature check failed?** Check `ssh -V` is OpenSSH 8.1+.
-- **Locked out?** Run `/usr/local/bin/moin daemon unlock` in your provider's web console. See [The way back in](/docs/security#the-way-back-in).
+- **SSH fails:** try `ssh root@203.0.113.7` first.
+- **The deploy fails:** the old version stays live. moin prints the log, and `moin app history v2 --app my-app --server my-server` shows it again.
+- **Setup interrupted:** rerun `moin server add root@203.0.113.7`.
+- **Signature check failed:** you need OpenSSH 8.1 or newer: `ssh -V`.
+- **Locked out of SSH:** open your provider's web console and run `/usr/local/bin/moin daemon unlock`. See [The way back in](/docs/security#the-way-back-in).

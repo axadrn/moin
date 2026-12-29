@@ -387,7 +387,7 @@ func (m *model) matchedServerApps(s server) []daemon.AppStatus {
 	}
 	var matched []daemon.AppStatus
 	for _, app := range s.status.Apps {
-		if m.matchesFilter(app.Name, s.name, app.Catalog, app.Origin) {
+		if m.matchesFilter(app.Name, s.name, app.Origin) {
 			matched = append(matched, app)
 		}
 	}
@@ -405,9 +405,6 @@ func (m *model) appRowState(key appKey, app daemon.AppStatus, change *run) strin
 		return m.backupChip(key)
 	}
 	stateText := terminal.State(app.State())
-	if app.PreviewOf != "" {
-		stateText += "  " + terminal.Dim.Render("preview")
-	}
 	if _, count, pending := m.pendingOf(key, app); pending {
 		label := "pending"
 		if count > 0 {
@@ -510,24 +507,45 @@ func (m *model) serverRows(width int) []listRow {
 }
 
 func (m *model) catalogRows(width int) []listRow {
+	switch {
+	case m.catalogErr != "":
+		return []listRow{{text: terminal.Failed(singleLine(m.catalogErr))}}
+	case !m.catalogLoaded:
+		return []listRow{{text: terminal.Spinner(m.frame) + " Loading catalog…"}}
+	}
+	groups := m.filteredCatalogGroups()
+	if len(groups) == 0 {
+		return []listRow{{text: terminal.Muted.Render("No matching apps.")}}
+	}
+	selected, _ := m.selectedCatalogEntry()
+	rowW := max(width-2, 10)
 	var rows []listRow
-	for _, cat := range m.filteredCatalogCategories() {
-		label := cat
-		if label == "" {
-			label = "All"
+	for _, group := range groups {
+		if len(rows) > 0 {
+			rows = append(rows, listRow{})
 		}
-		count := strconv.Itoa(len(m.filteredCatalogInCategory(cat)))
-		rows = append(rows, m.rowTarget(cat == m.selectedCat, terminal.Spread(label, terminal.Muted.Render(count), max(width-2, 10)), width, rowTarget{kind: rowCatalogCat, cat: cat}))
+		head := terminal.Spread(terminal.Muted.Bold(true).Render(group.Category), terminal.Dim.Render(strconv.Itoa(len(group.Apps))), rowW)
+		rows = append(rows, listRow{text: head})
+		for _, entry := range group.Apps {
+			label := catalogRowLabel(entry, rowW)
+			rows = append(rows, m.rowTarget(entry.Name == selected.Name, label, width, rowTarget{kind: rowCatalog, catalog: entry.Name}))
+		}
 	}
 	return rows
+}
+
+func catalogRowLabel(entry state.CatalogEntry, width int) string {
+	title := entry.Label()
+	if strings.EqualFold(title, entry.Name) {
+		return title
+	}
+	return terminal.Spread(title, terminal.Muted.Render(entry.Name), width)
 }
 
 func (m *model) cloudRows(width int) []listRow {
 	rowW := max(width-2, 10)
 	rows := []listRow{
 		m.rowTarget(m.selectedCloud == "", terminal.Spread("Account & Plan", cloudBadge(m.cloud, m.cloudLoaded), rowW), width, rowTarget{kind: rowCloud, cloud: ""}),
-		m.rowTarget(m.selectedCloud == "@status", terminal.Spread("Status pages", cloudStatusPagesBadge(m.cloud, m.cloudLoaded), rowW), width, rowTarget{kind: rowCloud, cloud: "@status"}),
-		m.rowTarget(m.selectedCloud == "@heartbeats", terminal.Spread("Heartbeats", cloudHeartbeatsBadge(m.cloud, m.cloudLoaded), rowW), width, rowTarget{kind: rowCloud, cloud: "@heartbeats"}),
 	}
 	serverRows := m.cloudServerRows(width)
 	if len(serverRows) == 0 {
@@ -580,29 +598,6 @@ func cloudBadge(c state.CloudView, loaded bool) string {
 	default:
 		return terminal.Muted.Render("signed out")
 	}
-}
-
-func cloudStatusPagesBadge(c state.CloudView, loaded bool) string {
-	if !loaded {
-		return terminal.Muted.Render("…")
-	}
-	return terminal.Muted.Render(strconv.Itoa(len(c.StatusPages)))
-}
-
-func cloudHeartbeatsBadge(c state.CloudView, loaded bool) string {
-	if !loaded {
-		return terminal.Muted.Render("…")
-	}
-	overdue := 0
-	for _, hb := range c.Heartbeats {
-		if hb.State == "overdue" {
-			overdue++
-		}
-	}
-	if overdue > 0 {
-		return terminal.Failed(strconv.Itoa(overdue) + " overdue")
-	}
-	return terminal.Muted.Render(strconv.Itoa(len(c.Heartbeats)))
 }
 
 func (m *model) rowTarget(selected bool, text string, width int, target rowTarget) listRow {
@@ -717,7 +712,7 @@ func (m *model) sidePane(width int) []listRow {
 	case serversTab:
 		return append(m.serverFactsRows(width), m.actionRows(m.serverActions(), width)...)
 	case catalogTab:
-		return m.catalogPane(width)
+		return append(plainRows(m.catalogFacts(width)), m.actionRows(m.catalogActions(), width)...)
 	case cloudTab:
 		return append(plainRows(m.cloudFacts(width)), m.actionRows(m.cloudActions(), width)...)
 	}
@@ -814,12 +809,13 @@ func (m *model) appEnvFacts() []string {
 }
 
 func (m *model) appDomainsFacts(app daemon.AppStatus) []string {
+	hint := terminal.Muted.Render("Edit domains in " + build.Name + ".yml and deploy.")
 	entry, ok := m.appDomains[m.selected]
 	switch {
 	case ok && entry.loaded && entry.err != "":
 		return []string{terminal.Failed(singleLine(entry.err))}
 	case ok && entry.loaded && len(entry.value) > 0:
-		lines := make([]string, 0, len(entry.value))
+		lines := make([]string, 0, len(entry.value)+2)
 		for _, d := range entry.value {
 			row := d.Domain
 			if d.Service != "" && d.Service != "main" {
@@ -827,17 +823,17 @@ func (m *model) appDomainsFacts(app daemon.AppStatus) []string {
 			}
 			lines = append(lines, row)
 		}
-		return lines
+		return append(lines, "", hint)
 	case len(app.Addresses) > 0:
-		lines := make([]string, 0, len(app.Addresses))
+		lines := make([]string, 0, len(app.Addresses)+2)
 		for _, addr := range app.Addresses {
 			lines = append(lines, addr+"  "+terminal.Dim.Render("instant"))
 		}
-		return lines
+		return append(lines, "", hint)
 	case !ok || (!entry.loaded && entry.asking):
 		return []string{terminal.Busy(m.frame, "loading domains")}
 	default:
-		return []string{terminal.Muted.Render("No domains yet.")}
+		return []string{terminal.Muted.Render("No domains yet."), "", hint}
 	}
 }
 
@@ -845,6 +841,9 @@ func (m *model) appBackupsFacts(width int) []string {
 	var lines []string
 	if ab, ok := m.appBackups[m.selected]; ok && ab.loaded && ab.err == "" && ab.value.Error == "" {
 		var parts []string
+		if ab.value.Off {
+			parts = append(parts, terminal.Warning.Render("off"))
+		}
 		if ab.value.Every != "" {
 			parts = append(parts, "every "+ab.value.Every)
 		}
@@ -858,7 +857,11 @@ func (m *model) appBackupsFacts(width int) []string {
 		if ab.value.Files {
 			filesText = terminal.Done("on")
 		}
-		lines = append(lines, fact("Files", filesText), "")
+		lines = append(lines,
+			fact("Files", filesText),
+			fact("", terminal.Muted.Render("Edit backups in "+build.Name+".yml and deploy.")),
+			"",
+		)
 	}
 	views, loaded, errText := m.appBackupViews(m.selected)
 	switch {
@@ -905,37 +908,6 @@ func (m *model) appDeploysFacts(width int) []string {
 	return strings.Split(terminal.Table([]string{"DEPLOY", "STATE", "WHEN", "WHAT"}, rows, width), "\n")
 }
 
-func previewLines(p *state.PreviewView) []string {
-	if p == nil || p.Domain == "" {
-		return []string{fact("Preview", terminal.Muted.Render("off"))}
-	}
-	domainText := "*." + p.Domain
-	if p.Base != "" {
-		domainText += terminal.Muted.Render(" (base " + p.Base + ")")
-	}
-	lines := []string{fact("Preview", domainText)}
-	if p.Problem != "" {
-		lines = append(lines, fact("", terminal.Warning.Render(singleLine(p.Problem))))
-	}
-	for _, item := range p.Items {
-		urlStr := item.Domain
-		if urlStr != "" && !strings.HasPrefix(urlStr, "http://") && !strings.HasPrefix(urlStr, "https://") {
-			urlStr = "https://" + urlStr
-		}
-		detail := item.Branch
-		if urlStr != "" {
-			detail += "  " + lipgloss.NewStyle().Hyperlink(urlStr).Render(urlStr)
-		}
-		if item.Running {
-			detail += "  " + terminal.Done("running")
-		} else {
-			detail += "  " + terminal.Muted.Render("stopped")
-		}
-		lines = append(lines, fact("", detail))
-	}
-	return lines
-}
-
 func (m *model) appSettingsFacts(app daemon.AppStatus) []string {
 	entry, ok := m.appSettings[m.selected]
 	switch {
@@ -944,7 +916,7 @@ func (m *model) appSettingsFacts(app daemon.AppStatus) []string {
 		if app.Password {
 			pw = "on"
 		}
-		return []string{fact("Password", pw), fact("Follow", terminal.Busy(m.frame, "loading"))}
+		return append(setupFacts(app), fact("Password", pw), fact("Networks", terminal.Busy(m.frame, "loading")))
 	case entry.err != "":
 		return []string{terminal.Failed(singleLine(entry.err))}
 	}
@@ -952,27 +924,28 @@ func (m *model) appSettingsFacts(app daemon.AppStatus) []string {
 	if entry.value.Password.Enabled {
 		pw = "user " + entry.value.Password.User
 	}
-	follow := state.FollowLabel(entry.value.Follow)
-	if follow == "off" {
-		follow = terminal.Muted.Render(follow)
-	}
-	lines := []string{
-		fact("Password", pw),
-		fact("Follow", follow),
-	}
-	if entry.value.Follow.Problem != "" {
-		lines = append(lines, fact("", terminal.Warning.Render(singleLine(entry.value.Follow.Problem))))
-	}
-	if app.PreviewOf == "" {
-		lines = append(lines, previewLines(entry.value.Preview)...)
-	}
+	lines := append(setupFacts(app), fact("Password", pw))
 	netNames := make([]string, 0, len(entry.value.Networks))
 	for _, n := range entry.value.Networks {
 		netNames = append(netNames, n.Name)
 	}
-	lines = append(lines, fact("Networks", joinOrMuted(netNames, "not shared")))
+	lines = append(lines,
+		fact("Networks", joinOrMuted(netNames, "not shared")),
+		fact("", terminal.Muted.Render("Edit "+build.Name+".yml, commit and deploy to change setup or networks.")),
+	)
 	for _, e := range entry.value.Errors {
 		lines = append(lines, fact("", terminal.Warning.Render(singleLine(e))))
+	}
+	return lines
+}
+
+func setupFacts(app daemon.AppStatus) []string {
+	lines := []string{}
+	for _, each := range state.AppSetup(app) {
+		lines = append(lines, fact(each.Name, each.Value))
+	}
+	if app.Problem != "" {
+		lines = append(lines, fact("", terminal.Warning.Render(singleLine(app.Problem))))
 	}
 	return lines
 }
@@ -991,8 +964,8 @@ func (m *model) appOverviewFacts(app daemon.AppStatus, width int) []string {
 	if len(app.Addresses) > 0 {
 		urlText = lipgloss.NewStyle().Hyperlink(app.Addresses[0]).Render(app.Addresses[0])
 	}
-	source := state.AppSourceLabel(app.Origin, app.Catalog, app.Version)
-	if source == "laptop" {
+	source := app.Origin
+	if source == "computer" {
 		source = terminal.Muted.Render(source)
 	}
 	lines = append(lines,
@@ -1000,9 +973,6 @@ func (m *model) appOverviewFacts(app daemon.AppStatus, width int) []string {
 		fact("URL", urlText),
 		fact("Source", source),
 	)
-	if app.PreviewOf != "" {
-		lines = append(lines, fact("Preview of", app.PreviewOf))
-	}
 	s, _ := m.serverNamed(m.selected.server)
 	return append(lines, needSection(s.status.AllNeeds(s.name), width)...)
 }
@@ -1052,9 +1022,8 @@ func (m *model) emptyLines(width int) []string {
 			terminal.Bold.Render("Add a server first."),
 			rule(width),
 			"",
-			terminal.Muted.Render("Create one or connect one you already have:"),
+			terminal.Muted.Render("Connect a server over SSH:"),
 			"",
-			"  " + terminal.Accent.Render(build.Name+" server create"),
 			"  " + terminal.Accent.Render(build.Name+" server add root@<ip>"),
 		}
 	}
@@ -1062,9 +1031,10 @@ func (m *model) emptyLines(width int) []string {
 		terminal.Bold.Render("No apps yet."),
 		rule(width),
 		"",
-		terminal.Muted.Render("Deploy one from its folder:"),
+		terminal.Muted.Render("In the folder of your app:"),
 		"",
-		"  " + terminal.Accent.Render(build.Name+" app deploy --app my-app --server "+m.servers[0].name),
+		"  " + terminal.Accent.Render(build.Name+" init"),
+		"  " + terminal.Accent.Render(build.Name+" app deploy"),
 	}
 }
 
@@ -1222,6 +1192,7 @@ func (m *model) serverAccessFacts() []string {
 		fact("Alerts", joinOrMuted(entry.value.Alerts, "none")),
 		fact("Registries", joinOrMuted(regNames, "public only")),
 		fact("Networks", joinOrMuted(netNames, "not shared")),
+		fact("", terminal.Muted.Render("Edit networks in "+build.Name+".yml and deploy.")),
 	}
 	for _, e := range entry.value.Errors {
 		lines = append(lines, fact("", terminal.Warning.Render(singleLine(e))))
@@ -1414,41 +1385,40 @@ func checkTableLines(checks []state.CheckView, width int) []string {
 	return strings.Split(terminal.Table([]string{"CHECKED", "BACKUP", "RESULT"}, rows, width), "\n")
 }
 
-func (m *model) catalogPane(width int) []listRow {
-	title := cmp.Or(m.selectedCat, "All")
+func (m *model) catalogFacts(width int) []string {
 	head := []string{
-		terminal.Bold.Render("Catalog · " + title),
+		terminal.Bold.Render("Catalog"),
 		rule(width),
 		"",
 	}
 	switch {
 	case m.catalogErr != "":
-		return plainRows(append(head, terminal.Failed(singleLine(m.catalogErr))))
+		return append(head, terminal.Failed(singleLine(m.catalogErr)))
 	case !m.catalogLoaded:
-		return plainRows(append(head, terminal.Spinner(m.frame)+" Loading catalog…"))
+		return append(head, terminal.Spinner(m.frame)+" Loading catalog…")
 	}
-	actions := m.catalogActions()
-	if len(actions) == 0 {
-		return plainRows(append(head, terminal.Muted.Render("No apps in this category.")))
+	entry, ok := m.selectedCatalogEntry()
+	if !ok {
+		return append(head, terminal.Muted.Render("No matching apps."))
 	}
-	head[0] = terminal.Spread(terminal.Bold.Render("Catalog · "+title), terminal.Muted.Render(human.Counted(len(actions), "app", "apps")), width)
-	return append(plainRows(head), m.renderActions(actions, width)...)
-}
-
-func (m *model) cloudSectionHead(title string, width int) ([]string, bool) {
+	title := entry.Label()
 	lines := []string{
-		terminal.Bold.Render(title),
+		terminal.Spread(terminal.Bold.Render(title), terminal.Muted.Render(entry.Name), width),
 		rule(width),
 		"",
 	}
-	if m.cloud.Error != "" {
-		lines = append(lines, terminal.Failed(singleLine(m.cloud.Error)), "")
+	if entry.Pitch != "" {
+		lines = append(lines, terminal.Wrap(entry.Pitch, width)...)
+		lines = append(lines, "")
 	}
-	if !m.cloud.SignedIn {
-		msg := cmp.Or(m.cloud.Message, "Not signed in to "+build.Name+" cloud.")
-		return append(lines, terminal.Wrap(terminal.Muted.Render(msg), width)...), false
+	cmd := build.Name + " init --catalog " + entry.Name
+	lines = append(lines, fact("Command", terminal.Accent.Render(cmd)), fact("Category", entry.Category))
+	if entry.Website != "" {
+		lines = append(lines, fact("Website", lipgloss.NewStyle().Hyperlink(entry.Website).Render(entry.Website)))
 	}
-	return lines, true
+	lines = append(lines, "")
+	guidance := "Writes a folder with a compose.yml and a " + build.Name + ".yml. Commit it, then run " + build.Name + " app deploy."
+	return append(lines, terminal.Wrap(terminal.Muted.Render(guidance), width)...)
 }
 
 func (m *model) cloudFacts(width int) []string {
@@ -1459,12 +1429,6 @@ func (m *model) cloudFacts(width int) []string {
 			"",
 			terminal.Spinner(m.frame) + " Checking " + build.Name + " cloud…",
 		}
-	}
-	switch m.selectedCloud {
-	case "@status":
-		return m.cloudStatusPagesFacts(width)
-	case "@heartbeats":
-		return m.cloudHeartbeatsFacts(width)
 	}
 	if srv, ok := m.selectedCloudServer(); ok {
 		return m.cloudServerFacts(srv, width)
@@ -1570,63 +1534,6 @@ func (m *model) cloudServerFacts(srv state.CloudServerView, width int) []string 
 	lines = append(lines, cloudOutagesLines(m.cloud.SignedIn, m.cloud.Error, state.FilterCloudOutages(m.cloud.Outages, srv.Name), "All clear. No outages on "+srv.Name+".", width)...)
 	lines = append(lines, cloudBackupsSummaryLines(state.FilterCloudBackups(m.cloud.Backups, srv.Name), m.cloud.KeepBackups, width)...)
 	return lines
-}
-
-func (m *model) cloudStatusPagesFacts(width int) []string {
-	lines, ok := m.cloudSectionHead(build.Name+" cloud · Status pages", width)
-	if !ok {
-		return lines
-	}
-	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Share one link to show live uptime for your sites."), width)...)
-	if len(m.cloud.StatusPages) == 0 {
-		return append(lines, "", terminal.Muted.Render("No status pages yet."))
-	}
-	rows := make([][]string, 0, len(m.cloud.StatusPages))
-	for _, p := range m.cloud.StatusPages {
-		title := cmp.Or(p.Title, terminal.Muted.Render("–"))
-		domains := joinOrMuted(p.Domains, "none")
-		st := terminal.Muted.Render("off")
-		if p.Enabled {
-			st = terminal.Done("public")
-		}
-		pageURL := terminal.Muted.Render("–")
-		if p.URL != "" {
-			pageURL = lipgloss.NewStyle().Hyperlink(p.URL).Render(p.URL)
-		}
-		rows = append(rows, []string{p.Slug, title, domains, st, pageURL})
-	}
-	lines = append(lines, "")
-	return append(lines, strings.Split(terminal.Table([]string{"NAME", "TITLE", "DOMAINS", "STATE", "URL"}, rows, width), "\n")...)
-}
-
-func (m *model) cloudHeartbeatsFacts(width int) []string {
-	lines, ok := m.cloudSectionHead(build.Name+" cloud · Heartbeats", width)
-	if !ok {
-		return lines
-	}
-	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Your scheduled jobs check in on time. If one is late, you get an alert."), width)...)
-	if len(m.cloud.Heartbeats) == 0 {
-		return append(lines, "", terminal.Muted.Render("No heartbeats yet."))
-	}
-	now := time.Now()
-	rows := make([][]string, 0, len(m.cloud.Heartbeats))
-	for _, hb := range m.cloud.Heartbeats {
-		every := human.HeartbeatSchedule(hb.EverySeconds, hb.GraceSeconds)
-		st := terminal.Done("ok")
-		switch hb.State {
-		case "overdue":
-			st = terminal.Failed("overdue")
-		case "waiting":
-			st = terminal.Muted.Render("waiting")
-		}
-		lastPing := terminal.Muted.Render("never")
-		if hb.LastPing != nil && !hb.LastPing.IsZero() {
-			lastPing = terminal.Muted.Render(human.Ago(*hb.LastPing, now))
-		}
-		rows = append(rows, []string{hb.Name, every, st, lastPing})
-	}
-	lines = append(lines, "")
-	return append(lines, strings.Split(terminal.Table([]string{"NAME", "EVERY", "STATE", "LAST PING"}, rows, width), "\n")...)
 }
 
 func cloudServerStatusText(s state.CloudServerView) string {

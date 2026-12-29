@@ -1,6 +1,6 @@
 services:
   web:
-    image: ollama/ollama:${VERSION}
+    image: ollama/ollama:${VERSION:-latest}
     expose: ["11434"]
     volumes:
       - ./data:/root/.ollama

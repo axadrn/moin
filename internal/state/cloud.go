@@ -17,31 +17,6 @@ type GroupedCloudDomain struct {
 	Uptime *CloudUptimeView
 }
 
-func AppSourceLabel(origin, catalog, version string) string {
-	if catalog != "" && (origin == "" || origin == "catalog") {
-		return "catalog · " + strings.TrimSpace(catalog+" "+version)
-	}
-	return cmp.Or(origin, "laptop")
-}
-
-func FollowLabel(f FollowView) string {
-	label := ""
-	switch {
-	case f.Image != "":
-		label = f.Image
-	case f.Branch != "":
-		label = f.Branch + " · " + f.Repo
-	case f.Repo != "":
-		label = f.Repo
-	default:
-		return "off"
-	}
-	if f.Path != "" {
-		label += " (" + f.Path + ")"
-	}
-	return label
-}
-
 func CloudPlanLabel(c CloudView) string {
 	if c.TrialDaysLeft > 0 {
 		return "Trial, " + human.Counted(c.TrialDaysLeft, "day", "days") + " left"
@@ -199,17 +174,6 @@ func CountCloudBackupApps(backups []CloudBackupView) int {
 		seen[b.Server+"\x00"+b.App+"\x00"+b.Database] = struct{}{}
 	}
 	return len(seen)
-}
-
-func HeartbeatState(lastPing time.Time, down bool) string {
-	switch {
-	case down:
-		return "overdue"
-	case lastPing.IsZero():
-		return "waiting"
-	default:
-		return "ok"
-	}
 }
 
 func OutageTime(started, ended time.Time, now time.Time) string {

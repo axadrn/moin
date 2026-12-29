@@ -113,36 +113,28 @@ const tabPaths = ["/", "/servers", "/backups", "/catalog", "/cloud"];
 const heavyCommands = new Set([
   "app logs",
   "app compose",
-  "app sql",
   "app exec",
   "app deploy",
   "app history",
-  "app update",
   "app restart",
   "app start",
   "app stop",
   "server add",
-  "server create",
   "server update",
   "server secure",
   "backup set",
   "backup restore",
   "backup confirm",
   "backup download",
-  "follow add",
   "alert add",
   "cloud connect",
-  "cloud heartbeat",
-  "preview add",
 ]);
 
 const structuralCommands = new Set([
   "app rm",
   "app deploy",
   "server add",
-  "server create",
   "server rm",
-  "preview rm",
 ]);
 
 function isMacPlatform() {
@@ -163,7 +155,7 @@ function shellLine(args) {
 
 function isOutputHeavy(args) {
   const list = args || [];
-  return list[0] === "top" || heavyCommands.has(list.slice(0, 2).join(" "));
+  return list[0] === "top" || list[0] === "init" || heavyCommands.has(list.slice(0, 2).join(" "));
 }
 
 function isStructuralMutation(args) {

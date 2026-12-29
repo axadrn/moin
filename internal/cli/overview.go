@@ -65,8 +65,8 @@ func welcome(w io.Writer) {
 	fmt.Fprintln(w)
 	steps := [][]string{
 		{"  " + terminal.Muted.Render("1"), command(w, build.Name+" server add <user@host>"), terminal.Muted.Render("any server you can ssh to. It gets " + build.Name + " and a name")},
-		{"  " + terminal.Muted.Render("2"), command(w, "cd my-app"), terminal.Muted.Render("the app's folder, a git repository")},
-		{"  " + terminal.Muted.Render("3"), command(w, build.Name+" app deploy --app my-app --server <name>"), terminal.Muted.Render("your app, live, with its backups")},
+		{"  " + terminal.Muted.Render("2"), command(w, build.Name+" init"), terminal.Muted.Render("create " + manifestFileName() + " in your app's git repo")},
+		{"  " + terminal.Muted.Render("3"), command(w, build.Name+" app deploy"), terminal.Muted.Render("your app, live, with its backups")},
 	}
 	fmt.Fprintln(w, terminal.Table(nil, steps, 0))
 	fmt.Fprintln(w)
@@ -141,11 +141,7 @@ func appOverviewRow(stdout io.Writer, server string, app daemon.AppStatus) []str
 	if app.Password {
 		domain += "  " + terminal.Muted.Render("password on")
 	}
-	deploy := "v" + strconv.Itoa(app.Deploy)
-	if app.Catalog != "" {
-		deploy += "  " + terminal.Muted.Render(app.Catalog+" "+app.Version)
-	}
-	return []string{terminal.Bold.Render(server), app.Name, deploy, terminal.Muted.Render(app.Origin), appState(stdout, app), domain}
+	return []string{terminal.Bold.Render(server), app.Name, "v" + strconv.Itoa(app.Deploy), terminal.Muted.Render(app.Origin), appState(stdout, app), domain}
 }
 
 type serverJSON struct {

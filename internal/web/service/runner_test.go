@@ -804,3 +804,11 @@ func containsSlice(items []string, sub string) bool {
 		return strings.Contains(item, sub)
 	})
 }
+
+func TestRunnerOffersOnlyCommandsItCanRun(t *testing.T) {
+	r := NewRunner(t.Context(), "", []runner.Command{{Words: []string{"app"}}, {Words: []string{"web"}}, {Words: []string{"daemon", "unlock"}}})
+	offered := r.Commands()
+	if len(offered) != 1 || offered[0].Words[0] != "app" {
+		t.Fatalf("offered %+v, want only app", offered)
+	}
+}

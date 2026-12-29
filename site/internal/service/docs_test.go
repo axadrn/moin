@@ -11,8 +11,8 @@ func TestDocsGroupsConcurrent(t *testing.T) {
 		"docs/getting-started.md": &fstest.MapFile{
 			Data: []byte("---\ntitle: Get started\ngroup: Docs\norder: 1\n---\n\nHello.\n"),
 		},
-		"docs/basics/from-zero-to-live.md": &fstest.MapFile{
-			Data: []byte("---\ntitle: From zero to live\ngroup: Basics\norder: 1\n---\n\nStep 1.\n"),
+		"docs/extra.md": &fstest.MapFile{
+			Data: []byte("---\ntitle: Extra\norder: 2\n---\n\nMore.\n"),
 		},
 	}
 
@@ -29,7 +29,7 @@ func TestDocsGroupsConcurrent(t *testing.T) {
 					errs <- err
 					return
 				}
-				if len(groups) != 2 {
+				if len(groups) != 2 || groups[0].Title != "Docs" || groups[1].Title != "More" {
 					errs <- errUnexpectedGroups
 				}
 			}()

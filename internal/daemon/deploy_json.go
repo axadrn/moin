@@ -13,6 +13,7 @@ type deployJSON struct {
 	Kind     string            `json:"kind,omitempty"`
 	Deploy   *DeployRecord     `json:"deploy,omitempty"`
 	Detected protocol.Detected `json:"detected"`
+	Schedule *Schedule         `json:"schedule,omitempty"`
 }
 
 func readDeploy(dir string) (deployJSON, error) {

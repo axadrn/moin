@@ -1,20 +1,19 @@
 services:
   web:
-    image: outlinewiki/outline:${VERSION}
+    image: outlinewiki/outline:${VERSION:-latest}
     expose: ["3000"]
     environment:
       URL: ${APP_URL}
-      SECRET_KEY: ${SECRET_KEY_HEX}
-      UTILS_SECRET: ${UTILS_SECRET_HEX}
+      SECRET_KEY: ${SECRET_KEY}
+      UTILS_SECRET: ${UTILS_SECRET}
       DATABASE_URL: postgres://outline:${DB_PASSWORD}@db:5432/outline
-      PGSSLMODE: ${PGSSLMODE:-disable}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      FILE_STORAGE: ${FILE_STORAGE:-local}
-      FILE_STORAGE_LOCAL_ROOT_DIR: ${FILE_STORAGE_LOCAL_ROOT_DIR:-/var/lib/outline/data}
-      FORCE_HTTPS: "${FORCE_HTTPS:-false}"
-    user: root
+      PGSSLMODE: disable
+      REDIS_URL: redis://redis:6379
+      FILE_STORAGE: local
+      FILE_STORAGE_LOCAL_ROOT_DIR: /var/lib/outline/data
+      FORCE_HTTPS: "false"
     volumes:
-      - ./data/files:/var/lib/outline/data
+      - files:/var/lib/outline/data
     depends_on:
       db:
         condition: service_healthy
@@ -30,8 +29,11 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-outline}
+      POSTGRES_USER: outline
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:-outline}
+      POSTGRES_DB: outline
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
+
+volumes:
+  files:

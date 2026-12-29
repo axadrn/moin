@@ -41,11 +41,6 @@ func seedStoreCaches(s *Store, now time.Time) {
 		at: now,
 		value: AppSettings{
 			Password: PasswordView{Enabled: true, User: "admin"},
-			Follow:   FollowView{Repo: "org/shop", Branch: "main"},
-			Preview: &PreviewView{
-				Domain: "preview.example.com",
-				Items:  []PreviewItemView{{App: "shop-pr-1", Branch: "feat", Running: true}},
-			},
 			Networks: []NetworkView{{Name: "shared"}},
 			Errors:   []string{"minor warning"},
 		},
@@ -83,8 +78,8 @@ func TestStoreConcurrentReadsAndInvalidateAreRaceFree(t *testing.T) {
 				if hist, ok := store.CachedServerHistory("prod"); ok && len(hist) > 0 {
 					hist[0].Action = "mutated"
 				}
-				if settings, ok := store.CachedAppSettings("prod", "shop"); ok && settings.Preview != nil {
-					settings.Preview.Domain = "mutated"
+				if settings, ok := store.CachedAppSettings("prod", "shop"); ok && len(settings.Networks) > 0 {
+					settings.Networks[0].Name = "mutated"
 				}
 				kind, clears := PendingChangeFor([]string{"env", "set"})
 				if kind != "env" || clears {
@@ -117,7 +112,8 @@ func TestStoreConcurrentReadsAndInvalidateAreRaceFree(t *testing.T) {
 	}{
 		{nil, "", false},
 		{[]string{"env"}, "", false},
-		{[]string{"domain", "add"}, "domains", false},
+		{[]string{"domain", "add"}, "", false},
+		{[]string{"app", "update"}, "", false},
 		{[]string{"password", "rm"}, "password", false},
 		{[]string{"app", "rm"}, "", true},
 		{[]string{"server", "status"}, "", false},
@@ -152,7 +148,7 @@ func TestParseCloudHandlesMalformedAndEmptyPayloadsSafely(t *testing.T) {
 		if view.SignedIn || view.Error == "" {
 			t.Errorf("%s: got %+v, want signed out with error", tc.name, view)
 		}
-		if view.Outages == nil || view.Backups == nil || view.StatusPages == nil || view.Heartbeats == nil {
+		if view.Outages == nil || view.Backups == nil {
 			t.Errorf("%s: expected non-nil default slices, got %+v", tc.name, view)
 		}
 	}
@@ -174,7 +170,7 @@ func TestParseCloudHandlesMalformedAndEmptyPayloadsSafely(t *testing.T) {
 	if !emptyCloud.SignedIn || emptyCloud.Error != "" {
 		t.Fatalf("empty cloud = %+v, want signed in without error", emptyCloud)
 	}
-	if len(emptyCloud.Servers) != 0 || len(emptyCloud.Outages) != 0 || len(emptyCloud.StatusPages) != 0 || len(emptyCloud.Heartbeats) != 0 {
+	if len(emptyCloud.Servers) != 0 || len(emptyCloud.Outages) != 0 {
 		t.Fatalf("empty cloud slices not empty: %+v", emptyCloud)
 	}
 
@@ -193,12 +189,6 @@ func TestParseCloudHandlesMalformedAndEmptyPayloadsSafely(t *testing.T) {
     "outages": [
       {"server": "prod", "started_at": "0001-01-01T00:00:00Z", "active": false},
       {"server": "prod", "domain": "app.example.com", "started_at": "0001-01-01T00:00:00Z", "active": true}
-    ],
-    "status_pages": [
-      {"slug": "", "title": "", "enabled": false}
-    ],
-    "heartbeats": [
-      {"name": "zero-ts", "every_seconds": 0, "grace_seconds": 0, "last_ping": "0001-01-01T00:00:00Z", "down_since": "0001-01-01T00:00:00Z", "down": false}
     ]
   }
 }
@@ -216,47 +206,10 @@ EOF`)
 	if len(partial.Outages) != 2 || !partial.Outages[0].Active || partial.Outages[1].Active {
 		t.Fatalf("outages active-first ordering broken: %+v", partial.Outages)
 	}
-	if len(partial.StatusPages) != 1 || partial.StatusPages[0].URL != "" {
-		t.Fatalf("empty slug status page = %+v, want empty URL", partial.StatusPages)
-	}
-	if len(partial.Heartbeats) != 1 || partial.Heartbeats[0].State != "waiting" || partial.Heartbeats[0].LastPing != nil || partial.Heartbeats[0].DownSince != nil {
-		t.Fatalf("zero-timestamp heartbeat = %+v, want waiting with nil timestamps", partial.Heartbeats)
-	}
 }
 
 func TestStateDisplayHelpersHandleEdgeCases(t *testing.T) {
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
-
-	for _, tc := range []struct {
-		origin, catalog, version, want string
-	}{
-		{"", "", "", "laptop"},
-		{"", "umami", "", "catalog · umami"},
-		{"catalog", "umami", "2.15", "catalog · umami 2.15"},
-		{"follows main", "umami", "2.15", "follows main"},
-		{"laptop", "", "1.0", "laptop"},
-	} {
-		if got := AppSourceLabel(tc.origin, tc.catalog, tc.version); got != tc.want {
-			t.Errorf("AppSourceLabel(%q, %q, %q) = %q, want %q", tc.origin, tc.catalog, tc.version, got, tc.want)
-		}
-	}
-
-	for _, tc := range []struct {
-		in   FollowView
-		want string
-	}{
-		{FollowView{}, "off"},
-		{FollowView{Path: "apps/web"}, "off"},
-		{FollowView{Repo: "org/shop"}, "org/shop"},
-		{FollowView{Repo: "org/shop", Branch: "main"}, "main · org/shop"},
-		{FollowView{Repo: "org/shop", Branch: "main", Path: "apps/web"}, "main · org/shop (apps/web)"},
-		{FollowView{Image: "ghcr.io/org/shop:v1", Repo: "org/shop", Branch: "main"}, "ghcr.io/org/shop:v1"},
-		{FollowView{Image: "ghcr.io/org/shop:v1", Path: "apps/web"}, "ghcr.io/org/shop:v1 (apps/web)"},
-	} {
-		if got := FollowLabel(tc.in); got != tc.want {
-			t.Errorf("FollowLabel(%+v) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
 
 	for _, tc := range []struct {
 		in        CloudView
@@ -288,19 +241,6 @@ func TestStateDisplayHelpersHandleEdgeCases(t *testing.T) {
 		if got := CloudOutageTarget(tc.server, tc.domain); got != tc.want {
 			t.Errorf("CloudOutageTarget(%q, %q) = %q, want %q", tc.server, tc.domain, got, tc.want)
 		}
-	}
-
-	if got := HeartbeatState(time.Time{}, false); got != "waiting" {
-		t.Errorf("HeartbeatState(zero, false) = %q, want waiting", got)
-	}
-	if got := HeartbeatState(time.Time{}, true); got != "overdue" {
-		t.Errorf("HeartbeatState(zero, true) = %q, want overdue", got)
-	}
-	if got := HeartbeatState(now, false); got != "ok" {
-		t.Errorf("HeartbeatState(now, false) = %q, want ok", got)
-	}
-	if got := HeartbeatState(now, true); got != "overdue" {
-		t.Errorf("HeartbeatState(now, true) = %q, want overdue", got)
 	}
 
 	if got := OutageTime(time.Time{}, time.Time{}, now); got != "" {

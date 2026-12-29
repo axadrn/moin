@@ -1,6 +1,6 @@
 services:
   web:
-    image: jellyfin/jellyfin:${VERSION}
+    image: jellyfin/jellyfin:${VERSION:-latest}
     expose: ["8096"]
     volumes:
       - ./data/config:/config

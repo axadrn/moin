@@ -27,13 +27,6 @@ fi
 if [ -z "${SERVERS:-}" ]; then
     "$repo/scripts/test-servers.sh" 2 "$here/run.sh" || exit 1
     echo
-    echo "11. Each starter guide, as written, from a computer of its own to a server of its own ($(elapsed))"
-    if [ "${E2E_STARTERS:-1}" = 0 ]; then
-        echo "  - the starter guides (skipped: E2E_STARTERS=0)"
-    else
-        "$here/starters.sh" || exit 1
-    fi
-    echo
     echo "All steps passed in $(elapsed)."
     exit 0
 fi
@@ -44,7 +37,7 @@ dashed() { echo "${1//./-}"; }
 run=$(date +%j%H%M)
 shop=shop-$run
 hello=hello-$run
-tools=it-tools-$run
+tools=umami-$run
 shop_url=https://$shop.$(dashed "$prod_ip").sslip.io
 second_shop_url=https://$shop.$(dashed "$second_ip").sslip.io
 hello_url=https://$hello.$(dashed "$prod_ip").sslip.io
@@ -225,12 +218,30 @@ in_bucket() { echo "fs.ls /buckets/backups/prod/$shop/postgres-db/backups/" | ss
 
 json() { python3 -c "import json, sys; d = json.load(sys.stdin); print($1)"; }
 
+write_yml() {
+    local app=$1
+    shift
+    rm -f moin.yml
+    moin init --app "$app" --server prod "$@" --yes >/dev/null || fail "moin init writes moin.yml for $app"
+}
+
+new_folder() {
+    rm -rf "${work:?}/$1"
+    mkdir -p "$work/$1"
+    cd "$work/$1" || exit 1
+}
+
+first_commit() {
+    git init -q -b main && git add . && commit v1
+}
+
 git_app() {
-    rm -rf "${work:?}/$2"
-    cp -r "$here/$1" "$work/$2"
-    git -C "$work/$2" init -q
-    git -C "$work/$2" add .
-    git -C "$work/$2" -c user.name=ada -c user.email=ada@example.com commit -qm v1
+    local sample=$1 app=$2
+    shift 2
+    new_folder "$app"
+    cp -r "$here/$sample/." .
+    write_yml "$app" "$@"
+    first_commit || fail "commit $app"
 }
 
 commit() { git -c user.name=ada -c user.email=ada@example.com commit -qam "$1"; }
@@ -277,27 +288,34 @@ prepare_second >"$work/second.log" 2>&1 &
 second_pid=$!
 
 step "1. A new server, and a first deploy of $shop, with Postgres, from a fresh git repository"
+new_folder empty
+out=$(moin app deploy 2>&1) && fail "a folder without moin.yml does not deploy" "$out"
+said "a folder without moin.yml does not deploy, and names moin init" "no moin.yml in this folder or below.*moin init"
 git_app shop "$shop"
-cd "$work/$shop" || exit 1
-out=$(moin app deploy --app "$shop" --server prod 2>&1) && fail "moin app deploy to a server this computer does not know stops" "$out"
+expect "moin init found compose.yml and wrote every line" "^app: $shop server: prod build: compose build_file: compose.yml domains: \\[\\] backups: hourly keep: 7d files: false follow: off $" sh -c "tr '\\n' ' ' <moin.yml"
+out=$(moin app deploy 2>&1) && fail "moin app deploy to a server this computer does not know stops" "$out"
 said "moin app deploy to a server this computer does not know says how to add it" "server add <user@host>"
 out=$(moin server add "root@$prod_ip" 2>&1) && fail "moin server add without a terminal and without --name stops" "$out"
 said "a new server gets no name made up: moin asks for --name" "server add root@$prod_ip --name <name>"
 expect "moin server add root@$prod_ip --name prod sets up moin" "prod runs moin now|This is prod" moin server add "root@$prod_ip" --name prod --yes
 expect "the servers file keeps the name and how to reach it" "^prod root@$prod_ip -$" cat "$XDG_CONFIG_HOME/moin/servers"
-expect "moin app deploy --app $shop --server prod deploys" "$shop v[0-9]+ is live: $shop_url" moin app deploy --app "$shop" --server prod
+expect "moin app deploy deploys $shop" "$shop v[0-9]+ is live: $shop_url" moin app deploy
 said "the deploy found Postgres and points at its backups" "Postgres found. No backup yet"
 eventually 180 "$shop answers on its instant address, over HTTPS" "shop v1 .*rows=[0-9]+" get "$shop_url/"
 expect "$shop wrote a row in Postgres" "^[1-9][0-9]*$" rows
 
 step "2. Everyday work on $shop"
+sed -i 's/keep: 7d/keep: 30d/' moin.yml
+out=$(moin app deploy 2>&1) && fail "a moin.yml with uncommitted changes does not deploy" "$out"
+said "a moin.yml with uncommitted changes does not deploy" "uncommitted changes in moin.yml"
+git checkout -q moin.yml
+out=$(moin app deploy --app "other-$run" 2>&1) && fail "--app with another name than moin.yml does not deploy" "$out"
+said "--app with another name than moin.yml does not deploy" "names app \"$shop\" on server \"prod\""
 sed -i 's/"v1"/"v2"/' index.js && commit v2
-out=$(moin app deploy --app "$shop" 2>&1) && fail "moin app deploy without --server stops: moin never picks a server" "$out"
-said "it prints the command to type" "moin app deploy --app $shop --server <server>"
-expect "moin app deploy --app $shop --server prod deploys v2" "$shop v[0-9]+ is live" moin app deploy --app "$shop" --server prod
+expect "moin app deploy deploys v2" "$shop v[0-9]+ is live" moin app deploy
 eventually 60 "v2 answers" "shop v2" get "$shop_url/"
 git clone -q "$work/$shop" "$work/old-$shop" && git -C "$work/old-$shop" reset -q --hard HEAD~1
-out=$(cd "$work/old-$shop" && moin app deploy --app "$shop" --server prod 2>&1) && fail "a folder without the live commit does not deploy: a deploy only moves forward" "$out"
+out=$(cd "$work/old-$shop" && moin app deploy 2>&1) && fail "a folder without the live commit does not deploy: a deploy only moves forward" "$out"
 said "it says the folder does not have the live commit, and names --force" "This folder does not have it.*--force"
 expect "moin shows prod and $shop" "$shop" moin
 expect "moin --json is JSON with $shop" "$shop" sh -c "'$work/moin' --json | python3 -m json.tool"
@@ -316,10 +334,19 @@ refuse "moin env shows no value" "hello-e2e" moin env --app "$shop" --server pro
 refuse "moin env rm removed E2E_ONE" "E2E_ONE" moin env --app "$shop" --server prod
 expect "moin app restart --app $shop --server prod applies the new env" "$shop runs v[0-9]+" moin app restart --app "$shop" --server prod
 eventually 60 "$shop runs with the new env" "greeting=hello-e2e" get "$shop_url/"
-expect "moin domain add shop.example.com --app $shop" "shop.example.com" moin domain add shop.example.com --app "$shop" --server prod
-expect "moin domain lists it" "shop.example.com" moin domain --json
-expect "moin domain rm shop.example.com --app $shop" "will stop answering on shop.example.com" moin domain rm shop.example.com --app "$shop" --server prod --yes
-refuse "the domain is gone" "shop.example.com" moin domain --app "$shop" --server prod --json
+extra=extra-$run.$(dashed "$prod_ip").sslip.io
+write_yml "$shop" --domain "$extra" && commit "add a domain"
+expect "a domain in moin.yml goes live with a deploy" "https://$extra" moin app deploy
+eventually 120 "$shop answers on its domain, over HTTPS" "shop v2" get "https://$extra/"
+expect "moin domain lists it" "$extra" moin domain --app "$shop" --server prod --json
+git_app whoami "taker-$run" --domain "$extra"
+out=$(moin app deploy 2>&1) && fail "another app cannot take the domain" "$out"
+said "another app cannot take the domain" "$extra belongs to $shop already"
+cd "$work/$shop" || exit 1
+write_yml "$shop" && commit "remove the domain"
+expect "a domain taken out of moin.yml goes with a deploy" "$shop v[0-9]+ is live" moin app deploy
+refuse "moin domain no longer lists it" "$extra" moin domain --app "$shop" --server prod --json
+eventually 30 "the proxy no longer serves it" "^404$" get -k -o /dev/null -w '%{http_code}\n' "https://$extra/"
 expect "moin app rollback --app $shop --to v1" "$shop" moin app rollback --app "$shop" --server prod --to v1
 eventually 60 "v1 answers again" "shop v1" get "$shop_url/"
 
@@ -369,9 +396,19 @@ expect "moin backup --server prod says the key is confirmed" '"confirmed": *true
 refuse "moin no longer asks for it" "backup key" moin
 
 step "5. An app of the catalog"
-cd "$work" || exit 1
-expect "moin app deploy --app $tools --server prod --catalog it-tools" "$tools v[0-9]+ is live" moin app deploy --app "$tools" --server prod --catalog it-tools
-eventually 120 "it-tools answers over HTTPS" "<html|<!DOCTYPE" get "$tools_url/"
+new_folder "$tools"
+expect "moin init --catalog umami writes compose.yml and moin.yml" "Wrote compose.yml" moin init --catalog umami --app "$tools" --server prod --yes
+mapfile -t secrets < <(grep -oE 'openssl rand .*--server prod' <<<"$out")
+[ "${#secrets[@]}" -gt 0 ] || fail "moin init prints how to set the app's secrets" "$out"
+for line in "${secrets[@]}"; do
+    eval "$line" >/dev/null || fail "set a secret of $tools before its first deploy" "$line"
+done
+pass "the printed commands set ${#secrets[@]} secrets before the first deploy"
+out=$(moin init --catalog umami --app "$tools" --server prod --yes 2>&1) && fail "moin init --catalog overwrites no compose.yml" "$out"
+said "moin init --catalog overwrites no compose.yml" "pass --force to overwrite"
+first_commit || fail "commit $tools"
+expect "moin app deploy deploys the catalog app" "$tools v[0-9]+ is live" moin app deploy
+eventually 180 "umami answers over HTTPS" "<html|<!DOCTYPE" get "$tools_url/"
 cd "$work/$shop" || exit 1
 
 step "5b. Local web UI (moin web) and TUI (moin)"
@@ -429,14 +466,14 @@ try:
         (f"/servers/prod/apps/{app}", ["prod", app]),
         (f"/partials/apps/prod/{app}?tab=overview", [app]),
         (f"/partials/apps/prod/{app}?tab=env", [app]),
-        (f"/partials/apps/prod/{app}?tab=domains", [app]),
+        (f"/partials/apps/prod/{app}?tab=domains", [app, "Edit domains in moin.yml"]),
         (f"/partials/apps/prod/{app}?tab=backups", [app]),
-        (f"/partials/apps/prod/{app}?tab=deploy", [app]),
-        (f"/partials/apps/prod/{app}?tab=settings", [app]),
+        (f"/partials/apps/prod/{app}?tab=deploys", [app]),
+        (f"/partials/apps/prod/{app}?tab=settings", [app, "compose.yml"]),
         ("/partials/servers/prod", ["prod"]),
         ("/backups", []),
-        ("/catalog", ["it-tools"]),
-        ("/catalog/it-tools/logo", ["<svg"]),
+        ("/catalog", ["umami"]),
+        ("/catalog/umami/logo", ["<svg"]),
         ("/cloud", []),
         ("/api/commands", []),
     ]
@@ -522,20 +559,6 @@ try:
     assert "E2E_BULK_A" in env_html and "E2E_BULK_B" in env_html, "env tab missing bulk vars"
     assert "bulk-secret-a" not in env_html, "env tab leaked bulk secret value"
     print(f"  ✓ moin web bulk env set --file - ({snap.get('took_ms', '?')}ms, values hidden)")
-
-    snap, evs = run_cmd(["domain", "add", "e2e-web.example.com", "--app", app, "--server", "prod"])
-    err = err_of(snap, evs)
-    assert not err, f"domain add failed: {err}"
-    _, dom_html = get(f"/partials/apps/prod/{app}?tab=domains")
-    assert "e2e-web.example.com" in dom_html, "domains tab missing e2e-web.example.com"
-    print(f"  ✓ moin web domain add e2e-web.example.com ({snap.get('took_ms', '?')}ms)")
-
-    snap, evs = run_cmd(["domain", "rm", "e2e-web.example.com", "--app", app, "--server", "prod"], auto_confirm=True)
-    err = err_of(snap, evs)
-    assert not err, f"domain rm failed: {err}"
-    _, dom_html = get(f"/partials/apps/prod/{app}?tab=domains")
-    assert "e2e-web.example.com" not in dom_html, "domains tab still contains e2e-web.example.com"
-    print(f"  ✓ moin web domain rm e2e-web.example.com ({snap.get('took_ms', '?')}ms, interactive confirm)")
 
     snap, evs = run_cmd(["server", "rm", "--server", "prod"])
     err = err_of(snap, evs)
@@ -633,7 +656,7 @@ try:
         (b"1", ("Deploys",), "Apps tab"),
         (b"\r", ("←→", "back"), "detail focus"),
         (b"l", ("Set env",), "Env subtab"),
-        (b"l", ("Add domain",), "Domains subtab"),
+        (b"l", ("domains in moin.yml",), "Domains subtab"),
         (b"?", ("Keys", "esc/q/?"), "help overlay"),
         (b"\x1b", ("←→", "back"), "close help overlay"),
         (b"\x0b", ("Commands", "pick"), "command palette"),
@@ -701,66 +724,176 @@ said "it lists both keys and says to take one out by its fingerprint" "ssh-ed255
 expect "moin key rm <fingerprint> takes anna's key out" "can no longer log in" moin key rm "$(fingerprint "$work/anna.pub")" --server prod --yes
 expect "moin key rm bob takes bob out" "bob can no longer log in" moin key rm bob --server prod --yes
 ssh prod 'useradd -m -s /bin/bash ada && mkdir -p /home/ada/.ssh && cp /root/.ssh/authorized_keys /home/ada/.ssh/ && chown -R ada: /home/ada/.ssh && echo "ada ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ada' || fail "create sudo user ada on prod"
-git_app hello "$hello"
-cd "$work/$hello" || exit 1
+git_app hello "$hello" --volume /app/data
 ada_moin() { XDG_CONFIG_HOME=$work/config-ada timeout 900 "$work/moin" "$@"; }
 expect "ada adds prod as prod-ada: the server tells its name" "This is prod, with" ada_moin server add prod-ada
-expect "ada, a sudo user, deploys $hello: moin app deploy --app $hello --server prod" "$hello v[0-9]+ is live" ada_moin app deploy --app "$hello" --server prod
+out=$(ada_moin app deploy 2>&1) && fail "Railpack without a language version in the repo stops" "$out"
+said "Railpack without a language version in the repo stops, and names the file to add" "Commit a railpack.json with"
+grep -oE '\{"packages".*\}\}' <<<"$out" | head -1 >railpack.json
+expect "it shows the lines to add" '"node"' cat railpack.json
+git add railpack.json && commit "pin node"
+expect "ada, a sudo user, deploys $hello with Railpack" "$hello v[0-9]+ is live" ada_moin app deploy
 eventually 120 "hello answers over HTTPS" "hello from a sudo user" get "$hello_url/"
+moin app exec --app "$hello" --server prod -- sh -c 'echo kept > /app/data/note' || fail "write into the folder of volumes"
+sed -i 's/hello from/hello again from/' index.js && commit v2
+expect "a second Railpack deploy goes live" "$hello v[0-9]+ is live" ada_moin app deploy
+eventually 60 "the new code answers" "hello again" get "$hello_url/"
+expect "the folder in volumes survives the deploy" "^kept$" moin app exec --app "$hello" --server prod -- cat /app/data/note
+static=static-$run
+new_folder "$static"
+echo '<h1>static e2e</h1>' >index.html
+write_yml "$static"
+expect "moin init writes railpack for a folder with only HTML" "^build: railpack$" cat moin.yml
+first_commit || fail "commit $static"
+expect "Railpack deploys a static site" "$static v[0-9]+ is live" moin app deploy
+eventually 120 "the static site answers over HTTPS" "static e2e" get "https://$static.$(dashed "$prod_ip").sslip.io/"
+ssh prod "systemd-run --quiet --unit e2e-queue flock /var/lib/moin/locks/_deploys.lock sleep infinity" || fail "hold the deploy queue on prod"
+eventually 10 "another deploy holds the queue" "busy" ssh prod "flock --nonblock /var/lib/moin/locks/_deploys.lock true || echo busy"
+moin app deploy >"$work/queued.log" 2>&1 &
+queued=$!
+eventually 60 "a second deploy waits and names the app before it" "waiting: this server deploys $static first" cat "$work/queued.log"
+expect "a restart does not wait for the queue" "." moin app restart --app "$hello" --server prod
+ssh prod systemctl stop e2e-queue || fail "free the deploy queue on prod"
+wait "$queued" || fail "the waiting deploy goes live" "$(cat "$work/queued.log")"
+expect "the waiting deploy goes live" "$static v[0-9]+ is live" cat "$work/queued.log"
 refuse_fail "moin server rm prod, the server as a word, never acts" "forgot prod" ada_moin server rm prod
 refuse_fail "moin server rm --server prod without a terminal and --yes forgets nothing" "forgot prod" ada_moin server rm --server prod
 out=$(ada_moin server rm --server prod --yes 2>&1) && fail "moin server rm --server prod --yes stops when apps still run" "$out"
 said "it says apps still run and must be removed first" "still has .* Remove them first"
 expect "moin server rm --server prod --force --yes, on ada's computer" "forgot prod" ada_moin server rm --server prod --force --yes
 
-step "7. Images: a public one, a rollback"
+step "7. Images: a fixed version, a rollback"
 whoami=whoami-$run
 whoami_url=https://$whoami.$(dashed "$prod_ip").sslip.io
-git_app whoami "$whoami"
-cd "$work/$whoami" || exit 1
-expect "moin app deploy --app $whoami --server prod --image traefik/whoami:v1.10.2" "$whoami v[0-9]+ is live" moin app deploy --app "$whoami" --server prod --image traefik/whoami:v1.10.2
-eventually 120 "the public image answers over HTTPS" "Hostname:" get "$whoami_url/"
-expect "moin app deploy --app $whoami --server prod --image traefik/whoami:v1.10.3" "$whoami v[0-9]+ is live" moin app deploy --app "$whoami" --server prod --image traefik/whoami:v1.10.3
+new_folder "$whoami"
+write_yml "$whoami" --image traefik/whoami:v1.10.2 --build image
+first_commit || fail "commit $whoami"
+expect "build: image deploys traefik/whoami:v1.10.2" "$whoami v[0-9]+ is live" moin app deploy
+eventually 120 "the image answers over HTTPS" "Hostname:" get "$whoami_url/"
+image_of() { ssh prod "docker inspect --format '{{index .Config.Labels \"org.opencontainers.image.version\"}}' \$(docker ps -q --filter label=com.docker.compose.project=$1)" | sort | uniq -c | xargs; }
+expect "it runs 1.10.2" "1\\.10\\.2" image_of "$whoami"
+sed -i 's/v1.10.2/v1.10.3/' moin.yml && commit v1.10.3
+expect "a new version in moin.yml goes live" "$whoami v[0-9]+ is live" moin app deploy
+expect "it runs 1.10.3" "1\\.10\\.3" image_of "$whoami"
 eventually 60 "the new image answers" "Hostname:" get "$whoami_url/"
 expect "moin app rollback --app $whoami" "$whoami" moin app rollback --app "$whoami" --server prod
 eventually 60 "the old image answers after the rollback" "Hostname:" get "$whoami_url/"
-cd "$work/$shop" || exit 1
+expect "it runs 1.10.2 again" "1\\.10\\.2" image_of "$whoami"
 
-step "8. A private registry on second: login, deploy, follow a tag"
-registry=$second_ip:5000
+step "Two apps on a private network from moin.yml"
+api=netapi-${run}a
+caller=netcaller-${run}b
+new_folder "$api"
+cp "$here/whoami/compose.yml" .
+write_yml "$api"
+printf 'networks:\n  - e2e-net\n' >>moin.yml
+first_commit || fail "commit $api"
+expect "$api joins e2e-net with its first deploy" "$api v[0-9]+ is live" moin app deploy
+new_folder "$caller"
+cat >compose.yml <<EOF
+services:
+  web:
+    build: .
+    expose: ["3000"]
+    environment:
+      API: http://$api/
+EOF
+cat >Dockerfile <<'EOF'
+FROM node:22-alpine
+WORKDIR /app
+COPY index.js .
+CMD ["node", "index.js"]
+EOF
+cat >index.js <<'EOF'
+const http = require("http");
+http
+  .get(process.env.API, (api) => {
+    api.resume();
+    http.createServer((req, res) => res.end(`reached the api at startup: ${api.statusCode}\n`)).listen(3000);
+  })
+  .on("error", (err) => {
+    console.error("no api:", err.message);
+    process.exit(1);
+  });
+EOF
+write_yml "$caller"
+printf 'networks:\n  - e2e-net\n' >>moin.yml
+first_commit || fail "commit $caller"
+expect "$caller needs $api to start: its very first deploy goes live" "$caller v[0-9]+ is live" moin app deploy
+eventually 120 "$caller reached $api while it started" "reached the api at startup: 200" get "https://$caller.$(dashed "$prod_ip").sslip.io/"
+expect "$caller started once, without a restart" "^0$" ssh prod "docker inspect -f '{{.RestartCount}}' \$(docker ps -q --filter label=com.docker.compose.project=$caller)"
+expect "moin network lists both apps on e2e-net" "^e2e-net $api $caller$" sh -c "'$work/moin' network --server prod --json | python3 -c 'import json, sys; [print(n[\"name\"], *sorted(a[\"app\"] for a in n[\"apps\"])) for n in json.load(sys.stdin)[0][\"networks\"]]'"
+
+step "8. Git and a private registry on second: a branch, version tags, and images from a CI"
+registry=registry-$run.$(dashed "$second_ip").sslip.io
 reg_user=ada
 reg_pass=e2e-registry-password
-ssh second "docker run --rm httpd:2 htpasswd -Bbn $reg_user $reg_pass > /root/htpasswd && mkdir -p /root/auth && mv /root/htpasswd /root/auth/htpasswd && docker run -d --name registry -p 5000:5000 -v /root/auth:/auth -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=e2e -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:2" >/dev/null 2>&1 || fail "start a registry with basic auth on second"
-ssh prod "printf '{\"insecure-registries\":[\"$registry\"]}' > /etc/docker/daemon.json && systemctl reload docker" || fail "let prod's Docker use the registry over http"
-push_tag() {
-    ssh second "echo $reg_pass | docker login localhost:5000 -u $reg_user --password-stdin >/dev/null && docker pull -q traefik/whoami:$2 >/dev/null && docker tag traefik/whoami:$2 localhost:5000/e2e/whoami:$1 && docker push -q localhost:5000/e2e/whoami:$1 >/dev/null && docker image inspect --format '{{index .RepoDigests 0}}' localhost:5000/e2e/whoami:$1 | sed 's/.*@//'"
+ssh second "docker run --rm httpd:2 htpasswd -Bbn $reg_user $reg_pass > /root/htpasswd && mkdir -p /root/auth && mv /root/htpasswd /root/auth/htpasswd && docker network create e2e-registry && docker run -d --name registry --network e2e-registry -p 127.0.0.1:5000:5000 -v /root/auth:/auth -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=e2e -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:2 && docker run -d --name registry-tls --network e2e-registry -p 80:80 -p 443:443 caddy:2 caddy reverse-proxy --from $registry --to registry:5000" >/dev/null 2>&1 || fail "start a registry with basic auth on second"
+registry_status() {
+    get -o /dev/null -w '%{http_code}\n' "https://$registry/v2/"
+    ssh second docker logs --tail 12 registry-tls 2>&1
 }
-id1=$(push_tag main v1.10.2) || fail "push an image to the registry on second" "$id1"
-pass "an image is in the registry on second"
+eventually 120 "the registry answers over HTTPS and wants a login" "^401$" registry_status
+push_tag() {
+    ssh second "echo $reg_pass | docker login localhost:5000 -u $reg_user --password-stdin >/dev/null 2>&1 && docker pull -q traefik/whoami:$2 >/dev/null && docker tag traefik/whoami:$2 localhost:5000/e2e/whoami:$1 && docker push -q localhost:5000/e2e/whoami:$1 >/dev/null && docker image inspect --format '{{index .RepoDigests 0}}' localhost:5000/e2e/whoami:$1 | sed 's/.*@//'"
+}
 expect "moin registry --server prod is logged in to none" "no registry" moin registry --server prod
 expect "moin registry add $registry $reg_user --server prod" "prod pulls from $registry as $reg_user" sh -c "echo '$reg_pass' | '$work/moin' registry add $registry $reg_user --server prod"
 expect "moin registry --server prod lists it" "$registry" moin registry --server prod --json
 refuse "moin registry never shows the token" "$reg_pass" moin registry --json
-reg_app=whoami-reg-$run
-reg_url=https://$reg_app.$(dashed "$prod_ip").sslip.io
-git_app whoami "$reg_app"
-cd "$work/$reg_app" || exit 1
-ref=$registry/e2e/whoami:main
-expect "moin app deploy --app $reg_app --server prod --image $ref" "$reg_app v[0-9]+ is live" moin app deploy --app "$reg_app" --server prod --image "$ref"
-eventually 120 "the app from the private registry answers" "Hostname:" get "$reg_url/"
-running() { ssh prod "docker inspect --format '{{.Config.Image}}' \$(docker ps -q --filter name=$reg_app | head -1)"; }
-expect "the app runs the image of the registry, pinned by moin" "^$reg_app:" running
-first=$(running) || fail "read running image of $reg_app"
-expect "moin follow add --image $ref --app $reg_app" "$reg_app follows $ref" moin follow add --image "$ref" --app "$reg_app" --server prod
-expect "moin follow --app $reg_app shows the image" "$ref" moin follow --app "$reg_app" --server prod --json
-id2=$(push_tag main v1.10.3) || fail "push a new image under the same tag" "$id2"
-[ "$id1" != "$id2" ] || fail "the second image differs from the first"
-pass "a new image lies under the tag main"
-moved() { now=$(running) && [ "$now" != "$first" ] && echo "$now"; }
-eventually 180 "the server deployed the new image within 3 minutes" "^$reg_app:" moved
-eventually 60 "the app answers after it" "Hostname:" get "$reg_url/"
-expect "moin follow rm --app $reg_app" "$reg_app no longer follows" moin follow rm --app "$reg_app" --server prod --yes
+git_app=whoami-git-$run
+staging=$git_app-staging
+repo_url=git@$second_ip:e2e.git
+ssh second 'useradd -m -s /bin/bash git && mkdir -p /home/git/.ssh && cp /root/.ssh/authorized_keys /home/git/.ssh/ && sudo -u git git init -q --bare -b main /home/git/e2e.git && chown -R git: /home/git/.ssh' || fail "put a git repo on second"
+new_folder "$git_app"
+cat >compose.yml <<EOF
+services:
+  web:
+    image: $registry/e2e/whoami:\${MOIN_COMMIT}
+    expose: ["80"]
+  worker:
+    image: $registry/e2e/whoami:\${MOIN_COMMIT}
+EOF
+write_yml "$git_app" --repo "$repo_url" --branch main
+expect "moin init --file adds a staging environment with its own app" "Wrote moin.staging.yml" moin init --file moin.staging.yml --build image --image "$registry/e2e/whoami:\${MOIN_COMMIT}" --repo "$repo_url" --tag 'v*' --yes
+expect "staging is an app of its own" "^app: $staging$" cat moin.staging.yml
+first_commit || fail "commit $git_app"
+git tag v1.0.0 && git remote add origin "$repo_url"
+out=$(moin app deploy --all 2>&1) && fail "nothing deploys before the commit is pushed" "$out"
+said "nothing deploys before the commit is pushed" "2 of 2 apps are not deployed"
+git push -q origin main v1.0.0 || fail "push to the repo on second"
+push_tag "$(git rev-parse HEAD)" v1.10.2 >/dev/null || fail "the CI pushes the image of the first commit"
+out=$(moin app deploy 2>&1) && fail "two apps in one folder: a script has to say which" "$out"
+said "two apps in one folder: a script has to say which" "Add --all, or --file"
+keys=$(moin app deploy --all --json 2>"$work/all.log" | python3 -c 'import json, sys; [print(d["deploy_key"]) for d in json.load(sys.stdin)]') || fail "moin app deploy --all deploys both" "$(cat "$work/all.log")"
+[ "$(wc -l <<<"$keys")" = 2 ] || fail "each app has a deploy key of its own" "$keys"
+pass "moin app deploy --all deploys both, each with its own deploy key"
+ssh second 'cat >> /home/git/.ssh/authorized_keys' <<<"$keys" || fail "add the deploy keys to the repo"
+git_url=https://$git_app.$(dashed "$prod_ip").sslip.io
+eventually 120 "the app from the private registry answers" "Hostname:" get "$git_url/"
+expect "web and worker run the image of the first commit" "^2 1\\.10\\.2$" image_of "$git_app"
+followed() { moin follow --app "$1" --server prod --json; }
+eventually 60 "the server reads the repo with its key" "\"commit\": *\"$(git rev-parse HEAD)\"" followed "$git_app"
+refuse "a key added after the deploy raises no alarm" '"problem"' followed "$git_app"
+commit_empty() { git -c user.name=ada -c user.email=ada@example.com commit -q --allow-empty -m "$1"; }
+commit_empty v2 && git push -q origin main || fail "push a second commit"
+eventually 90 "the server waits for the image of the new commit" "\"waiting\": *\"$registry/e2e/whoami:$(git rev-parse HEAD)\"" followed "$git_app"
+expect "the old version keeps running" "^2 1\\.10\\.2$" image_of "$git_app"
+push_tag "$(git rev-parse HEAD)" v1.10.3 >/dev/null || fail "the CI pushes the image of the second commit"
+eventually 120 "web and worker run the image of the second commit" "^2 1\\.10\\.3$" image_of "$git_app"
+expect "staging follows tags and stays at v1.0.0" "^1 1\\.10\\.2$" image_of "$staging"
+git tag v2.0.0-rc.1 && git tag v1.1.0 && git push -q origin v2.0.0-rc.1 v1.1.0 || fail "push tags"
+eventually 120 "staging deploys v1.1.0, not the prerelease" "^1 1\\.10\\.3$" image_of "$staging"
+expect "moin follow names the version" '"version": *"v1\.1\.0"' followed "$staging"
+git push -q origin :v1.1.0 || fail "delete the tag"
+expect "moin app deploy on a followed app deploys its newest commit again" "$git_app v[0-9]+ is live" moin app deploy --file moin.yml
+expect "a deleted tag changes nothing" "^1 1\\.10\\.3$" image_of "$staging"
+write_yml "$git_app" && commit "stop following" && git push -q origin main
+push_tag "$(git rev-parse HEAD)" v1.10.3 >/dev/null || fail "the CI pushes the image of the last commit"
+eventually 120 "follow: off arrives with a push and stops following" "Follows nothing" moin follow --app "$git_app" --server prod
+eventually 60 "the app still answers" "Hostname:" get "$git_url/"
 expect "moin registry rm $registry --server prod" "prod is logged out of $registry" moin registry rm "$registry" --server prod --yes
+ssh second 'docker rm -f registry-tls registry' >/dev/null || fail "stop the registry on second"
 cd "$work/$shop" || exit 1
 
 step "9. Alerts on the server itself, to a webhook on prod"
@@ -777,43 +910,40 @@ ssh prod 'systemctl stop e2e-hook' || fail "stop e2e-hook on prod"
 step "Zero-downtime deploy keeps serving under live HTTP traffic"
 zd=zd-$run
 zd_url=https://$zd.$(dashed "$prod_ip").sslip.io
-rm -rf "${work:?}/$zd"
-mkdir -p "$work/$zd"
-cat >"$work/$zd/compose.yml" <<'EOF'
+new_folder "$zd"
+cat >compose.yml <<'EOF'
 services:
   web:
     build: .
     expose: ["3000"]
 EOF
-cat >"$work/$zd/Dockerfile" <<'EOF'
+cat >Dockerfile <<'EOF'
 FROM node:22-alpine
 WORKDIR /app
 COPY index.js .
 HEALTHCHECK --interval=1s --timeout=1s --retries=2 CMD wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1
 CMD ["node", "index.js"]
 EOF
-cat >"$work/$zd/index.js" <<'EOF'
+cat >index.js <<'EOF'
 const http = require("http");
 const server = http.createServer((req, res) => res.end("zd v1\n"));
 server.listen(3000);
 process.on("SIGTERM", () => server.close(() => process.exit(0)));
 EOF
-git -C "$work/$zd" init -q
-git -C "$work/$zd" add .
-git -C "$work/$zd" -c user.name=ada -c user.email=ada@example.com commit -qm v1
-cd "$work/$zd" || exit 1
-expect "initial deploy of $zd v1" "$zd v[0-9]+ is live" moin app deploy --app "$zd" --server prod
+write_yml "$zd"
+first_commit || fail "commit $zd"
+expect "initial deploy of $zd v1" "$zd v[0-9]+ is live" moin app deploy
 eventually 120 "$zd v1 answers over HTTPS" "zd v1" get "$zd_url/"
 
 sed -i 's/zd v1/zd v2/' index.js && commit v2
 probe_start "$zd_url/" "$work/zd-v2.log"
-expect "moin app deploy upgrades $zd from v1 to v2" "$zd v[0-9]+ is live" moin app deploy --app "$zd" --server prod
+expect "moin app deploy upgrades $zd from v1 to v2" "$zd v[0-9]+ is live" moin app deploy
 probe_assert "zero failed requests during v1 -> v2 deploy" "$work/zd-v2.log"
 expect "$zd serves v2 right after deploy" "zd v2" get "$zd_url/"
 
 printf 'process.exit(1);\n' >index.js && commit v3-broken
 probe_start "$zd_url/" "$work/zd-v3.log"
-if out=$(moin app deploy --app "$zd" --server prod 2>&1); then
+if out=$(moin app deploy 2>&1); then
     probe_stop
     fail "broken v3 deploy must fail" "$out"
 fi
@@ -828,23 +958,15 @@ expect "$zd answers HTTP 200 with v2 after restart" "zd v2" get "$zd_url/"
 step "App file and volume backups save uploads without touching SQLite"
 files=files-$run
 files_url=https://$files.$(dashed "$prod_ip").sslip.io
-rm -rf "${work:?}/$files"
-mkdir -p "$work/$files"
-cat >"$work/$files/compose.yml" <<'EOF'
-services:
-  web:
-    build: .
-    expose: ["3000"]
-    volumes:
-      - ./data:/data
-EOF
-cat >"$work/$files/Dockerfile" <<'EOF'
+new_folder "$files"
+cat >Dockerfile <<'EOF'
 FROM node:22-alpine
 WORKDIR /app
 COPY index.js .
+EXPOSE 3000
 CMD ["node", "--experimental-sqlite", "index.js"]
 EOF
-cat >"$work/$files/index.js" <<'EOF'
+cat >index.js <<'EOF'
 const http = require("http");
 const fs = require("fs");
 const { DatabaseSync } = require("node:sqlite");
@@ -862,13 +984,11 @@ http.createServer((req, res) => {
   res.end(`notes=${rows}\n`);
 }).listen(3000);
 EOF
-git -C "$work/$files" init -q
-git -C "$work/$files" add .
-git -C "$work/$files" -c user.name=ada -c user.email=ada@example.com commit -qm v1
-cd "$work/$files" || exit 1
-expect "deploy $files with SQLite and mounted data folder" "$files v[0-9]+ is live" moin app deploy --app "$files" --server prod
+write_yml "$files" --volume /data --backups 15m --keep 30d --files yes
+first_commit || fail "commit $files"
+expect "deploy $files with SQLite and mounted data folder" "$files v[0-9]+ is live" moin app deploy
 eventually 120 "$files answers with initial SQLite row" "notes=before-backup" get "$files_url/"
-expect "moin backup files on enables app file backups" "app files and volumes are backed up" moin backup files on --app "$files" --server prod
+expect "backups:, keep: and files: in moin.yml set its schedule" "^15m 30d True$" sh -c "'$work/moin' backup --app $files --server prod --json | python3 -c 'import json, sys; s = json.load(sys.stdin)[\"apps\"][0][\"schedule\"]; print(s[\"every\"], s[\"keep\"], s[\"files\"])'"
 moin app exec --app "$files" --server prod -- sh -c 'mkdir -p /data/uploads && printf "e2e-upload-payload-2026\n\001\002\003" > /data/uploads/hello.bin' || fail "write uploaded file alongside SQLite"
 upload_sha=$(moin app exec --app "$files" --server prod -- sha256sum /data/uploads/hello.bin | awk '{print $1}') || fail "compute sha256 of uploaded file"
 [ -n "$upload_sha" ] || fail "compute sha256 of uploaded file"
@@ -917,8 +1037,7 @@ assert isinstance(entries, list) and len(entries) > 0, "history is empty"
 actions = {e.get("action") for e in entries}
 assert "deploy" in actions, f"deploy missing from history actions: {actions}"
 assert any(e.get("action") == "env set" and e.get("detail") == "E2E_SECRET_TOKEN" for e in entries), "env set E2E_SECRET_TOKEN missing from history"
-assert any(e.get("action") == "schedule" and "files on" in (e.get("detail") or "") for e in entries), "backup files on missing from history"
-print(f"  ✓ moin history recorded deploy, env set, and backup files ({len(entries)} entries, zero secret leaks)")
+print(f"  ✓ moin history recorded deploy and env set ({len(entries)} entries, zero secret leaks)")
 PY
 ) <<<"$hist_json" || fail "moin history --json validation failed" "$hist_json"
 expect "clean up E2E_SECRET_TOKEN" "removes E2E_SECRET_TOKEN" moin env rm E2E_SECRET_TOKEN --app "$shop" --server prod --yes
@@ -928,37 +1047,38 @@ ssh prod 'command -v git >/dev/null || (apt-get update -qq && apt-get install -y
 ssh prod 'rm -rf /root/e2e-mono.git && git init -q --bare /root/e2e-mono.git && git --git-dir=/root/e2e-mono.git symbolic-ref HEAD refs/heads/main' || fail "create bare monorepo on prod"
 mono=mono-$run
 mono_url=https://$mono.$(dashed "$prod_ip").sslip.io
-rm -rf "${work:?}/$mono"
-mkdir -p "$work/$mono/apps/web" "$work/$mono/apps/other"
-cat >"$work/$mono/apps/web/compose.yml" <<'EOF'
+new_folder "$mono"
+mkdir -p apps/web apps/other
+cat >"apps/web/compose.yml" <<'EOF'
 services:
   web:
     build: .
     expose: ["3000"]
 EOF
-cat >"$work/$mono/apps/web/Dockerfile" <<'EOF'
+cat >"apps/web/Dockerfile" <<'EOF'
 FROM node:22-alpine
 WORKDIR /app
 COPY index.js .
 CMD ["node", "index.js"]
 EOF
-cat >"$work/$mono/apps/web/index.js" <<'EOF'
+cat >"apps/web/index.js" <<'EOF'
 require("http").createServer((req, res) => res.end("mono v1\n")).listen(3000);
 EOF
-printf 'other v1\n' >"$work/$mono/apps/other/README.txt"
-git -C "$work/$mono" init -q
-git -C "$work/$mono" add .
-git -C "$work/$mono" -c user.name=ada -c user.email=ada@example.com commit -qm "monorepo v1"
-git -C "$work/$mono" branch -M main
-git -C "$work/$mono" remote add origin ssh://prod/root/e2e-mono.git
-git -C "$work/$mono" push -q -u origin main || fail "push initial monorepo commit"
+printf 'other v1\n' >"apps/other/README.txt"
+mono_repo=ssh://root@127.0.0.1/root/e2e-mono.git
+cd apps/web || exit 1
+write_yml "$mono" --repo "$mono_repo" --branch main
+cd ../.. || exit 1
+first_commit || fail "commit the monorepo"
+git remote add origin ssh://prod/root/e2e-mono.git
+git push -q -u origin main || fail "push initial monorepo commit"
 
-cd "$work/$mono/apps/web" || exit 1
-expect "initial deploy of $mono from apps/web" "$mono v[0-9]+ is live" moin app deploy --app "$mono" --server prod
+cd apps/web || exit 1
+expect "the first deploy of $mono, from apps/web, follows main" "$mono v[0-9]+ is live" moin app deploy
+said "it prints the read-only deploy key to add" "ssh-ed25519 "
 eventually 120 "$mono answers mono v1" "mono v1" get "$mono_url/"
-moin follow add --repo ssh://root@127.0.0.1/root/e2e-mono.git --branch main --path apps/web --app "$mono" --server prod >/dev/null 2>&1 || true
 ssh prod "printf '%s e2e-mono-key\n' \"\$(ssh-keygen -y -f /var/lib/moin/apps/$mono/deploy.key)\" >> /root/.ssh/authorized_keys" || fail "authorize monorepo deploy key"
-expect "moin follow add --path apps/web follows main (path apps/web)" "$mono follows main \(path apps/web\)" moin follow add --repo ssh://root@127.0.0.1/root/e2e-mono.git --branch main --path apps/web --app "$mono" --server prod
+expect "moin follow shows the branch and the folder" "the branch main of $mono_repo \(folder apps/web\)" moin follow --app "$mono" --server prod
 c1=$(git -C "$work/$mono" rev-parse HEAD)
 eventually 180 "daemon processed initial monorepo commit $c1" "\"commit\": *\"$c1\"" ssh prod "cat /var/lib/moin/apps/$mono/app.json"
 deploys_before=$(moin app history --app "$mono" --server prod --json | json 'len(d[0]["deploys"])') || fail "read deploy count of $mono"
@@ -979,91 +1099,18 @@ eventually 180 "apps/web commit deployed mono v2 live" "mono v2" get "$mono_url/
 deploys_after_web=$(moin app history --app "$mono" --server prod --json | json 'len(d[0]["deploys"])') || fail "read deploy count after apps/web commit"
 [ "$deploys_after_web" -gt "$deploys_before" ] || fail "deploy count should increase after apps/web change" "still $deploys_after_web"
 pass "apps/web commit triggered deploy ($deploys_before -> $deploys_after_web)"
-expect "moin follow rm stops monorepo follow" "$mono no longer follows" moin follow rm --app "$mono" --server prod --yes
+write_yml "$mono" && commit "stop following"
+expect "follow: off in a new commit stops it with a deploy by hand" "$mono v[0-9]+ is live" moin app deploy
+expect "$mono follows nothing" "Follows nothing" moin follow --app "$mono" --server prod
 ssh prod "sed -i '/e2e-mono-key/d' /root/.ssh/authorized_keys && rm -rf /root/e2e-mono.git" || fail "clean up monorepo on prod"
-
-step "Branch preview deploys isolate copies and clean up deleted branches"
-ssh prod 'rm -rf /root/e2e-prev.git && git init -q --bare /root/e2e-prev.git && git --git-dir=/root/e2e-prev.git symbolic-ref HEAD refs/heads/main' || fail "create bare preview repo on prod"
-prev=prev-$run
-prev_url=https://$prev.$(dashed "$prod_ip").sslip.io
-prev_domain=preview-$run.$(dashed "$prod_ip").sslip.io
-rm -rf "${work:?}/$prev"
-mkdir -p "$work/$prev"
-cat >"$work/$prev/compose.yml" <<'EOF'
-services:
-  web:
-    build: .
-    expose: ["3000"]
-    volumes:
-      - prevdata:/data
-volumes:
-  prevdata:
-EOF
-cat >"$work/$prev/Dockerfile" <<'EOF'
-FROM node:22-alpine
-WORKDIR /app
-COPY index.js .
-CMD ["node", "index.js"]
-EOF
-cat >"$work/$prev/index.js" <<'EOF'
-const fs = require("fs");
-fs.writeFileSync("/data/marker", "prev main\n");
-require("http").createServer((req, res) => res.end("prev main\n")).listen(3000);
-EOF
-git -C "$work/$prev" init -q
-git -C "$work/$prev" add .
-git -C "$work/$prev" -c user.name=ada -c user.email=ada@example.com commit -qm "preview base"
-git -C "$work/$prev" branch -M main
-git -C "$work/$prev" remote add origin ssh://prod/root/e2e-prev.git
-git -C "$work/$prev" push -q -u origin main || fail "push preview base branch"
-
-cd "$work/$prev" || exit 1
-expect "initial deploy of $prev on prod" "$prev v[0-9]+ is live" moin app deploy --app "$prev" --server prod
-eventually 120 "$prev prod answers prev main" "prev main" get "$prev_url/"
-moin preview add --domain "$prev_domain" --repo ssh://root@127.0.0.1/root/e2e-prev.git --base main --app "$prev" --server prod >/dev/null 2>&1 || true
-ssh prod "printf '%s e2e-prev-key\n' \"\$(ssh-keygen -y -f /var/lib/moin/apps/$prev/deploy.key)\" >> /root/.ssh/authorized_keys" || fail "authorize preview deploy key"
-expect "moin preview add enables branch previews on *.$prev_domain" "$prev previews branches on \*\.$prev_domain" moin preview add --domain "$prev_domain" --repo ssh://root@127.0.0.1/root/e2e-prev.git --base main --app "$prev" --server prod
-
-git -C "$work/$prev" checkout -q -b feat-e2e
-sed -i 's/prev main/prev feat-e2e/g' "$work/$prev/index.js"
-git -C "$work/$prev" -c user.name=ada -c user.email=ada@example.com commit -qam "feature branch"
-git -C "$work/$prev" push -q -u origin feat-e2e || fail "push feature branch"
-preview_ready() {
-    moin preview --app "$prev" --server prod --json | python3 -c 'import json, sys; d = json.load(sys.stdin); ok = [p for p in d[0]["previews"] if p.get("branch") == "feat-e2e" and p.get("running")]; print("ready" if ok else "")'
-}
-preview_empty() {
-    moin preview --app "$prev" --server prod --json | python3 -c 'import json, sys; d = json.load(sys.stdin); print("empty" if len(d[0]["previews"]) == 0 else "")'
-}
-eventually 240 "daemon deployed isolated preview for feat-e2e" '^ready$' preview_ready
-preview_app=$(moin preview --app "$prev" --server prod --json | json '[p["app"] for p in d[0]["previews"] if p["branch"] == "feat-e2e"][0]') || fail "read preview app name"
-preview_host=$(moin preview --app "$prev" --server prod --json | json '[p["domain"] for p in d[0]["previews"] if p["branch"] == "feat-e2e"][0]') || fail "read preview host"
-[ -n "$preview_app" ] && [ -n "$preview_host" ] || fail "preview app and domain present in moin preview --json"
-eventually 120 "preview app answers HTTP 200 at https://$preview_host/" "prev feat-e2e" get "https://$preview_host/"
-expect "prod app is completely untouched by feature preview" "prev main" get "$prev_url/"
-preview_containers=$(ssh prod "docker ps -q --filter label=com.docker.compose.project=$preview_app") || fail "list running preview containers on prod"
-[ -n "$preview_containers" ] || fail "preview container should be running"
-preview_volumes=$(ssh prod "docker volume ls -q --filter label=com.docker.compose.project=$preview_app") || fail "list preview volumes on prod"
-[ -n "$preview_volumes" ] || fail "preview volume should exist"
-pass "preview $preview_app runs isolated container and volume on $preview_host"
-
-git -C "$work/$prev" push -q origin --delete feat-e2e || fail "delete remote feature branch"
-eventually 180 "daemon removed preview after branch deletion" '^empty$' preview_empty
-ssh prod "test ! -e /var/lib/moin/apps/$preview_app" || fail "preview app directory still exists after branch delete"
-preview_containers=$(ssh prod "docker ps -aq --filter label=com.docker.compose.project=$preview_app") || fail "list preview containers after branch delete"
-[ -z "$preview_containers" ] || fail "preview containers still exist after branch delete" "$preview_containers"
-preview_volumes=$(ssh prod "docker volume ls -q --filter label=com.docker.compose.project=$preview_app") || fail "list preview volumes after branch delete"
-[ -z "$preview_volumes" ] || fail "preview volumes still exist after branch delete" "$preview_volumes"
-pass "deleted branch completely removed preview app, containers, and volumes"
-expect "prod app still serves prev main after preview cleanup" "prev main" get "$prev_url/"
-expect "moin preview rm turns off previews" "Previews for $prev are off" moin preview rm --app "$prev" --server prod --yes
-ssh prod "sed -i '/e2e-prev-key/d' /root/.ssh/authorized_keys && rm -rf /root/e2e-prev.git" || fail "clean up preview repo on prod"
 
 step "10. prod is gone: its backup on another server, with only your key"
 cd "$work/$shop" || exit 1
 ssh prod 'systemctl stop moin-daemon && rm /etc/moin/backup.key' || fail "remove prod backup key"
 pass "prod's key is gone: only yours opens its backups now"
 expect "moin server add second --name second starts its daemon" "This is second" moin server add second --name second --yes
-expect "moin app deploy --app $shop --server second puts $shop on a server that never had it" "$shop v[0-9]+ is live" moin app deploy --app "$shop" --server second
+sed -i "s/^server: prod$/server: second/" moin.yml && commit "move to second"
+expect "server: second in moin.yml puts $shop on a server that never had it" "$shop v[0-9]+ is live" moin app deploy
 set_bucket second
 other=$(new_key)
 expect "moin backup set --server second --public-key gives second another key" "backup confirm --server second" sh -c "'$work/moin' backup set --server second --public-key $(public_of "$other") </dev/null"

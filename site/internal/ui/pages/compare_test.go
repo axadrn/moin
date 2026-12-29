@@ -86,6 +86,9 @@ func countHomeScore(rows []int, competitor model.Competitor) (yesCount, total in
 
 func TestCompareTableScorecards(t *testing.T) {
 	for _, competitor := range model.Competitors {
+		if len(competitor.Cells) != len(model.CompareRows) {
+			t.Fatalf("%s has %d cells, want %d", competitor.Name, len(competitor.Cells), len(model.CompareRows))
+		}
 		score := competitor.Score()
 		if score.Facts == 0 {
 			t.Fatalf("%s score.Facts = 0", competitor.Name)

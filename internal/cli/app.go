@@ -21,14 +21,13 @@ import (
 
 var appThing = Thing{Name: "app", Does: "Manage apps on your servers", Actions: []Action{
 	{Reads: true, Does: "List all apps on your servers", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
-	{Name: "deploy", Needs: []string{"app", "server"}, Does: "Deploy this folder's latest commit as --app on --server", Flags: []Flag{
-		{"image", "<image>", "run a container image instead of building (pulls from a registry or sends a local image)"},
-		{"catalog", "<name>", "deploy a ready-made catalog app, like umami, without a repo"},
-		{"domain", "<domain>", "domain for a catalog app, like analytics.example.com"},
+	{Name: "deploy", Does: "Deploy the last commit of an app in this folder, as its " + manifestFileName() + " says", Flags: []Flag{
+		{"file", "<path>", "the " + manifestFileName() + " to deploy, like apps/web/" + manifestFileName()},
+		{"all", "", "deploy every " + manifestFileName() + " in this folder and its subfolders"},
 		{"no-backup", "", "skip the pre-deploy database backup"},
 		{"force", "", "deploy even if this folder doesn't include the live commit or replaces an existing app"},
 		flagApp, flagServer, flagJSON,
-	}, Check: checkDeploy, Run: deploy},
+	}, Run: deploy},
 	{Name: "history", Reads: true, Args: "[v12]", Asks: []Ask{{"Which deploy, like v12? Enter shows them all", ""}}, Does: "Show deploy history, or the log of a specific deploy like v12", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
 	{Name: "logs", Reads: true, Needs: []string{"app", "server"}, Does: "Show app logs (add --follow to stream live)", Flags: []Flag{
 		{"follow", "", "stream new log lines until Ctrl-C"},
@@ -46,20 +45,8 @@ var appThing = Thing{Name: "app", Does: "Manage apps on your servers", Actions: 
 		{"service", "<service>", "compose service to run in (defaults to the main service)"},
 		flagApp, flagServer,
 	}, Run: execCommand},
-	{Name: "sql", Reads: true, Args: `["<query>"]`, Asks: []Ask{{"Which query, like SELECT * FROM users? Enter for none", ""}}, Needs: []string{"app", "server"}, Does: "Run a SQL query against the app's database (--tables lists tables)", Flags: []Flag{
-		{"db", "<name>", "database name, when the app has more than one"},
-		{"limit", "<n>", "max rows to show (default " + strconv.Itoa(daemon.SQLLimit) + ")"},
-		{"tables", "", "list all tables in the database"},
-		{"write", "", "allow queries that change data (asks first and takes a backup)"},
-		{"no-backup", "", "with --write, skip the backup before running the query"},
-		flagApp, flagServer, flagYes, flagJSON,
-	}, Run: sqlCommand},
 	{Name: "compose", Reads: true, Needs: []string{"app", "server"}, Does: "Print the compose file " + build.Name + " runs", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
-	{Name: "update", Needs: []string{"app", "server"}, Does: "Update a catalog app to newer images (--version picks a specific one)", Flags: []Flag{
-		{"version", "<version>", "catalog app version, like 2.15.1 (defaults to the latest for its current version)"},
-		flagApp, flagServer,
-	}, Run: updateApp},
-	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "type", Does: "Remove an app (keeps its volumes and backups; deletes any live previews and their volumes)", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
+	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "type", Does: "Remove an app (keeps its volumes and backups)", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
 }}
 
 func removeApp(ctx context.Context, c *Call) error {
@@ -84,7 +71,7 @@ func removeAppOnServer(ctx context.Context, c *Call, server, app string) error {
 	if err != nil {
 		return err
 	}
-	done(c.Stdout, "%s is gone from %s. Its volumes stay there, with its data: a new deploy of %s finds them. Any live previews and their volumes were removed", app, server, app)
+	done(c.Stdout, "%s is gone from %s. Its volumes stay there, with its data: a new deploy of %s finds them", app, server, app)
 	for _, network := range gone {
 		done(c.Stdout, "Removed the network %s: no app is on it", network)
 	}
@@ -95,7 +82,7 @@ func confirmRemoveApp(ctx context.Context, c *Call, server, app string) error {
 	if c.Yes() {
 		return nil
 	}
-	question := fmt.Sprintf("Remove %s from %s? Its containers, images, env, domains, and any live previews (with their preview volumes) go. The app's own volumes and backups stay.", app, server)
+	question := fmt.Sprintf("Remove %s from %s? Its containers, images, env, and domains go. Its volumes and backups stay.", app, server)
 	if _, ok := onTerminal(ctx); ok {
 		networks, err := appNetworks(ctx, server, app)
 		if err != nil {

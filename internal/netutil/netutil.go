@@ -23,14 +23,6 @@ func IsPublicIP(addr netip.Addr) bool {
 	return addr.IsGlobalUnicast() && !addr.IsPrivate() && !sharedAddressSpace.Contains(addr) && !thisNetwork.Contains(addr)
 }
 
-func ParsePublicIP(raw string) (netip.Addr, bool) {
-	addr, err := netip.ParseAddr(strings.TrimSpace(raw))
-	if err != nil || !IsPublicIP(addr) {
-		return netip.Addr{}, false
-	}
-	return addr.Unmap(), true
-}
-
 func IsLocalhost(host string) bool {
 	if strings.EqualFold(host, "localhost") {
 		return true

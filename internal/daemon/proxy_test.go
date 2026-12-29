@@ -564,3 +564,41 @@ func TestWriteRoutesNoOpWhenUnchanged(t *testing.T) {
 		t.Fatalf("writeRoutes did not rewrite changed file: mtime = %v", info.ModTime())
 	}
 }
+
+func TestProxyImagePinnedPatch(t *testing.T) {
+	_, tag, ok := strings.Cut(proxyImage, ":v")
+	if !ok {
+		t.Fatalf("proxyImage = %q, want :vX.Y.Z tag", proxyImage)
+	}
+	parts := strings.Split(tag, ".")
+	if len(parts) != 3 {
+		t.Fatalf("proxyImage = %q, want pinned patch version vX.Y.Z", proxyImage)
+	}
+	for _, part := range parts {
+		if _, err := strconv.Atoi(part); err != nil {
+			t.Fatalf("proxyImage = %q, invalid version segment %q", proxyImage, part)
+		}
+	}
+}
+
+func TestRoutesWWWRedirectFollowsDomainOrder(t *testing.T) {
+	toApex, toWWW := wwwRedirects([]string{"example.com", "www.example.com"})
+	if len(toApex) != 1 || toApex[0] != `example\.com` || len(toWWW) != 0 {
+		t.Fatalf("apex-first got toApex=%v toWWW=%v", toApex, toWWW)
+	}
+	toApex, toWWW = wwwRedirects([]string{"www.example.com", "example.com"})
+	if len(toWWW) != 1 || toWWW[0] != `example\.com` || len(toApex) != 0 {
+		t.Fatalf("www-first got toApex=%v toWWW=%v", toApex, toWWW)
+	}
+	raw, err := routesYAML(appRoutes("shop", protocol.Detected{
+		Service: "web",
+		Port:    8080,
+		Domains: []string{"www.example.com", "example.com"},
+	}, map[string]any{"web": map[string]any{"image": "shop:1"}}, nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "shop_apex") || !strings.Contains(string(raw), "https://www.${1}${3}") {
+		t.Fatalf("expected apex->www redirect middleware in routes YAML:\n%s", string(raw))
+	}
+}

@@ -91,11 +91,9 @@ func PendingChangeFor(words []string) (kind string, clears bool) {
 	switch words[0] + " " + words[1] {
 	case "env set", "env rm":
 		return "env", false
-	case "domain add", "domain rm":
-		return "domains", false
 	case "password set", "password rm":
 		return "password", false
-	case "app restart", "app start", "app deploy", "app rollback", "app update", "app rm":
+	case "app restart", "app start", "app deploy", "app rollback", "app rm":
 		return "", true
 	default:
 		return "", false
@@ -214,11 +212,6 @@ func cloneAppSettings(in AppSettings) AppSettings {
 	out := in
 	out.Networks = slices.Clone(in.Networks)
 	out.Errors = slices.Clone(in.Errors)
-	if in.Preview != nil {
-		p := *in.Preview
-		p.Items = slices.Clone(p.Items)
-		out.Preview = &p
-	}
 	return out
 }
 
@@ -391,17 +384,6 @@ func (s *Store) CachedCloud() (CloudView, bool) {
 		return CloudView{}, false
 	}
 	return hit.value, true
-}
-
-func (s *Store) ServerNames() []string {
-	if s.opts.Servers == nil {
-		return nil
-	}
-	list, err := s.opts.Servers()
-	if err != nil {
-		return nil
-	}
-	return list
 }
 
 func ReadJSON(ctx context.Context, binary string, out any, args ...string) error {
@@ -628,10 +610,9 @@ func AppViewFromStatus(server string, app daemon.AppStatus) AppView {
 		PendingCount:   app.PendingCount,
 		Addresses:      app.Addresses,
 		Password:       app.Password,
-		Catalog:        app.Catalog,
-		Version:        app.Version,
 		Origin:         app.Origin,
-		PreviewOf:      app.PreviewOf,
+		Setup:          AppSetup(app),
+		Problem:        app.Problem,
 	}
 }
 
@@ -892,60 +873,6 @@ func (s *Store) AppSettings(ctx context.Context, server, app string, force bool)
 		})
 		wg.Go(func() {
 			var list []struct {
-				Repo    string `json:"repo"`
-				Branch  string `json:"branch"`
-				Path    string `json:"path"`
-				Image   string `json:"image"`
-				Problem string `json:"problem"`
-			}
-			if err := s.readJSON(ctx, &list, "follow", "--app", app, "--server", server); err != nil {
-				addErr("follow", err)
-				return
-			}
-			if len(list) > 0 {
-				f := list[0]
-				settings.Follow = FollowView{Repo: f.Repo, Branch: f.Branch, Path: f.Path, Image: f.Image, Problem: f.Problem}
-			}
-		})
-		wg.Go(func() {
-			var list []struct {
-				Repo     string               `json:"repo"`
-				Domain   string               `json:"domain"`
-				Base     string               `json:"base"`
-				Problem  string               `json:"problem"`
-				Previews []daemon.PreviewItem `json:"previews"`
-			}
-			if err := s.readJSON(ctx, &list, "preview", "--app", app, "--server", server); err != nil {
-				addErr("previews", err)
-				return
-			}
-			if len(list) == 0 {
-				return
-			}
-			p := list[0]
-			if p.Domain == "" && p.Repo == "" && p.Problem == "" && len(p.Previews) == 0 {
-				return
-			}
-			items := make([]PreviewItemView, 0, len(p.Previews))
-			for _, item := range p.Previews {
-				items = append(items, PreviewItemView{
-					App:     item.App,
-					Branch:  item.Branch,
-					Domain:  item.Domain,
-					Commit:  item.Commit,
-					Running: item.Running,
-				})
-			}
-			settings.Preview = &PreviewView{
-				Repo:    p.Repo,
-				Domain:  p.Domain,
-				Base:    p.Base,
-				Problem: p.Problem,
-				Items:   items,
-			}
-		})
-		wg.Go(func() {
-			var list []struct {
 				Networks []daemon.NetworkApps `json:"networks"`
 			}
 			if err := s.readJSON(ctx, &list, "network", "--server", server); err != nil {
@@ -1176,6 +1103,7 @@ func (s *Store) AppBackups(ctx context.Context, server, app string, force bool) 
 		if len(ans.Apps) == 0 {
 			return ab, nil
 		}
+		ab.Off = ans.Apps[0].Schedule.Off
 		ab.Every = ans.Apps[0].Schedule.Every
 		ab.Keep = ans.Apps[0].Schedule.Keep
 		ab.Files = ans.Apps[0].Schedule.Files
@@ -1298,22 +1226,6 @@ type rawCloudBackup struct {
 	At       time.Time `json:"at"`
 }
 
-type rawCloudStatusPage struct {
-	Slug    string   `json:"slug"`
-	Title   string   `json:"title"`
-	Domains []string `json:"domains"`
-	Enabled bool     `json:"enabled"`
-}
-
-type rawCloudHeartbeat struct {
-	Name         string     `json:"name"`
-	EverySeconds int        `json:"every_seconds"`
-	GraceSeconds int        `json:"grace_seconds"`
-	LastPing     *time.Time `json:"last_ping,omitempty"`
-	Down         bool       `json:"down"`
-	DownSince    *time.Time `json:"down_since,omitempty"`
-}
-
 type rawCloudResponse struct {
 	Servers []struct {
 		Server string `json:"server"`
@@ -1321,31 +1233,27 @@ type rawCloudResponse struct {
 		Error  string `json:"error,omitempty"`
 	} `json:"servers"`
 	Cloud *struct {
-		Mail              string               `json:"mail"`
-		Status            string               `json:"status"`
-		Plan              string               `json:"plan"`
-		TrialDaysLeft     int                  `json:"trial_days_left,omitempty"`
-		Billing           string               `json:"billing"`
-		Storage           int64                `json:"storage"`
-		StorageLimit      int64                `json:"storage_limit"`
-		StorageBytes      int64                `json:"storage_bytes"`
-		StorageLimitBytes int64                `json:"storage_limit_bytes"`
-		KeepBackups       int                  `json:"keep_backups"`
-		Servers           []rawCloudServer     `json:"servers"`
-		Outages           []rawCloudOutage     `json:"outages"`
-		Backups           []rawCloudBackup     `json:"backups"`
-		StatusPages       []rawCloudStatusPage `json:"status_pages"`
-		Heartbeats        []rawCloudHeartbeat  `json:"heartbeats"`
+		Mail              string           `json:"mail"`
+		Status            string           `json:"status"`
+		Plan              string           `json:"plan"`
+		TrialDaysLeft     int              `json:"trial_days_left,omitempty"`
+		Billing           string           `json:"billing"`
+		Storage           int64            `json:"storage"`
+		StorageLimit      int64            `json:"storage_limit"`
+		StorageBytes      int64            `json:"storage_bytes"`
+		StorageLimitBytes int64            `json:"storage_limit_bytes"`
+		KeepBackups       int              `json:"keep_backups"`
+		Servers           []rawCloudServer `json:"servers"`
+		Outages           []rawCloudOutage `json:"outages"`
+		Backups           []rawCloudBackup `json:"backups"`
 	} `json:"cloud"`
 }
 
 func ParseCloud(ctx context.Context, binary string) CloudView {
 	var ans rawCloudResponse
 	view := CloudView{
-		Outages:     []CloudOutageView{},
-		Backups:     []CloudBackupView{},
-		StatusPages: []CloudStatusPageView{},
-		Heartbeats:  []CloudHeartbeatView{},
+		Outages: []CloudOutageView{},
+		Backups: []CloudBackupView{},
 	}
 	if err := ReadJSON(ctx, binary, &ans, "cloud"); err != nil {
 		view.Message = "Could not read " + build.Name + " cloud status."
@@ -1380,8 +1288,6 @@ func ParseCloud(ctx context.Context, binary string) CloudView {
 	view.Servers = mergeCloudServers(view.Servers, indexByName, c.Servers)
 	view.Outages = cloudOutagesFromRaw(c.Outages)
 	view.Backups = cloudBackupsFromRaw(c.Backups)
-	view.StatusPages = cloudStatusPagesFromRaw(c.StatusPages)
-	view.Heartbeats = cloudHeartbeatsFromRaw(c.Heartbeats)
 	return view
 }
 
@@ -1463,54 +1369,6 @@ func cloudBackupsFromRaw(raw []rawCloudBackup) []CloudBackupView {
 			Database: b.Database,
 			Size:     b.Size,
 			At:       b.At,
-		})
-	}
-	return out
-}
-
-func cloudStatusPagesFromRaw(raw []rawCloudStatusPage) []CloudStatusPageView {
-	out := make([]CloudStatusPageView, 0, len(raw))
-	base := strings.TrimRight(build.CloudURL(), "/")
-	for _, p := range raw {
-		pageURL := ""
-		if p.Slug != "" {
-			pageURL = build.StatusPageURL(base, p.Slug)
-		}
-		out = append(out, CloudStatusPageView{
-			Slug:    p.Slug,
-			Title:   p.Title,
-			URL:     pageURL,
-			Domains: slices.Clone(p.Domains),
-			Enabled: p.Enabled,
-		})
-	}
-	return out
-}
-
-func copyNonZeroTime(t *time.Time) *time.Time {
-	if t == nil || t.IsZero() {
-		return nil
-	}
-	v := *t
-	return &v
-}
-
-func cloudHeartbeatsFromRaw(raw []rawCloudHeartbeat) []CloudHeartbeatView {
-	out := make([]CloudHeartbeatView, 0, len(raw))
-	for _, hb := range raw {
-		lastPing := copyNonZeroTime(hb.LastPing)
-		downSince := copyNonZeroTime(hb.DownSince)
-		var pingTime time.Time
-		if lastPing != nil {
-			pingTime = *lastPing
-		}
-		out = append(out, CloudHeartbeatView{
-			Name:         hb.Name,
-			State:        HeartbeatState(pingTime, hb.Down),
-			EverySeconds: hb.EverySeconds,
-			GraceSeconds: hb.GraceSeconds,
-			LastPing:     lastPing,
-			DownSince:    downSince,
 		})
 	}
 	return out

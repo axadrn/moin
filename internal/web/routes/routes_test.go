@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
@@ -214,7 +213,7 @@ func TestPartialRoutes(t *testing.T) {
 		{"/partials/apps/alpha/web", http.StatusOK, "Domains"},
 		{"/partials/apps/alpha/web?tab=overview", http.StatusOK, "Overview"},
 		{"/partials/apps/alpha/web?tab=env&body=1", http.StatusOK, "Env vars"},
-		{"/partials/apps/alpha/web?tab=domains&body=1", http.StatusOK, "Add domain"},
+		{"/partials/apps/alpha/web?tab=domains&body=1", http.StatusOK, "Edit domains in " + build.Name + ".yml and deploy."},
 		{"/partials/servers/alpha", http.StatusOK, "Tailscale SSH"},
 		{"/partials/servers/alpha?tab=overview", http.StatusOK, "Access"},
 		{"/partials/servers/alpha?tab=top&body=1", http.StatusOK, "Server resources"},
@@ -243,7 +242,7 @@ func TestPartialRoutes(t *testing.T) {
 	}
 
 	statusSvc.RecordPendingChange("alpha", "web", "env")
-	statusSvc.RecordPendingChange("alpha", "web", "domains")
+	statusSvc.RecordPendingChange("alpha", "web", "password")
 	req := httptest.NewRequest(http.MethodGet, "http://"+host+"/partials/apps/alpha/web?tab=overview", nil)
 	req.Host = host
 	req.AddCookie(cookies[0])
@@ -253,7 +252,7 @@ func TestPartialRoutes(t *testing.T) {
 	if !strings.Contains(body, "Restart · 2") {
 		t.Errorf("expected inline primary Restart · 2 button, got:\n%s", body)
 	}
-	if !strings.Contains(body, "Pending changes: env, domains") {
+	if !strings.Contains(body, "Pending changes: env, password") {
 		t.Errorf("expected quiet pending changes line, got:\n%s", body)
 	}
 	if strings.Contains(body, `data-state="waiting"`) {
@@ -309,13 +308,10 @@ func TestPartialRoutes(t *testing.T) {
 	if strings.Contains(srvBody, `data-line`) {
 		t.Errorf("server sub-tabs must not use data-line")
 	}
-	for _, want := range []string{"Create server", `&#34;command&#34;:[&#34;server&#34;,&#34;create&#34;]`, `?tab=top`, `?tab=history`} {
+	for _, want := range []string{"Add server", `?tab=top`, `?tab=history`} {
 		if !strings.Contains(srvBody, want) {
 			t.Errorf("ServerDetailPage missing %q", want)
 		}
-	}
-	if strings.Contains(srvBody, `&#34;flag&#34;:&#34;token&#34;`) {
-		t.Errorf("Create server modal must never pass token as CLI flag")
 	}
 
 	settingsReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/partials/servers/alpha?tab=settings&body=1", nil)
@@ -365,7 +361,7 @@ func TestPartialRoutes(t *testing.T) {
 	if err := ui.CloudContent(model.CloudView{
 		SignedIn: true,
 		Servers:  []model.CloudServerView{{Name: "alpha", Cloud: true}},
-	}, "", "").Render(context.Background(), &cloudBuf); err != nil {
+	}, "").Render(context.Background(), &cloudBuf); err != nil {
 		t.Fatalf("render CloudContent: %v", err)
 	}
 	cloudBody := cloudBuf.String()
@@ -377,32 +373,6 @@ func TestPartialRoutes(t *testing.T) {
 	}
 	if strings.Contains(cloudBody, `data-quiet`) {
 		t.Errorf("rowConfirmDangerButton in CloudContent must not emit data-quiet")
-	}
-	for _, want := range []string{"/cloud?view=status", "Status pages", "/cloud?view=heartbeats", "Heartbeats"} {
-		if !strings.Contains(cloudBody, want) {
-			t.Errorf("CloudContent sidebar missing %q", want)
-		}
-	}
-
-	for _, tc := range []struct {
-		path string
-		want string
-	}{
-		{"/cloud?view=status", `/partials/cloud?view=status`},
-		{"/cloud?view=heartbeats", `/partials/cloud?view=heartbeats`},
-	} {
-		cReq := httptest.NewRequest(http.MethodGet, "http://"+host+tc.path, nil)
-		cReq.Host = host
-		cReq.AddCookie(cookies[0])
-		cRes := httptest.NewRecorder()
-		srv.ServeHTTP(cRes, cReq)
-		if cRes.Code != http.StatusOK {
-			t.Errorf("GET %s = %d, want 200", tc.path, cRes.Code)
-			continue
-		}
-		if !strings.Contains(cRes.Body.String(), tc.want) {
-			t.Errorf("GET %s missing preserved view URL %q", tc.path, tc.want)
-		}
 	}
 
 	var backupsBuf bytes.Buffer
@@ -442,12 +412,12 @@ func TestPartialRoutes(t *testing.T) {
 		path string
 		docs string
 	}{
-		{"/partials/apps/alpha/web?tab=overview&body=1", "/docs/deploy"},
-		{"/partials/apps/alpha/web?tab=env&body=1", "/docs/deploy#env-vars"},
-		{"/partials/apps/alpha/web?tab=domains&body=1", "/docs/deploy#domains"},
+		{"/partials/apps/alpha/web?tab=overview&body=1", "/docs/apps"},
+		{"/partials/apps/alpha/web?tab=env&body=1", "/docs/apps#env-vars"},
+		{"/partials/apps/alpha/web?tab=domains&body=1", "/docs/apps#domains"},
 		{"/partials/apps/alpha/web?tab=backups&body=1", "/docs/backups"},
-		{"/partials/apps/alpha/web?tab=deploys&body=1", "/docs/deploy#every-deploy"},
-		{"/partials/apps/alpha/web?tab=settings&body=1", "/docs/deploy#password"},
+		{"/partials/apps/alpha/web?tab=deploys&body=1", "/docs/apps#every-deploy"},
+		{"/partials/apps/alpha/web?tab=settings&body=1", "/docs/deploy#every-field"},
 		{"/partials/servers/alpha?tab=overview&body=1", "/docs/security"},
 		{"/partials/servers/alpha?tab=top&body=1", "/docs/cli"},
 		{"/partials/servers/alpha?tab=history&body=1", "/docs/teams"},
@@ -477,17 +447,7 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 	if got := ui.NormalizeServerSubTab("history"); got != "history" {
 		t.Errorf("NormalizeServerSubTab(history) = %q, want history", got)
 	}
-	if got := ui.NormalizeCloudView("status"); got != "status" {
-		t.Errorf("NormalizeCloudView(status) = %q, want status", got)
-	}
-	if got := ui.NormalizeCloudView("heartbeats"); got != "heartbeats" {
-		t.Errorf("NormalizeCloudView(heartbeats) = %q, want heartbeats", got)
-	}
-	if got := ui.NormalizeCloudView("invalid"); got != "" {
-		t.Errorf("NormalizeCloudView(invalid) = %q, want empty", got)
-	}
 
-	now := time.Now()
 	cloud := model.CloudView{
 		SignedIn: true,
 		Servers: []model.CloudServerView{{
@@ -500,24 +460,10 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 				Uptime: &model.CloudUptimeView{H24: 100, D7: 99.95, D30: 99.90, D90: 99.85},
 			}},
 		}},
-		StatusPages: []model.CloudStatusPageView{{
-			Slug:    "my-app",
-			Title:   "My App",
-			URL:     "https://status." + build.Name + ".run/my-app",
-			Domains: []string{"app.example.com"},
-			Enabled: true,
-		}},
-		Heartbeats: []model.CloudHeartbeatView{{
-			Name:         "nightly-job",
-			State:        "ok",
-			EverySeconds: 3600,
-			GraceSeconds: 300,
-			LastPing:     &now,
-		}},
 	}
 
 	var uptimeBuf bytes.Buffer
-	if err := ui.CloudContent(cloud, "alpha", "").Render(context.Background(), &uptimeBuf); err != nil {
+	if err := ui.CloudContent(cloud, "alpha").Render(context.Background(), &uptimeBuf); err != nil {
 		t.Fatalf("render CloudContent server uptime: %v", err)
 	}
 	for _, want := range []string{"Last report", "99.90%", "24h 100.00% · 7d 99.95% · 30d 99.90% · 90d 99.85%", `class="moin-digits"`} {
@@ -533,100 +479,81 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 		t.Errorf("CloudContent must not fabricate 14 days when KeepBackups is 0")
 	}
 
-	var statusBuf bytes.Buffer
-	if err := ui.CloudContent(cloud, "", "status").Render(context.Background(), &statusBuf); err != nil {
-		t.Fatalf("render CloudContent status pages: %v", err)
-	}
-	for _, want := range []string{
-		"Add status page",
-		"my-app",
-		"https://status." + build.Name + ".run/my-app",
-		`&#34;command&#34;:[&#34;cloud&#34;,&#34;status&#34;,&#34;add&#34;]`,
-		`&#34;args&#34;:[&#34;cloud&#34;,&#34;status&#34;,&#34;rm&#34;,&#34;my-app&#34;]`,
-		"/docs/cloud#public-status-pages",
-	} {
-		if !strings.Contains(statusBuf.String(), want) {
-			t.Errorf("CloudContent status pages missing %q", want)
-		}
-	}
-
-	var hbBuf bytes.Buffer
-	if err := ui.CloudContent(cloud, "", "heartbeats").Render(context.Background(), &hbBuf); err != nil {
-		t.Fatalf("render CloudContent heartbeats: %v", err)
-	}
-	for _, want := range []string{
-		"Add heartbeat",
-		"nightly-job",
-		`&#34;command&#34;:[&#34;cloud&#34;,&#34;heartbeat&#34;,&#34;add&#34;]`,
-		`&#34;args&#34;:[&#34;cloud&#34;,&#34;heartbeat&#34;,&#34;rm&#34;,&#34;nightly-job&#34;]`,
-		"/docs/cloud#cron-heartbeats",
-	} {
-		if !strings.Contains(hbBuf.String(), want) {
-			t.Errorf("CloudContent heartbeats missing %q", want)
-		}
-	}
-
 	var appSettingsBuf bytes.Buffer
 	if err := ui.AppSubTabBody(ui.AppPaneProps{
-		App: model.AppView{Server: "alpha", Name: "web", Running: true, Origin: "follows main"},
+		App: model.AppView{Server: "alpha", Name: "web", Running: true, Origin: "follows main", Problem: "ssh key denied", Setup: []model.SetupFact{{Name: "Build", Value: "dockerfile · Dockerfile"}}},
 		Tab: "settings",
 		Settings: model.AppSettings{
-			Follow: model.FollowView{Repo: "git@github.com:you/app.git", Branch: "main", Path: "apps/web"},
-			Preview: &model.PreviewView{
-				Domain: "preview.example.com",
-				Repo:   "git@github.com:you/app.git",
-				Base:   "main",
-				Items: []model.PreviewItemView{{
-					App:     "web-pr-1",
-					Branch:  "feat/login",
-					Domain:  "feat-login.preview.example.com",
-					Running: true,
-				}},
-			},
+			Networks: []model.NetworkView{{Name: "shared"}},
 		},
 	}).Render(context.Background(), &appSettingsBuf); err != nil {
 		t.Fatalf("render AppSubTabBody settings: %v", err)
 	}
+	settingsHTML := appSettingsBuf.String()
 	for _, want := range []string{
-		"main · git@github.com:you/app.git (apps/web)",
-		`&#34;flag&#34;:&#34;path&#34;`,
-		"Previews",
-		"*.preview.example.com",
-		"https://feat-login.preview.example.com",
-		"Edit previews",
-		"Disable previews",
-		`&#34;command&#34;:[&#34;preview&#34;,&#34;add&#34;]`,
-		`&#34;args&#34;:[&#34;preview&#34;,&#34;rm&#34;,&#34;--app&#34;,&#34;web&#34;,&#34;--server&#34;,&#34;alpha&#34;]`,
+		"dockerfile · Dockerfile",
+		"ssh key denied",
+		"shared",
+		"Edit " + build.Name + ".yml, commit and deploy to change it.",
+		"Edit networks in " + build.Name + ".yml and deploy.",
 	} {
-		if !strings.Contains(appSettingsBuf.String(), want) {
+		if !strings.Contains(settingsHTML, want) {
 			t.Errorf("AppSubTabBody settings missing %q", want)
+		}
+	}
+	for _, banned := range []string{`follow`, `network`, `app&#34;,&#34;update`} {
+		if strings.Contains(settingsHTML, `&#34;`+banned+`&#34;`) {
+			t.Errorf("AppSubTabBody settings must not offer imperative %q mutation", banned)
+		}
+	}
+
+	var appDomainsBuf bytes.Buffer
+	if err := ui.AppSubTabBody(ui.AppPaneProps{
+		App:     model.AppView{Server: "alpha", Name: "web", Running: true},
+		Tab:     "domains",
+		Domains: []model.DomainView{{Domain: "web.example.com"}},
+	}).Render(context.Background(), &appDomainsBuf); err != nil {
+		t.Fatalf("render AppSubTabBody domains: %v", err)
+	}
+	domainsHTML := appDomainsBuf.String()
+	if !strings.Contains(domainsHTML, "web.example.com") || !strings.Contains(domainsHTML, "Edit domains in "+build.Name+".yml and deploy.") {
+		t.Errorf("AppSubTabBody domains missing read-only domain or hint")
+	}
+	for _, banned := range []string{"Add domain", "Remove domain", `&#34;domain&#34;`} {
+		if strings.Contains(domainsHTML, banned) {
+			t.Errorf("AppSubTabBody domains must not include %q", banned)
 		}
 	}
 
 	var appOverviewBuf bytes.Buffer
 	if err := ui.AppDetailPane(ui.AppPaneProps{
-		App: model.AppView{Server: "alpha", Name: "web-pr-1", Running: true, Origin: "catalog", Catalog: "umami", Version: "v2", PreviewOf: "web"},
+		App: model.AppView{Server: "alpha", Name: "web", Running: true, Origin: "ghcr.io/me/web:v2"},
 		Tab: "overview",
 	}).Render(context.Background(), &appOverviewBuf); err != nil {
 		t.Fatalf("render AppDetailPane overview: %v", err)
 	}
-	for _, want := range []string{"preview", "Preview of", "catalog · umami v2"} {
-		if !strings.Contains(appOverviewBuf.String(), want) {
-			t.Errorf("AppDetailPane overview missing %q", want)
-		}
+	if !strings.Contains(appOverviewBuf.String(), "ghcr.io/me/web:v2") {
+		t.Errorf("AppDetailPane overview missing catalog origin")
 	}
 
 	var backupsBuf bytes.Buffer
-	if err := ui.AppBackupsCard("alpha", "web", model.AppBackups{Files: true}).Render(context.Background(), &backupsBuf); err != nil {
+	if err := ui.AppBackupsCard("alpha", "web", model.AppBackups{Every: "1h", Keep: "7d", Files: true}).Render(context.Background(), &backupsBuf); err != nil {
 		t.Fatalf("render AppBackupsCard: %v", err)
 	}
+	backupsHTML := backupsBuf.String()
 	for _, want := range []string{
+		"Every 1h, kept 7d",
 		"Files &amp; volumes",
-		"Turn off",
-		`[&#34;backup&#34;,&#34;files&#34;,&#34;off&#34;,&#34;--app&#34;,&#34;web&#34;,&#34;--server&#34;,&#34;alpha&#34;]`,
+		"Edit backups in " + build.Name + ".yml and deploy.",
+		`[&#34;backup&#34;,&#34;add&#34;,&#34;--app&#34;,&#34;web&#34;,&#34;--server&#34;,&#34;alpha&#34;]`,
 	} {
-		if !strings.Contains(backupsBuf.String(), want) {
+		if !strings.Contains(backupsHTML, want) {
 			t.Errorf("AppBackupsCard missing %q", want)
+		}
+	}
+	for _, banned := range []string{"Turn off", "Turn on", "Schedule", `&#34;files&#34;`, `&#34;backup&#34;,&#34;set&#34;`} {
+		if strings.Contains(backupsHTML, banned) {
+			t.Errorf("AppBackupsCard must not include declarative backup action %q", banned)
 		}
 	}
 
@@ -802,7 +729,7 @@ func TestCloudNeverShowsFalseAllClearOrNotSignedIn(t *testing.T) {
 	if err := ui.CloudContent(model.CloudView{
 		SignedIn: false,
 		Message:  "Sign in to enable cloud alerts.",
-	}, "", "").Render(context.Background(), &signedOut); err != nil {
+	}, "").Render(context.Background(), &signedOut); err != nil {
 		t.Fatalf("render signed-out CloudContent: %v", err)
 	}
 	signedOutHTML := signedOut.String()
@@ -819,7 +746,7 @@ func TestCloudNeverShowsFalseAllClearOrNotSignedIn(t *testing.T) {
 	if err := ui.CloudContent(model.CloudView{
 		SignedIn: false,
 		Error:    "could not reach cloud",
-	}, "", "").Render(context.Background(), &failed); err != nil {
+	}, "").Render(context.Background(), &failed); err != nil {
 		t.Fatalf("render failed CloudContent: %v", err)
 	}
 	failedHTML := failed.String()
@@ -837,7 +764,7 @@ func TestCloudNeverShowsFalseAllClearOrNotSignedIn(t *testing.T) {
 		SignedIn: true,
 		Error:    "cloud timeout",
 		Servers:  []model.CloudServerView{{Name: "alpha", Cloud: true}},
-	}, "alpha", "").Render(context.Background(), &srvFailed); err != nil {
+	}, "alpha").Render(context.Background(), &srvFailed); err != nil {
 		t.Fatalf("render failed server CloudContent: %v", err)
 	}
 	srvFailedHTML := srvFailed.String()
@@ -1049,23 +976,40 @@ func TestKinderbuchCopyAndJSParity(t *testing.T) {
 		t.Errorf("ServersPage must use door open to the internet instead of ssh:22")
 	}
 
-	var statusModal bytes.Buffer
-	if err := ui.CloudContent(model.CloudView{SignedIn: true}, "", "status").Render(context.Background(), &statusModal); err != nil {
-		t.Fatalf("render CloudContent status: %v", err)
+	var catalogBuf bytes.Buffer
+	if err := ui.CatalogPage(ui.CatalogPageProps{
+		PageProps: ui.PageProps{Tab: "Catalog"},
+		Entries: []model.CatalogEntry{
+			{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics"},
+			{Name: "grafana", Title: "Grafana", Category: "Analytics", Pitch: "Dashboards"},
+			{Name: "ghost", Title: "Ghost", Category: "Websites", Pitch: "Publishing platform"},
+		},
+	}).Render(context.Background(), &catalogBuf); err != nil {
+		t.Fatalf("render CatalogPage: %v", err)
 	}
-	if !strings.Contains(statusModal.String(), "Page name") || strings.Contains(statusModal.String(), "Short name") {
-		t.Errorf("addStatusPageModal must use Page name instead of Short name")
+	catalogHTML := catalogBuf.String()
+	for _, want := range []string{
+		`[&#34;init&#34;,&#34;--catalog&#34;,&#34;ghost&#34;]`,
+		`[&#34;init&#34;,&#34;--catalog&#34;,&#34;umami&#34;]`,
+		`data-catalog-cat=""`,
+		`data-catalog-cat="Analytics"`,
+		`data-catalog-group="Analytics"`,
+		`data-catalog-group="Websites"`,
+		"data-catalog-search",
+		"data-catalog-empty",
+	} {
+		if !strings.Contains(catalogHTML, want) {
+			t.Errorf("CatalogPage missing %q", want)
+		}
 	}
-
-	var appSettings bytes.Buffer
-	if err := ui.AppSubTabBody(ui.AppPaneProps{
-		App: model.AppView{Server: "alpha", Name: "web", Running: true},
-		Tab: "settings",
-	}).Render(context.Background(), &appSettings); err != nil {
-		t.Fatalf("render AppSubTabBody settings: %v", err)
+	for _, banned := range []string{`data-catalog-cat="Media"`, `data-catalog-group="Media"`, "app deploy --catalog"} {
+		if strings.Contains(catalogHTML, banned) {
+			t.Errorf("CatalogPage must not show %q", banned)
+		}
 	}
-	if !strings.Contains(appSettings.String(), "if your app is in a subfolder") || strings.Contains(appSettings.String(), "monorepo") {
-		t.Errorf("setFollowModal must use if your app is in a subfolder instead of monorepo")
+	grafana, umami, ghost := strings.Index(catalogHTML, "/catalog/grafana/logo"), strings.Index(catalogHTML, "/catalog/umami/logo"), strings.Index(catalogHTML, "/catalog/ghost/logo")
+	if grafana < 0 || grafana > umami || umami > ghost {
+		t.Errorf("CatalogPage must sort by category, then by name: grafana %d, umami %d, ghost %d", grafana, umami, ghost)
 	}
 
 	jsReq := httptest.NewRequest(http.MethodGet, "/web.js", nil)

@@ -301,7 +301,6 @@ func TestCloudStartVisitNonOverlapping(t *testing.T) {
 		t.Fatal("second overlapping startVisit returned true while first was still running")
 	}
 
-	cloud.checkHeartbeatsAt(time.Now())
 	cloud.tick(ctx)
 	cloud.save()
 
@@ -354,7 +353,7 @@ func TestBouncedAlertsAndTrialMailsStopRetrying(t *testing.T) {
 	}
 
 	sendErr = errors.New("temporary 503")
-	w.AlertAll(alert.Message{Event: "down", Title: "shop.example.com is down"})
+	w.state.Unsent = append(w.state.Unsent, unsent{To: alert.Destination{Kind: mailKind}, Message: alert.Message{Event: "down", Title: "shop.example.com is down"}})
 	w.Tick(t.Context())
 	if len(w.state.Unsent) != 1 {
 		t.Fatalf("transient error dropped alert: unsent=%d", len(w.state.Unsent))
@@ -396,7 +395,7 @@ func TestAlertsOnReturnsDBErrorAndRetries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.AlertAll(alert.Message{Event: "down", Title: "prod stopped reporting"})
+	w.state.Unsent = append(w.state.Unsent, unsent{To: alert.Destination{Kind: mailKind}, Message: alert.Message{Event: "down", Title: "prod stopped reporting"}})
 
 	database.Close()
 
@@ -432,7 +431,7 @@ func TestCloudShutdownDrainsFinalAlertsBeforeSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.AlertAll(alert.Message{Event: "heartbeat", Title: "backup missed its ping", Text: "No ping."})
+	w.state.Unsent = append(w.state.Unsent, unsent{To: alert.Destination{Kind: mailKind}, Message: alert.Message{Event: "silent", Title: "prod stopped reporting", Text: "No report."}})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -446,7 +445,7 @@ func TestCloudShutdownDrainsFinalAlertsBeforeSave(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("Run did not exit on cancel")
 	}
-	if len(*mails) != 1 || (*mails)[0].Subject != "backup missed its ping" {
+	if len(*mails) != 1 || (*mails)[0].Subject != "prod stopped reporting" {
 		t.Fatalf("shutdown did not drain queued alert: mails = %+v", *mails)
 	}
 	var count int

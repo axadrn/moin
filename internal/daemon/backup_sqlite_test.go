@@ -56,10 +56,6 @@ func TestSQLiteURIIgnoresInjectedPragma(t *testing.T) {
 	}
 
 	database := protocol.Database{Path: "/data/" + name, HostPath: file, HostFolder: folder}
-	result, err := sqliteRead(ctx, database, `SELECT name FROM items`, 10)
-	if err != nil || len(result.Rows) != 1 || *result.Rows[0][0] != "safe" {
-		t.Fatalf("sqliteRead = %+v, err = %v", result, err)
-	}
 	if err := integrityCheck(ctx, file); err != nil {
 		t.Fatalf("integrityCheck = %v", err)
 	}

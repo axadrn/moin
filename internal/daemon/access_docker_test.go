@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/axadrn/moin/protocol"
 )
 
 func checkResolved(t *testing.T, compose string, env map[string]string) (string, error) {
@@ -25,7 +27,7 @@ func checkResolved(t *testing.T, compose string, env map[string]string) (string,
 	if _, err := a.saveEnv("web", func(e map[string]string) { maps.Copy(e, env) }); err != nil {
 		t.Fatal(err)
 	}
-	config, _, err := a.resolve(ctx, "web", src, "")
+	config, _, err := a.resolve(ctx, appSource{app: "web", src: src, manifest: protocol.Manifest{Build: protocol.BuildCompose, BuildFile: "compose.yml"}})
 	if err != nil {
 		return "", err
 	}
@@ -34,6 +36,7 @@ func checkResolved(t *testing.T, compose string, env map[string]string) (string,
 		dataDir:    resolved(filepath.Join(a.appDir("web"), "volumes")),
 		deploysDir: resolved(filepath.Join(a.appDir("web"), "deploys")),
 		project:    "web",
+		envFile:    a.envFile("web"),
 		writable:   writableFolders(config),
 	}
 	return box.check(config), nil
@@ -117,7 +120,7 @@ func TestEnvFileOfTheServer(t *testing.T) {
 }
 
 func TestBuildTagsRefused(t *testing.T) {
-	reason, err := checkResolved(t, "services:\n  web:\n    build:\n      context: .\n      tags: ['traefik:v3.6']\n", nil)
+	reason, err := checkResolved(t, "services:\n  web:\n    build:\n      context: .\n      tags: ['traefik:v3.8.3']\n", nil)
 	if err != nil || !strings.Contains(reason, "tags is not allowed") {
 		t.Fatalf("reason = %q, err = %v", reason, err)
 	}

@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	proxyImage       = "traefik:v3.6"
+	proxyImage       = "traefik:v3.8.3"
 	routeProbeHost   = ourName + ".invalid"
 	routeProbePrefix = "/." + ourName + "-route/"
 )
@@ -112,7 +112,7 @@ func appRoutes(app string, detected protocol.Detected, services map[string]any, 
 			service: other,
 			router:  app + "_svc_" + other,
 			domains: detected.ServiceDomains[other],
-			servers: servers(app, other, service, servicePort("", service), containers[other]),
+			servers: servers(app, other, service, servicePort(service), containers[other]),
 			users:   users,
 		})
 	}
@@ -208,13 +208,22 @@ func (r routes) addDomainRouters(routers, middlewares map[string]any, name strin
 	}
 	rule := strings.Join(hosts, " || ")
 	chain := []string{}
-	if apexes := wwwApexes(r.domains); len(apexes) > 0 {
+	toApex, toWWW := wwwRedirects(r.domains)
+	if len(toApex) > 0 {
 		middlewares[name+"_www"] = map[string]any{"redirectRegex": map[string]any{
-			"regex":       `^https?://www\.(` + strings.Join(apexes, "|") + `)(:[0-9]+)?(/.*)?$`,
+			"regex":       `^https?://www\.(` + strings.Join(toApex, "|") + `)(:[0-9]+)?(/.*)?$`,
 			"replacement": "https://${1}${3}",
 			"permanent":   true,
 		}}
 		chain = append(chain, name+"_www")
+	}
+	if len(toWWW) > 0 {
+		middlewares[name+"_apex"] = map[string]any{"redirectRegex": map[string]any{
+			"regex":       `^https?://(` + strings.Join(toWWW, "|") + `)(:[0-9]+)?(/.*)?$`,
+			"replacement": "https://www.${1}${3}",
+			"permanent":   true,
+		}}
+		chain = append(chain, name+"_apex")
 	}
 	chain = append(chain, auth...)
 	routers[name] = router(rule, "websecure", name, chain)
@@ -230,14 +239,22 @@ func router(rule, entrypoint, service string, middlewares []string) map[string]a
 	return router
 }
 
-func wwwApexes(domains []string) []string {
-	apexes := []string{}
-	for _, domain := range domains {
-		if slices.Contains(domains, "www."+domain) {
-			apexes = append(apexes, regexp.QuoteMeta(domain))
+func wwwRedirects(domains []string) (toApex, toWWW []string) {
+	for i, domain := range domains {
+		if strings.HasPrefix(domain, "www.") {
+			continue
+		}
+		wwwIdx := slices.Index(domains, "www."+domain)
+		if wwwIdx < 0 {
+			continue
+		}
+		if i < wwwIdx {
+			toApex = append(toApex, regexp.QuoteMeta(domain))
+		} else {
+			toWWW = append(toWWW, regexp.QuoteMeta(domain))
 		}
 	}
-	return apexes
+	return toApex, toWWW
 }
 
 func (a *apps) proxyDir() string { return filepath.Join(filepath.Dir(a.dir), "traefik") }

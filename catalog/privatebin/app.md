@@ -11,4 +11,4 @@ logo: https://raw.githubusercontent.com/PrivateBin/PrivateBin/master/img/icon.sv
 
 Paste a secret, get a link: your browser locks it before sending, so the server only ever stores scrambled text it cannot read. Links can vanish after one read or expire after a set time.
 
-Turn on `moin backup files on` if you want saved pastes backed up too.
+Saved pastes are files. Set `files: true` in `moin.yml` and run `moin app deploy` if you want them backed up too.

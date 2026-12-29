@@ -1,6 +1,6 @@
 services:
   web:
-    image: grafana/grafana:${VERSION}
+    image: grafana/grafana:${VERSION:-latest}
     expose: ["3000"]
     user: "0"
     environment:

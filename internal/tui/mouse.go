@@ -19,7 +19,7 @@ const (
 	rowNone rowKind = iota
 	rowApp
 	rowServer
-	rowCatalogCat
+	rowCatalog
 	rowCloud
 	rowSubTab
 	rowAction
@@ -30,7 +30,7 @@ type rowTarget struct {
 	kind      rowKind
 	app       appKey
 	server    string
-	cat       string
+	catalog   string
 	cloud     string
 	actionIdx int
 	actionKey string
@@ -215,8 +215,8 @@ func (m *model) selectMasterTarget(target rowTarget) tea.Cmd {
 			m.selectedServer = target.server
 			m.serverTab = serverOverviewSubTab
 		}
-	case rowCatalogCat:
-		m.selectedCat = target.cat
+	case rowCatalog:
+		m.selectedCatalog = target.catalog
 	case rowCloud:
 		m.selectedCloud = target.cloud
 	default:

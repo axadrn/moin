@@ -18,84 +18,396 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/axadrn/moin/protocol"
 )
 
-func checkDeploy(c *Call) error {
-	image := c.Flag("image")
-	catalogApp := c.Flag("catalog")
-	domain := c.Flag("domain")
-	if image != "" && catalogApp != "" {
-		return errors.New("app deploy takes --image or --catalog, not both")
-	}
-	if domain != "" && catalogApp == "" {
-		return fmt.Errorf("--domain goes with --catalog. Give your own app a domain with `%s domain add`", build.Name)
-	}
-	if _, ok := catalog.Compose(catalogApp); catalogApp != "" && !ok {
-		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", catalogApp, build.Name)
-	}
-	suggested := newAppName(image, catalogApp)
-	c.newApp = &suggested
-	return nil
+type project struct {
+	dir      string
+	file     string
+	manifest protocol.Manifest
+	err      error
+}
+
+func (p project) path() string { return filepath.Join(p.dir, p.file) }
+
+func (p project) git(ctx context.Context, args ...string) (string, error) {
+	return gitOutput(ctx, append([]string{"-C", p.dir}, args...)...)
+}
+
+func (p project) follows(live daemon.AppStatus, folder string) bool {
+	want := p.manifest.Follow
+	return !want.Off() && daemon.SSHRepo(want.Repo) == live.Repo && want.Branch == live.Branch && want.Tag == live.Tag &&
+		live.Folder == folder && live.Manifest == p.file
+}
+
+type deployed struct {
+	daemon.Result
+	Pushed *bool `json:"pushed,omitempty"`
 }
 
 func deploy(ctx context.Context, c *Call) error {
-	stdin, stdout := c.Stdin, c.Stdout
-	noBackup := c.On("no-backup")
-	force := c.On("force")
-	image := c.Flag("image")
-	catalogApp := c.Flag("catalog")
-	domain := c.Flag("domain")
-	app := c.App()
-	server := c.Server()
-	log := stdout
+	if len(c.Args) > 0 {
+		return c.wrong()
+	}
+	projects, err := findProjects(ctx, c.Flag("file"))
+	if err != nil {
+		return err
+	}
+	if len(projects) == 0 {
+		return handleMissingManifest(ctx, c, cmp.Or(c.Flag("file"), manifestFileName()))
+	}
+	picked, err := pickProjects(ctx, c, projects)
+	if err != nil {
+		return err
+	}
+	log := c.Stdout
 	if c.JSON() {
 		log = colors(os.Stderr)
 	}
-	from, err := deploySource(ctx, image, catalogApp, log)
-	if err != nil {
-		return err
-	}
-	var pushed *bool
-	if image == "" && catalogApp == "" {
-		upstream, ok := onRemote(ctx)
-		pushed = &ok
-		if upstream != "" && !ok && !c.JSON() {
-			fmt.Fprintln(log, terminal.Warn(from+" is not on "+upstream+" yet. Deploying it anyway."))
-		}
-	}
-	fmt.Fprintf(log, "%s · %s → %s\n", terminal.Bold.Render(app), from, server)
-	if err := checkServer(ctx, server); err != nil {
-		return err
-	}
-	folder := ""
-	if catalogApp == "" {
-		prefix, _ := gitOutput(ctx, "rev-parse", "--show-prefix")
-		folder = cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
-	}
-	if err := forward(ctx, server, app, folder, catalogApp, force, c.line(app, server, 0)+" --force"); err != nil {
-		return err
-	}
-	if image != "" {
-		if err := bringImage(ctx, server, image, log); err != nil {
+	results, failed := []deployed{}, 0
+	for _, p := range picked {
+		result, err := deployProject(ctx, c, p, log)
+		if err != nil && len(picked) == 1 {
 			return err
 		}
+		if err != nil {
+			failed++
+			printError(os.Stderr, fmt.Errorf("%s: %w", p.path(), err))
+			continue
+		}
+		results = append(results, result)
 	}
-	result, err := runDeploy(ctx, server, app, folder, image, catalogApp, domain, noBackup, log)
+	if c.JSON() && (c.On("all") || len(picked) > 1) {
+		err = printJSON(c.Stdout, results)
+	} else if c.JSON() {
+		err = printJSON(c.Stdout, results[0])
+	}
+	if failed > 0 {
+		fmt.Fprintln(log)
+		fmt.Fprintln(log, terminal.Warn(fmt.Sprintf("%d of %d apps are not deployed. The lines above say why.", failed, len(picked))))
+		return errReported
+	}
+	return err
+}
+
+func findProjects(ctx context.Context, file string) ([]project, error) {
+	if file != "" {
+		if _, err := os.Stat(file); err != nil {
+			return nil, nil
+		}
+		return []project{readProject(file)}, nil
+	}
+	names, err := gitOutput(ctx, "ls-files", "-z", "--deduplicate", "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		entries, err := os.ReadDir(".")
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range entries {
+			names += entry.Name() + "\x00"
+		}
+	}
+	projects := []project{}
+	for name := range strings.SplitSeq(names, "\x00") {
+		if !protocol.IsManifestFile(filepath.Base(name), manifestFileName()) {
+			continue
+		}
+		if _, err := os.Stat(name); err == nil {
+			projects = append(projects, readProject(name))
+		}
+	}
+	return projects, nil
+}
+
+func readProject(name string) project {
+	p := project{dir: filepath.Dir(name), file: filepath.Base(name)}
+	if p.err = checkRegularOrMissing(name); p.err != nil {
+		return p
+	}
+	body, err := os.ReadFile(name)
+	if err != nil {
+		p.err = err
+		return p
+	}
+	if p.manifest, err = protocol.ParseManifest(body); err != nil {
+		p.err = fmt.Errorf("%s: %w", name, err)
+	}
+	return p
+}
+
+func pickProjects(ctx context.Context, c *Call, projects []project) ([]project, error) {
+	app, server := c.App(), c.Server()
+	matching := slices.DeleteFunc(slices.Clone(projects), func(p project) bool {
+		return p.err == nil && (app != "" && p.manifest.App != app || server != "" && p.manifest.Server != server)
+	})
+	readable := slices.DeleteFunc(slices.Clone(matching), func(p project) bool { return p.err != nil })
+	if app != "" && len(readable) > 0 {
+		matching = readable
+	}
+	if len(matching) == 0 && len(projects) == 1 {
+		p := projects[0]
+		return nil, fmt.Errorf("%s names app %q on server %q: change it there, commit and deploy again", p.path(), p.manifest.App, p.manifest.Server)
+	}
+	if len(matching) == 0 {
+		return nil, fmt.Errorf("no %s here names this app and server. Found:\n%s", manifestFileName(), projectLines(projects))
+	}
+	if app != "" || c.On("all") || len(matching) == 1 {
+		return checkProjects(matching)
+	}
+	on, ok := onTerminal(ctx)
+	if !ok || c.JSON() {
+		return nil, fmt.Errorf("%d apps here. Add --all, or --file with one of them:\n%s", len(matching), projectLines(matching))
+	}
+	choices := []terminal.Choice{}
+	for _, p := range matching {
+		choices = append(choices, terminal.Choice{Name: cmp.Or(p.manifest.App, p.path()), Hint: terminal.Muted.Render(projectHint(p))})
+	}
+	choices = append(choices, terminal.Choice{Name: fmt.Sprintf("All %d apps", len(matching)), Hint: terminal.Muted.Render("one after the other")})
+	index, err := on.pick(ctx, "Which app?", choices, 0)
+	if err != nil {
+		return nil, err
+	}
+	if index < len(matching) {
+		matching = matching[index : index+1]
+	}
+	return checkProjects(matching)
+}
+
+func checkProjects(projects []project) ([]project, error) {
+	errs, seen := []error{}, map[string]string{}
+	for _, p := range projects {
+		name := p.manifest.App + " on " + p.manifest.Server
+		switch {
+		case p.err != nil:
+			errs = append(errs, p.err)
+		case seen[name] != "":
+			errs = append(errs, fmt.Errorf("%s and %s both name %s", seen[name], p.path(), name))
+		}
+		seen[name] = p.path()
+	}
+	return projects, errors.Join(errs...)
+}
+
+func projectHint(p project) string {
+	if p.err != nil {
+		return "cannot be read"
+	}
+	return "on " + p.manifest.Server + ", " + p.path()
+}
+
+func projectLines(projects []project) string {
+	lines := []string{}
+	for _, p := range projects {
+		lines = append(lines, "  "+p.path()+"   "+strings.TrimSpace(p.manifest.App+" "+strings.TrimSuffix(projectHint(p), ", "+p.path())))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func deployProject(ctx context.Context, c *Call, p project, log io.Writer) (deployed, error) {
+	app, server := p.manifest.App, p.manifest.Server
+	if _, err := knownServer(server); err != nil {
+		return deployed{}, err
+	}
+	commit, err := p.git(ctx, "rev-parse", "--short", "HEAD")
+	if err != nil {
+		return deployed{}, errors.New("app deploy sends committed files: run it inside a git repo with a commit")
+	}
+	if err := checkCommitted(ctx, p); err != nil {
+		return deployed{}, err
+	}
+	if err := checkServer(ctx, server); err != nil {
+		return deployed{}, err
+	}
+	live, err := liveApp(ctx, server, app)
+	if err != nil {
+		return deployed{}, err
+	}
+	prefix, _ := p.git(ctx, "rev-parse", "--show-prefix")
+	folder := cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
+	if p.follows(live, folder) {
+		return deployFollowed(ctx, c, p, log)
+	}
+	if err := checkFollowed(ctx, p, log); err != nil {
+		return deployed{}, err
+	}
+	upstream, pushed := p.onRemote(ctx)
+	if upstream != "" && !pushed {
+		fmt.Fprintln(log, terminal.Warn(commit+" is not on "+upstream+" yet. Deploying it anyway."))
+	}
+	if dirty, _ := p.git(ctx, "status", "--porcelain", "--", "."); dirty != "" {
+		fmt.Fprintln(log, terminal.Muted.Render("Changes that are not committed stay here: "+build.Name+" sends "+commit+"."))
+	}
+	fmt.Fprintf(log, "%s · %s → %s\n", terminal.Bold.Render(app), commit, server)
+	if !c.On("force") {
+		if err := forward(ctx, p, live, folder, c.line(app, server, 0)+" --force"); err != nil {
+			return deployed{}, err
+		}
+	}
+	result, err := sendSource(ctx, p, folder, c.On("no-backup"), log)
+	if err != nil {
+		return deployed{}, err
+	}
+	answer := deployed{Result: result, Pushed: &pushed}
+	if c.JSON() {
+		return answer, nil
+	}
+	return answer, finishDeploy(ctx, server, result, c.Stdin, log)
+}
+
+func deployFollowed(ctx context.Context, c *Call, p project, log io.Writer) (deployed, error) {
+	app, server, follow := p.manifest.App, p.manifest.Server, p.manifest.Follow
+	fmt.Fprintf(log, "%s · newest commit of %s → %s\n", terminal.Bold.Render(app), cmp.Or(follow.Branch, "tag "+follow.Tag), server)
+	if target, err := followedCommit(ctx, p); err == nil && !p.isHead(ctx, target) {
+		how := "Push it to deploy it."
+		if follow.Tag != "" {
+			how = "Tag it with a higher version and push the tag to deploy it."
+		}
+		fmt.Fprintln(log, terminal.Warn("Your last commit here is not the one it deploys. "+how))
+	}
+	args := []string{"deploy", app, "--followed"}
+	if c.On("no-backup") {
+		args = append(args, "--no-backup")
+	}
+	result, err := streamDeploy(ctx, server, args, nil, log, "reading the repo")
+	if err != nil {
+		return deployed{}, err
+	}
+	result.DeployKey = ""
+	if c.JSON() {
+		return deployed{Result: result}, nil
+	}
+	return deployed{Result: result}, finishDeploy(ctx, server, result, c.Stdin, log)
+}
+
+func handleMissingManifest(ctx context.Context, c *Call, file string) error {
+	on, ok := onTerminal(ctx)
+	if !ok || c.JSON() {
+		return fmt.Errorf("no %s in this folder or below: run `%s init` first", file, build.Name)
+	}
+	q := &terminal.Confirm{Question: fmt.Sprintf("No %s found. Run %s init now?", file, build.Name)}
+	if err := on.ask(ctx, q); err != nil {
+		return err
+	}
+	if !q.Yes {
+		return nil
+	}
+	return initManifest(ctx, &Call{Stdout: c.Stdout, flags: map[string]string{"file": file}})
+}
+
+func checkCommitted(ctx context.Context, p project) error {
+	names := []string{p.file}
+	if p.manifest.BuildFile != "" {
+		names = append(names, p.manifest.BuildFile)
+	}
+	files, unstaged, err := changedFiles(ctx, p.dir, names)
 	if err != nil {
 		return err
 	}
-	if c.JSON() {
-		return printJSON(stdout, struct {
-			daemon.Result
-			Pushed *bool `json:"pushed,omitempty"`
-		}{result, pushed})
+	if len(files) > 0 {
+		return fmt.Errorf("uncommitted changes in %s: commit first so git and %s stay in sync (`%s`)", strings.Join(files, " and "), p.manifest.Server, commitLine("update", files, unstaged))
 	}
-	return finishDeploy(ctx, server, result, stdin, stdout)
+	if p.manifest.BuildFile == "" {
+		return nil
+	}
+	if kind, err := p.git(ctx, "cat-file", "-t", "HEAD:./"+p.manifest.BuildFile); err != nil || kind != "blob" {
+		return fmt.Errorf("%s says build_file: %s, but that file is not there. Write it, or change build", p.path(), p.manifest.BuildFile)
+	}
+	return nil
+}
+
+func changedFiles(ctx context.Context, dir string, names []string) (files, unstaged []string, err error) {
+	for _, name := range names {
+		changed, err := gitOutput(ctx, "-C", dir, "status", "--porcelain", "--ignored", "--", name)
+		if err != nil {
+			return nil, nil, fmt.Errorf("check git status for %s: %w", name, err)
+		}
+		if changed == "" {
+			continue
+		}
+		file := filepath.Join(dir, name)
+		files = append(files, file)
+		if stagedDelete := strings.HasPrefix(changed, "D  "); !stagedDelete {
+			unstaged = append(unstaged, file)
+		}
+	}
+	return files, unstaged, nil
+}
+
+func commitLine(verb string, files, unstaged []string) string {
+	names := make([]string, len(files))
+	for i, file := range files {
+		names[i] = filepath.Base(file)
+	}
+	commit := "git commit -m " + runner.ShellWord(verb+" "+strings.Join(names, " and "))
+	if len(unstaged) == 0 {
+		return commit
+	}
+	words := make([]string, len(unstaged))
+	for i, file := range unstaged {
+		words[i] = runner.ShellWord(file)
+	}
+	return "git add " + strings.Join(words, " ") + " && " + commit
+}
+
+type remoteCommit struct {
+	id  string
+	tag string
+}
+
+func followedCommit(ctx context.Context, p project) (remoteCommit, error) {
+	follow := p.manifest.Follow
+	args := []string{"-C", p.dir, "ls-remote", "--", follow.Repo, "refs/heads/" + follow.Branch}
+	if follow.Tag != "" {
+		args = []string{"-C", p.dir, "ls-remote", "--tags", "--", follow.Repo}
+	}
+	asking, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	ask := exec.CommandContext(asking, "git", args...)
+	ask.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	ask.WaitDelay = time.Second
+	out, err := ask.Output()
+	if err != nil {
+		return remoteCommit{}, err
+	}
+	if follow.Tag != "" {
+		tag, id := protocol.NewestRemoteTag(follow.Tag, string(out))
+		return remoteCommit{id: id, tag: tag}, nil
+	}
+	id, _, _ := strings.Cut(string(out), "\t")
+	return remoteCommit{id: id}, nil
+}
+
+func (p project) isHead(ctx context.Context, commit remoteCommit) bool {
+	head, err := p.git(ctx, "rev-parse", "HEAD")
+	return err == nil && head == commit.id
+}
+
+func checkFollowed(ctx context.Context, p project, log io.Writer) error {
+	follow, server := p.manifest.Follow, p.manifest.Server
+	if follow.Off() {
+		return nil
+	}
+	target, err := followedCommit(ctx, p)
+	if err != nil {
+		fmt.Fprintln(log, terminal.Warn("This computer cannot read "+follow.Repo+". Is this commit pushed? "+server+" deploys from there."))
+		return nil
+	}
+	if p.isHead(ctx, target) {
+		return nil
+	}
+	if follow.Branch != "" {
+		return fmt.Errorf("%s follows %s of %s, and its newest commit is not the one here: git pull, git push, then deploy again", p.manifest.App, follow.Branch, follow.Repo)
+	}
+	if target.tag != "" {
+		return fmt.Errorf("%s follows the tags %s, and the newest one, %s, is not the commit here. Tag this commit with a higher version and push the tag, then deploy again", p.manifest.App, follow.Tag, target.tag)
+	}
+	first := strings.Replace(follow.Tag, "*", "1.0.0", 1)
+	return fmt.Errorf("%s follows the tags %s, and the repo has none yet. Tag this commit, then deploy again: `git tag %s && git push origin %s`", p.manifest.App, follow.Tag, first, first)
 }
 
 func finishDeploy(ctx context.Context, server string, result daemon.Result, stdin io.Reader, stdout io.Writer) error {
@@ -109,6 +421,12 @@ func finishDeploy(ctx context.Context, server string, result daemon.Result, stdi
 	for _, port := range result.Published {
 		fmt.Fprintln(stdout, terminal.Warn(port.Text()+"."))
 	}
+	if result.DeployKey != "" && result.FollowRepo != "" {
+		fmt.Fprintln(stdout)
+		if err := ensureDeployKey(ctx, server, result.FollowRepo, result.DeployKey, stdout); err != nil {
+			return err
+		}
+	}
 	if result.Deploy != 1 {
 		return nil
 	}
@@ -120,102 +438,48 @@ func finishDeploy(ctx context.Context, server string, result daemon.Result, stdi
 	return offerClose(ctx, server, stdin, stdout)
 }
 
-func newAppName(image, catalogApp string) string {
-	name := catalogApp
-	if image != "" {
-		name, _, _ = strings.Cut(image, "@")
-		name = name[strings.LastIndex(name, "/")+1:]
-		name, _, _ = strings.Cut(name, ":")
-	} else if catalogApp == "" {
-		folder, _ := os.Getwd()
-		name = filepath.Base(folder)
+func (p project) onRemote(ctx context.Context) (remote string, ok bool) {
+	branch, _ := p.git(ctx, "branch", "--show-current")
+	remote, _ = p.git(ctx, "config", "branch."+branch+".remote")
+	if remote == "" {
+		return "", false
 	}
-	clean := []rune(strings.ToLower(name))
-	for index, letter := range clean {
-		if (letter < 'a' || letter > 'z') && (letter < '0' || letter > '9') {
-			clean[index] = '-'
-		}
-	}
-	return strings.Trim(string(clean[:min(len(clean), 63)]), "-")
+	_, err := p.git(ctx, "merge-base", "--is-ancestor", "HEAD", "@{upstream}")
+	return remote, err == nil
 }
 
-func deploySource(ctx context.Context, image, catalogApp string, stdout io.Writer) (string, error) {
-	if catalogApp != "" {
-		return "catalog " + catalogApp, nil
-	}
-	commit, err := gitOutput(ctx, "rev-parse", "--short", "HEAD")
-	if err != nil && image != "" {
-		return "", errors.New("app deploy --image needs a git repo with at least one commit (for compose.yml and settings)")
-	}
-	if err != nil {
-		return "", errors.New("app deploy sends committed files from this folder: run it inside a git repo with a commit, or use --catalog")
-	}
-	if dirty, _ := gitOutput(ctx, "status", "--porcelain"); dirty != "" {
-		fmt.Fprintln(stdout, terminal.Muted.Render("Changes that are not committed stay here: "+build.Name+" sends "+commit+"."))
-	}
-	if image != "" {
-		return commit + " with image " + image, nil
-	}
-	return commit, nil
-}
-
-func onRemote(ctx context.Context) (remote string, ok bool) {
-	branch, _ := gitOutput(ctx, "branch", "--show-current")
-	if remote, _ := gitOutput(ctx, "config", "branch."+branch+".remote"); remote != "" {
-		return remote, exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", "HEAD", "@{upstream}").Run() == nil
-	}
-	return "", false
-}
-
-func forward(ctx context.Context, server, app, folder, catalogApp string, force bool, again string) error {
+func liveApp(ctx context.Context, server, app string) (daemon.AppStatus, error) {
 	status, err := serverStatus(ctx, server)
 	if err != nil {
-		return err
+		return daemon.AppStatus{}, err
 	}
-	index := slices.IndexFunc(status.Apps, func(each daemon.AppStatus) bool { return each.Name == app })
-	if index < 0 {
+	for _, each := range status.Apps {
+		if each.Name == app {
+			return each, nil
+		}
+	}
+	return daemon.AppStatus{}, nil
+}
+
+func forward(ctx context.Context, p project, live daemon.AppStatus, folder, again string) error {
+	app, server := p.manifest.App, p.manifest.Server
+	if live.Name == "" {
 		return nil
 	}
-	live := status.Apps[index]
-	if live.Branch != "" {
-		return fmt.Errorf("%s follows %s on %s. Push to deploy, or stop following first: `%s follow rm --app %s --server %s`", app, live.Branch, server, build.Name, app, server)
-	}
-	if force {
-		return nil
-	}
-	if catalogApp != "" {
-		return catalogReplace(server, app, catalogApp, live, again)
-	}
+	_, missing := p.git(ctx, "merge-base", "--is-ancestor", live.Commit, "HEAD")
 	switch {
 	case live.Folder != "" && live.Folder != folder:
 		return fmt.Errorf("%s on %s was deployed from %s. This folder is %s. cd to %s, or: `%s`",
 			app, server, folderName(live.Folder), folderName(folder), folderName(live.Folder), again)
-	case live.Commit != "":
-		if exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", live.Commit, "HEAD").Run() == nil {
-			return nil
-		}
-		return fmt.Errorf("%s runs %s of %s, deployed %s. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `%s`",
-			server, live.Commit[:min(len(live.Commit), 7)], app, human.Ago(live.Deployed, time.Now()), again)
-	case live.Catalog != "":
-		return fmt.Errorf("%s on %s runs the catalog app %s. Deploying this folder replaces it: `%s`", app, server, live.Catalog, again)
-	case live.Image != "":
-		return fmt.Errorf("%s on %s runs the image %s. Deploying this folder replaces it: `%s`", app, server, live.Image, again)
+	case live.Commit == "":
+		return fmt.Errorf("%s on %s was not deployed from git. Deploying this folder replaces it: `%s`", app, server, again)
+	case live.Manifest != "" && live.Manifest != p.file:
+		return fmt.Errorf("%s on %s was deployed from %s, and %s names the same app. Give it an app name of its own, or replace the app: `%s`", app, server, live.Manifest, p.file, again)
+	case missing == nil:
+		return nil
 	}
-	return nil
-}
-
-func catalogReplace(server, app, catalogApp string, live daemon.AppStatus, again string) error {
-	switch {
-	case live.Catalog == catalogApp:
-		return fmt.Errorf("%s on %s already runs the catalog app %s. Update it with `%s app update --app %s --server %s`, or deploy again with: `%s`",
-			app, server, live.Catalog, build.Name, app, server, again)
-	case live.Catalog != "":
-		return fmt.Errorf("%s on %s runs the catalog app %s. Deploying catalog %s replaces it: `%s`", app, server, live.Catalog, catalogApp, again)
-	case live.Image != "":
-		return fmt.Errorf("%s on %s runs the image %s. Deploying catalog %s replaces it: `%s`", app, server, live.Image, catalogApp, again)
-	default:
-		return fmt.Errorf("%s already exists on %s. Deploying catalog %s replaces it: `%s`", app, server, catalogApp, again)
-	}
+	return fmt.Errorf("%s runs %s of %s, deployed %s. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `%s`",
+		server, live.Commit[:min(len(live.Commit), 7)], app, human.Ago(live.Deployed, time.Now()), again)
 }
 
 func folderName(folder string) string {
@@ -225,40 +489,30 @@ func folderName(folder string) string {
 	return folder
 }
 
-func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, domain string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
-	args := []string{"deploy", app}
-	if folder != "" {
-		args = append(args, "--folder", folder)
+func sendSource(ctx context.Context, p project, folder string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
+	args := []string{"deploy", p.manifest.App, "--folder", folder}
+	if tree, err := p.git(ctx, "rev-parse", "HEAD:./"); err == nil {
+		args = append(args, "--tree", tree)
+	}
+	if p.file != manifestFileName() {
+		args = append(args, "--manifest", p.file)
 	}
 	if noBackup {
 		args = append(args, "--no-backup")
 	}
-	if image != "" {
-		args = append(args, "--image", image)
+	message, _ := p.git(ctx, "log", "-1", "--format=%s")
+	args = append(args, "--message", message)
+	archive := exec.CommandContext(ctx, "git", "-C", p.dir, "archive", "--format=tar.gz", "HEAD")
+	pipe, err := archive.StdoutPipe()
+	if err != nil {
+		return daemon.Result{}, err
 	}
-	if catalogApp != "" {
-		args = append(args, "--catalog", catalogApp)
+	if err := archive.Start(); err != nil {
+		return daemon.Result{}, err
 	}
-	if domain != "" {
-		args = append(args, "--domain", domain)
-	}
-	var source io.Reader
-	if catalogApp == "" {
-		message, _ := gitOutput(ctx, "log", "-1", "--format=%s")
-		args = append(args, "--message", message)
-		archive := exec.CommandContext(ctx, "git", "archive", "--format=tar.gz", "HEAD")
-		pipe, err := archive.StdoutPipe()
-		if err != nil {
-			return daemon.Result{}, err
-		}
-		if err := archive.Start(); err != nil {
-			return daemon.Result{}, err
-		}
-		defer archive.Wait()
-		defer pipe.Close()
-		source = pipe
-	}
-	return streamDeploy(ctx, server, args, source, stdout, "sending the source")
+	defer archive.Wait()
+	defer pipe.Close()
+	return streamDeploy(ctx, p.manifest.Server, args, pipe, stdout, "sending the source")
 }
 
 func streamDeploy(ctx context.Context, server string, args []string, stdin io.Reader, stdout io.Writer, first string) (daemon.Result, error) {
@@ -277,7 +531,7 @@ func streamDeploy(ctx context.Context, server string, args []string, stdin io.Re
 func printLive(stdout io.Writer, result daemon.Result, server string, bucket bool) {
 	fmt.Fprintln(stdout)
 	if len(result.Addresses) == 0 {
-		done(stdout, "%s v%d runs. It has no domain yet: `%s domain add <domain> --app %s --server %s`", result.App, result.Deploy, build.Name, result.App, server)
+		done(stdout, "%s v%d runs. It has no domain yet: add domains in %s and run `%s app deploy`", result.App, result.Deploy, manifestFileName(), build.Name)
 		return
 	}
 	done(stdout, "%s v%d is live: %s", result.App, result.Deploy, result.Addresses[0])
@@ -294,28 +548,6 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	default:
 		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backup --app "+result.App+" --server "+server)
 	}
-}
-
-func sendImage(ctx context.Context, server, image string) error {
-	save := exec.CommandContext(ctx, "docker", "save", "--", image)
-	save.Stderr = os.Stderr
-	pipe, err := save.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if err := save.Start(); err != nil {
-		return fmt.Errorf("docker save %s: %w", image, err)
-	}
-	loadErr := sshRun(ctx, server, shellJoin([]string{"docker", "load"}), pipe, io.Discard, os.Stderr)
-	pipe.Close()
-	saveErr := save.Wait()
-	if loadErr != nil {
-		return loadErr
-	}
-	if saveErr != nil {
-		return fmt.Errorf("docker save %s: %w. Is the image on this computer? See `docker images`", image, saveErr)
-	}
-	return nil
 }
 
 type serverInfo struct {

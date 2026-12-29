@@ -176,7 +176,7 @@ func (m *model) rollbackChoices() []state.DeployView {
 func (m *model) appActions() []detailAction {
 	app, ok := m.appStatus(m.selected)
 	if !ok {
-		return nil
+		return folderActions()
 	}
 	switch m.appTab {
 	case appEnvSubTab:
@@ -208,10 +208,18 @@ func (m *model) appOverviewActions(app daemon.AppStatus) []detailAction {
 			restart.label = "Restart (apply changes)"
 		}
 	}
-	return []detailAction{
+	return append([]detailAction{
 		action("Logs", "app logs --follow", "app logs --follow", false),
 		restart,
 		stopStart,
+		action("Deploy", "app deploy", "app deploy --app "+app.Name+" --server "+m.selected.server, true),
+	}, folderActions()...)
+}
+
+func folderActions() []detailAction {
+	return []detailAction{
+		action("Deploy from this folder", "one app or all of them", "app deploy", false),
+		action("Set up an app here", "or add an environment, like staging", "init", false),
 	}
 }
 
@@ -231,27 +239,12 @@ func (m *model) appEnvActions() []detailAction {
 }
 
 func (m *model) appDomainActions() []detailAction {
-	actions := []detailAction{action("Add domain", "domain add", "domain add", false)}
-	entry, ok := m.appDomains[m.selected]
-	if !ok || !entry.loaded {
-		return actions
-	}
-	for _, d := range entry.value {
-		hint := cmp.Or(d.Service, "domain rm")
-		actions = append(actions, confirmAction("Remove domain: "+d.Domain, hint, true, []string{"domain", "rm", d.Domain}, d.Domain))
-	}
-	return actions
+	return nil
 }
 
 func (m *model) appBackupActions() []detailAction {
-	filesAction := action("Backup files: on", "backup files on", "backup files on", true)
-	if ab, ok := m.appBackups[m.selected]; ok && ab.loaded && ab.value.Files {
-		filesAction = action("Backup files: off", "backup files off", "backup files off", true)
-	}
 	return []detailAction{
 		action("Back up", "backup add", "backup add", true),
-		action("Schedule", "backup set --every --keep", "backup set", true),
-		filesAction,
 		action("Restore", "backup restore", "backup restore", true),
 	}
 }
@@ -284,29 +277,10 @@ func (m *model) appSettingsActions(app daemon.AppStatus) []detailAction {
 	if app.Password || settings.Password.Enabled {
 		actions = append(actions, dangerAction("Remove password", "password rm", "password rm"))
 	}
-	actions = append(actions, action("Set follow", "follow add", "follow add", true))
-	if settings.Follow.Repo != "" || settings.Follow.Image != "" {
-		actions = append(actions, dangerAction("Remove follow", "follow rm", "follow rm"))
-	}
-	if app.PreviewOf == "" {
-		if settings.Preview != nil && settings.Preview.Domain != "" {
-			actions = append(actions, confirmAction("Disable previews", "preview rm", true, []string{"preview", "rm"}, app.Name))
-		} else {
-			actions = append(actions, action("Enable previews", "preview add", "preview add", true))
-		}
-	}
-	actions = append(actions, action("Add network", "network add", "network add", false))
-	for _, n := range settings.Networks {
-		actions = append(actions, confirmAction("Remove network: "+n.Name, "network rm", true, []string{"network", "rm", n.Name}, n.Name))
-	}
 	actions = append(actions,
-		action("SQL", "app sql", "app sql", true),
 		action("Run a command", "app exec", "app exec", true),
 		action("Compose", "app compose", "app compose", false),
 	)
-	if app.Catalog != "" {
-		actions = append(actions, action("Update", "app update", "app update", true))
-	}
 	return append(actions, dangerAction("Remove app", "app rm", "app rm"))
 }
 
@@ -314,7 +288,6 @@ func (m *model) serverActions() []detailAction {
 	s, ok := m.serverNamed(m.selectedServer)
 	if !ok {
 		return []detailAction{
-			action("Create server", "server create", "server create", true),
 			action("Add server", "server add", "server add", false),
 		}
 	}
@@ -342,7 +315,6 @@ func (m *model) serverActions() []detailAction {
 		return []detailAction{
 			action("Secure", "server secure", "server secure", true),
 			cloudAct,
-			action("Create server", "server create", "server create", true),
 			action("Add server", "server add", "server add", false),
 		}
 	}
@@ -397,29 +369,33 @@ func (m *model) backupActions() []detailAction {
 	)
 }
 
+func (m *model) openCatalogWebsite(url string) tea.Cmd {
+	if err := launchBrowser(url); err != nil {
+		m.message = "Website: " + url
+		return nil
+	}
+	m.message = terminal.Done("Opened " + url)
+	return nil
+}
+
 func (m *model) catalogActions() []detailAction {
 	if !m.catalogLoaded || m.catalogErr != "" {
 		return nil
 	}
-	entries := m.filteredCatalogInCategory(m.selectedCat)
-	actions := make([]detailAction, 0, len(entries))
-	for _, entry := range entries {
-		name := entry.Name
-		title := cmp.Or(entry.Title, name)
-		var parts []string
-		if entry.Category != "" {
-			parts = append(parts, entry.Category)
-		}
-		if entry.Pitch != "" {
-			parts = append(parts, entry.Pitch)
-		}
+	entry, ok := m.selectedCatalogEntry()
+	if !ok {
+		return nil
+	}
+	setUp := action("Set up", "init --catalog "+entry.Name, "init --catalog "+entry.Name, false)
+	setUp.key, setUp.primary = "catalog-set-up:"+entry.Name, true
+	actions := []detailAction{setUp}
+	if entry.Website != "" {
+		website := entry.Website
 		actions = append(actions, detailAction{
-			key:   "catalog:" + name,
-			label: title,
-			hint:  strings.Join(parts, " · "),
-			run: func(m *model) tea.Cmd {
-				return m.runAction("app deploy --catalog "+name+" --app "+name, true)
-			},
+			key:   "catalog-site:" + entry.Name,
+			label: "Open website",
+			hint:  website,
+			run:   func(m *model) tea.Cmd { return m.openCatalogWebsite(website) },
 		})
 	}
 	return actions
@@ -447,12 +423,6 @@ func (m *model) selectedCloudServer() (state.CloudServerView, bool) {
 }
 
 func (m *model) cloudActions() []detailAction {
-	switch m.selectedCloud {
-	case "@status":
-		return m.cloudStatusActions()
-	case "@heartbeats":
-		return m.cloudHeartbeatActions()
-	}
 	openBackups := detailAction{
 		label: "Open Backups",
 		hint:  "view & restore in Backups tab",
@@ -477,28 +447,6 @@ func (m *model) cloudActions() []detailAction {
 		openBackups,
 		dangerAction("Sign out", "cloud logout", "cloud logout"),
 	}
-}
-
-func (m *model) cloudStatusActions() []detailAction {
-	actions := []detailAction{action("Add status page", "cloud status add", "cloud status add", true)}
-	for _, p := range m.cloud.StatusPages {
-		if p.Slug == "" {
-			continue
-		}
-		actions = append(actions, confirmAction("Remove: "+p.Slug, "cloud status rm", true, []string{"cloud", "status", "rm", p.Slug}, p.Slug))
-	}
-	return actions
-}
-
-func (m *model) cloudHeartbeatActions() []detailAction {
-	actions := []detailAction{action("Add heartbeat", "cloud heartbeat add", "cloud heartbeat add", true)}
-	for _, hb := range m.cloud.Heartbeats {
-		if hb.Name == "" {
-			continue
-		}
-		actions = append(actions, confirmAction("Remove: "+hb.Name, "cloud heartbeat rm", true, []string{"cloud", "heartbeat", "rm", hb.Name}, hb.Name))
-	}
-	return actions
 }
 
 func (m *model) cloudServerActions(srv state.CloudServerView, openBackups detailAction) []detailAction {

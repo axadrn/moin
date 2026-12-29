@@ -11,8 +11,8 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var catalogThing = Thing{Name: "catalog", Does: "Open source apps to deploy", Actions: []Action{
-	{Reads: true, Does: "Open source apps to deploy with --catalog", Flags: []Flag{flagJSON}, Run: catalogList},
+var catalogThing = Thing{Name: "catalog", Does: "Open-source apps to set up with init --catalog", Actions: []Action{
+	{Reads: true, Does: "List open-source apps to set up with " + build.Name + " init --catalog", Flags: []Flag{flagJSON}, Run: catalogList},
 }}
 
 type catalogEntry struct {
@@ -40,9 +40,9 @@ func catalogList(ctx context.Context, c *Call) error {
 	for _, entry := range entries {
 		rows = append(rows, []string{terminal.Bold.Render(entry.Name), entry.Category, terminal.Muted.Render(entry.Pitch)})
 	}
-	table(stdout, []string{"NAME", "WHAT", "ABOUT"}, rows)
+	table(stdout, []string{"NAME", "CATEGORY", "ABOUT"}, rows)
 	fmt.Fprintln(stdout)
-	hint(stdout, "Deploy one with", build.Name+" app deploy --app umami --server <server> --catalog umami")
+	hint(stdout, "Scaffold one with", build.Name+" init --catalog <name>")
 	return nil
 }
 

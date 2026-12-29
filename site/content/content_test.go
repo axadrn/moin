@@ -6,11 +6,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/axadrn/moin/site/internal/model"
 	"github.com/axadrn/moin/site/internal/service"
 )
 
 var (
 	docsLink     = regexp.MustCompile(`\]\(/docs/([a-z0-9/-]+)(?:\.md)?(?:#([a-z0-9_-]+))?\)`)
+	ownDocsLink  = regexp.MustCompile(`^/docs/([a-z0-9/-]+)(?:#([a-z0-9_-]+))?$`)
 	samePageLink = regexp.MustCompile(`\]\(#([a-z0-9_-]+)\)`)
 )
 
@@ -32,6 +34,16 @@ func TestDocsLinksLeadSomewhere(t *testing.T) {
 		ids := headingIDs(parser, source)
 		anchors[slug] = ids
 		return ids, true
+	}
+	for _, row := range model.CompareRows {
+		link := ownDocsLink.FindStringSubmatch(row.Ours.Source)
+		if link == nil {
+			continue
+		}
+		ids, ok := page(link[1])
+		if !ok || link[2] != "" && !ids[link[2]] {
+			t.Errorf("the comparison row %q links to %s, which leads nowhere", row.Label, row.Ours.Source)
+		}
 	}
 	err := fs.WalkDir(texts, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !(strings.HasSuffix(name, ".md") || strings.HasSuffix(name, ".txt")) || name == "changelog.md" {

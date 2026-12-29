@@ -671,7 +671,6 @@ func TestNoSleepInTests(t *testing.T) {
 		"internal/daemon/backup_mysql_docker_test.go:testBackupMySQL":                       true,
 		"internal/daemon/leak_docker_test.go:answers":                                       true,
 		"internal/daemon/password_docker_test.go:TestAppPassword":                           true,
-		"internal/daemon/sql_docker_test.go:testSQL":                                        true,
 		"internal/runner/process_test.go:TestProcessCancelKillsProcessGroup":                true,
 		"internal/runner/process_test.go:TestProcessSlowConsumerReceivesFinalLineAfterExit": true,
 		"internal/runner/process_test.go:TestProcessWorkDoesNotLeakGoroutines":              true,

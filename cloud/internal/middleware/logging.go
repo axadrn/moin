@@ -35,10 +35,6 @@ func RequestLogging(next http.Handler) http.Handler {
 		start := time.Now()
 		written := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(written, r)
-		path := r.URL.Path
-		if strings.HasPrefix(path, "/hb/") {
-			path = "/hb/[redacted]"
-		}
-		slog.Info("http request", "method", r.Method, "path", path, "status", written.status, "duration_ms", time.Since(start).Milliseconds())
+		slog.Info("http request", "method", r.Method, "path", r.URL.Path, "status", written.status, "duration_ms", time.Since(start).Milliseconds())
 	})
 }

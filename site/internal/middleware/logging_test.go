@@ -12,11 +12,11 @@ import (
 func TestQuietPath(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/assets/dev/components/css/components.css": true,
-		"/favicon.ico":          true,
-		"/catalog/grafana/logo": true,
-		"/catalog":              false,
-		"/catalog/grafana":      false,
-		"/docs":                 false,
+		"/favicon.ico":        true,
+		"/catalog/umami/logo": true,
+		"/catalog":            false,
+		"/catalog/umami":      false,
+		"/docs":               false,
 	} {
 		if got := quietPath(path); got != want {
 			t.Errorf("quietPath(%q) = %v, want %v", path, got, want)
@@ -35,7 +35,7 @@ func TestRequestLoggingLevels(t *testing.T) {
 		status int
 		want   string
 	}{
-		{"/catalog/grafana/logo", http.StatusOK, "level=DEBUG"},
+		{"/catalog/umami/logo", http.StatusOK, "level=DEBUG"},
 		{"/catalog/missing/logo", http.StatusNotFound, "level=INFO"},
 		{"/catalog", http.StatusOK, "level=INFO"},
 	} {

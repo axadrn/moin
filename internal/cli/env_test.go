@@ -291,14 +291,6 @@ func TestCLIInputLimitsRejectOversizedStdin(t *testing.T) {
 		}
 	})
 
-	t.Run("sql on-server", func(t *testing.T) {
-		huge := strings.Repeat("q", 1<<20+1)
-		err := onServerSQL(context.Background(), t.TempDir(), []string{"shop"}, strings.NewReader(huge), &bytes.Buffer{})
-		if err == nil || !strings.Contains(err.Error(), "1 MB") {
-			t.Fatalf("err = %v, want oversized SQL error", err)
-		}
-	})
-
 	t.Run("env set on-server", func(t *testing.T) {
 		huge := strings.Repeat("v", 1<<20+1)
 		err := onServerEnv(context.Background(), t.TempDir(), []string{"set", "shop", "BIG"}, strings.NewReader(huge), &bytes.Buffer{})

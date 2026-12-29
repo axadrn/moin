@@ -11,14 +11,11 @@ import (
 	"time"
 
 	"filippo.io/age"
-
-	"github.com/axadrn/moin/internal/build"
 )
 
 type Config struct {
 	RenderConfig
-	Port       string
-	StatusHost string
+	Port string
 
 	Database            string
 	EmailFrom           string
@@ -68,7 +65,6 @@ func Load() (*Config, error) {
 			AppURL: env("APP_URL", ""),
 		},
 		Port:                env("PORT", "8090"),
-		StatusHost:          strings.ToLower(env("STATUS_HOST", "")),
 		Database:            env("DATABASE_FILE", "data/cloud.db"),
 		EmailFrom:           env("EMAIL_FROM", "noreply@example.com"),
 		CloudflareAccountID: env("CLOUDFLARE_ACCOUNT_ID", ""),
@@ -113,8 +109,6 @@ func Load() (*Config, error) {
 	}
 	if !absoluteURL(cfg.AppURL) {
 		errs = append(errs, errors.New("APP_URL must be an absolute HTTP or HTTPS URL"))
-	} else if cfg.StatusHost == "" {
-		cfg.StatusHost = build.StatusHost(cfg.AppURL)
 	}
 	if partial(cfg.CloudflareAccountID, cfg.CloudflareAPIToken) {
 		errs = append(errs, errors.New("mail needs both CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, or neither"))

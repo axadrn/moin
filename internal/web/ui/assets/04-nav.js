@@ -30,7 +30,7 @@ function reloadTarget(args) {
   if (cmd === "server rm") {
     return withParam("/servers", "refresh", "1");
   }
-  if (cmd === "app rm" || cmd === "preview rm") {
+  if (cmd === "app rm") {
     return withParam("/", "refresh", "1");
   }
   return withParam(location.href, "refresh", "1");
@@ -412,62 +412,6 @@ document.addEventListener("input", (event) => {
   }
 });
 
-const catalogSearch = document.querySelector("[data-catalog-search]");
-const catalogSort = document.querySelector("[data-catalog-sort]");
-const catalogGrouped = document.querySelector("[data-catalog-grouped]");
-const catalogFlat = document.querySelector("[data-catalog-flat]");
-const catalogFlatList = document.querySelector("[data-catalog-flat-list]");
-const catalogEmpty = document.querySelector("[data-catalog-empty]");
-let activeCatalogCat = "";
-
-function updateCatalog() {
-  if (!catalogGrouped || !catalogFlat || !catalogFlatList) return;
-  const q = (catalogSearch?.value || "").trim().toLowerCase();
-  const sort = catalogSort?.value || "category";
-  const matched = [];
-
-  for (const item of catalogGrouped.querySelectorAll("[data-catalog-item]")) {
-    const show =
-      (!activeCatalogCat || item.dataset.category === activeCatalogCat) &&
-      (!q || (item.dataset.search || "").includes(q));
-    item.hidden = !show;
-    if (show) matched.push(item);
-  }
-
-  for (const group of catalogGrouped.querySelectorAll("[data-catalog-group]")) {
-    group.hidden = ![...group.querySelectorAll("[data-catalog-item]")].some((el) => !el.hidden);
-  }
-
-  const empty = matched.length === 0;
-  if (catalogEmpty) catalogEmpty.hidden = !empty;
-
-  if (sort === "category" || empty) {
-    catalogGrouped.hidden = empty;
-    catalogFlat.hidden = true;
-    return;
-  }
-
-  matched.sort((a, b) => {
-    const cmp = (a.dataset.name || "").localeCompare(b.dataset.name || "");
-    return sort === "za" ? -cmp : cmp;
-  });
-  catalogFlatList.textContent = "";
-  for (const item of matched) {
-    const clone = item.cloneNode(true);
-    clone.hidden = false;
-    const note = clone.querySelector(".moin-item-note");
-    if (note && item.dataset.category) {
-      note.textContent = item.dataset.category + " · " + note.textContent;
-    }
-    catalogFlatList.appendChild(clone);
-  }
-  catalogGrouped.hidden = true;
-  catalogFlat.hidden = false;
-}
-
-catalogSearch?.addEventListener("input", updateCatalog);
-catalogSort?.addEventListener("change", updateCatalog);
-
 function applySnapshotFilter(pill) {
   const filter = pill.dataset.snapFilter || "all";
   for (const el of document.querySelectorAll("[data-snap-filter]")) {
@@ -508,16 +452,6 @@ document.addEventListener("click", async (event) => {
   const snapPill = event.target.closest("[data-snap-filter]");
   if (snapPill) {
     applySnapshotFilter(snapPill);
-    return;
-  }
-
-  const catPill = event.target.closest("[data-catalog-cat]");
-  if (catPill) {
-    activeCatalogCat = catPill.dataset.catalogCat || "";
-    for (const el of document.querySelectorAll("[data-catalog-cat]")) {
-      el.setAttribute("aria-pressed", el === catPill ? "true" : "false");
-    }
-    updateCatalog();
     return;
   }
 

@@ -8,7 +8,7 @@ const (
 	CloudTrialDays   = 30
 	CloudBackupGB    = 50
 	CloudLockDays    = 14
-	CloudReplacesUSD = 80
+	CloudReplacesUSD = 31
 )
 
 func CloudYearlyRegularUSD() int {

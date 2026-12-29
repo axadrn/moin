@@ -71,7 +71,7 @@ create_server() {
     return 1
 }
 
-types=(cax11 cx23)
+read -ra types <<<"${SERVER_TYPES:-cax11 cx23}"
 locations=(fsn1 nbg1 hel1)
 SERVERS=
 for type in "${types[@]}"; do

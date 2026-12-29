@@ -19,7 +19,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/provider"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
@@ -32,15 +31,6 @@ var serverThing = Thing{Name: "server", Does: "Manage your servers", Actions: []
 		{"name", "<name>", "name for a new server, like web-1 (asked if omitted)"},
 		flagYes,
 	}, Run: addServer},
-	{Name: "create", Does: "Create a server in your cloud provider account and set up " + build.Name, Flags: []Flag{
-		{"provider", "<provider>", "provider: " + strings.Join(provider.Names, ", ") + " (asked if omitted)"},
-		{"name", "<name>", "name for the new server, like web-1 (asked if omitted)"},
-		{"place", "<place>", "provider region or location (asked if omitted)"},
-		{"size", "<size>", "server size or plan (asked if omitted)"},
-		{"key", "<file.pub>", "public SSH key file (defaults to ~/.ssh/id_ed25519.pub, id_ecdsa.pub, or id_rsa.pub)"},
-		flagYes,
-		flagJSON,
-	}, Run: createServer},
 	{Name: "rm", Needs: []string{"server"}, Confirm: "type", Does: "Remove a server from this computer (nothing changes on the server)", Flags: []Flag{flagForce, flagServer, flagYes}, Run: removeServer},
 	{Name: "secure", Needs: []string{"server"}, Does: "Lock down SSH to Tailscale and turn on the firewall", Flags: []Flag{
 		{"tunnel", "off", "set to off to reopen ports 80 and 443 without a Cloudflare Tunnel"},
@@ -302,7 +292,7 @@ func addServer(ctx context.Context, c *Call) error {
 		return err
 	}
 	if res.fresh {
-		done(c.Stdout, "%s runs %s now. Deploy an app from its folder: `%s app deploy --app <app> --server %s`", res.name, build.Name, build.Name, res.name)
+		done(c.Stdout, "%s runs %s now. Set up an app in its folder: `%s init --server %s`", res.name, build.Name, build.Name, res.name)
 		return nil
 	}
 	done(c.Stdout, "This is %s, with %s. `%s` shows it now", res.name, human.Counted(res.apps, "app", "apps"), build.Name)

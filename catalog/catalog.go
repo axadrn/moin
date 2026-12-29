@@ -1,10 +1,7 @@
 package catalog
 
 import (
-	"crypto/rand"
 	"embed"
-	"encoding/base64"
-	"encoding/hex"
 	"io/fs"
 	"regexp"
 	"slices"
@@ -26,7 +23,26 @@ func Compose(slug string) ([]byte, bool) {
 	return body, err == nil
 }
 
-const VersionVar = "VERSION"
+var Categories = []string{
+	"AI", "Analytics", "Automation", "Communication", "Developer tools", "Documents", "Finance",
+	"Marketing", "Media", "Monitoring", "Productivity", "Reading", "Security", "Websites",
+}
+
+type Group[T any] struct {
+	Category string
+	Apps     []T
+}
+
+func GroupByCategory[T any](apps []T, categoryOf func(T) string) []Group[T] {
+	var groups []Group[T]
+	for _, category := range Categories {
+		members := slices.DeleteFunc(slices.Clone(apps), func(app T) bool { return categoryOf(app) != category })
+		if len(members) > 0 {
+			groups = append(groups, Group[T]{Category: category, Apps: members})
+		}
+	}
+	return groups
+}
 
 const URLVar = "APP_URL"
 
@@ -38,7 +54,7 @@ func Secrets(compose []byte) []string {
 	var names []string
 	for _, match := range variablePattern.FindAllStringSubmatch(string(compose), -1) {
 		name, rest := match[1], match[2]
-		if name == VersionVar || name == URLVar || name == DomainVar || strings.HasPrefix(rest, "-") || strings.HasPrefix(rest, ":-") {
+		if name == URLVar || name == DomainVar || strings.HasPrefix(rest, "-") || strings.HasPrefix(rest, ":-") {
 			continue
 		}
 		if !slices.Contains(names, name) {
@@ -47,17 +63,4 @@ func Secrets(compose []byte) []string {
 	}
 	slices.Sort(names)
 	return names
-}
-
-func NewSecret(name string) string {
-	size, encode := 32, base64.RawURLEncoding.EncodeToString
-	switch {
-	case strings.HasSuffix(name, "_HEX16"):
-		size, encode = 16, hex.EncodeToString
-	case strings.HasSuffix(name, "_HEX"):
-		encode = hex.EncodeToString
-	}
-	buffer := make([]byte, size)
-	_, _ = rand.Read(buffer)
-	return encode(buffer)
 }

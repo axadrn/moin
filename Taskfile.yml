@@ -87,8 +87,6 @@ tasks:
 
   e2e:
     desc: Run core E2E (CLI, web UI, TUI) on 2 throwaway servers (or SERVERS="ip1 ip2")
-    env:
-      E2E_STARTERS: "0"
     cmds:
       - scripts/e2e/run.sh
 
@@ -97,7 +95,7 @@ tasks:
     cmds:
       - scripts/e2e/cloud.sh
 
-  e2e:starters:
-    desc: Run starter guide E2E on 2 throwaway servers (or SERVERS="ip1 ip2")
+  e2e:catalog:
+    desc: Deploy every catalog app on 2 throwaway servers (or name some, like task e2e:catalog -- umami n8n)
     cmds:
-      - scripts/e2e/starters.sh
+      - scripts/e2e/catalog.sh {{.CLI_ARGS}}

@@ -41,13 +41,6 @@ func (p *Picker) PickVisible(row int) bool {
 	return true
 }
 
-func (p *Picker) Typed() string {
-	if p.firstMatch() < 0 {
-		return p.filter
-	}
-	return ""
-}
-
 func (p *Picker) Done() bool    { return p.picked > 0 || p.stopped }
 func (p *Picker) Stopped() bool { return p.stopped }
 

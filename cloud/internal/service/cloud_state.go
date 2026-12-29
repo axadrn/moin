@@ -115,14 +115,6 @@ func (s *state) destinations(server string, own []alert.Destination) []alert.Des
 	return appendUniqueDestinations(out, own)
 }
 
-func (s *state) allDestinations(own []alert.Destination) []alert.Destination {
-	var out []alert.Destination
-	for _, name := range slices.Sorted(maps.Keys(s.Servers)) {
-		out = appendUniqueDestinations(out, s.Servers[name].Report.Alerts)
-	}
-	return appendUniqueDestinations(out, own)
-}
-
 func appendUniqueDestinations(out, add []alert.Destination) []alert.Destination {
 	for _, d := range add {
 		if !slices.Contains(out, d) {

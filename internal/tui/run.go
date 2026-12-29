@@ -121,9 +121,6 @@ func (m *model) launch(j *job) tea.Cmd {
 		m.message = terminal.Failed(err.Error())
 		return nil
 	}
-	if j.command.ChangesForArgs(args) {
-		j.command.Reads = false
-	}
 	if m.busy(j.command) {
 		return nil
 	}

@@ -1,11 +1,12 @@
 services:
   web:
-    image: miniflux/miniflux:${VERSION}
+    image: miniflux/miniflux:${VERSION:-latest}
     expose: ["8080"]
     environment:
+      BASE_URL: ${APP_URL}
       DATABASE_URL: postgres://miniflux:${DB_PASSWORD}@db/miniflux?sslmode=disable
-      RUN_MIGRATIONS: "${RUN_MIGRATIONS:-1}"
-      CREATE_ADMIN: "${CREATE_ADMIN:-1}"
+      RUN_MIGRATIONS: "1"
+      CREATE_ADMIN: "1"
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
     depends_on:
@@ -19,8 +20,8 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-miniflux}
+      POSTGRES_USER: miniflux
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:-miniflux}
+      POSTGRES_DB: miniflux
     volumes:
       - ./data/postgres:/var/lib/postgresql/data

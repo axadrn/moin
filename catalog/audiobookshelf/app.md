@@ -12,3 +12,5 @@ logo: https://raw.githubusercontent.com/advplyr/audiobookshelf/master/client/sta
 ---
 
 Upload your library, listen in the browser or the apps, and pick up where you left off on any device. Progress and users live in its SQLite, which moin backs up.
+
+`files: true` in `moin.yml` also copies your audiobooks and podcasts to your S3 bucket.

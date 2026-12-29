@@ -11,4 +11,4 @@ login: "The first visit asks you to create the admin."
 logo: https://simpleicons.org (CC0)
 ---
 
-Drag tables, forms and charts onto a page, connect them to your databases and APIs, and build a tool your team uses. It needs about 2 GB of memory and takes a few minutes to start.
+Drag tables, forms and charts onto a page, connect them to your databases and APIs, and build a tool your team uses. Appsmith recommends 2 vCPU and 8 GB of memory. The first start takes a few minutes.

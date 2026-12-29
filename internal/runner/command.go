@@ -36,46 +36,12 @@ func (c Command) Name() string {
 	return strings.Join(append([]string{build.Name}, c.Words...), " ")
 }
 
-func (c Command) ChangesForArgs(args []string) bool {
-	if !c.Reads {
-		return true
-	}
-	if !slices.Equal(c.Words, []string{"app", "sql"}) {
-		return false
-	}
-	rest := args
-	if len(args) >= len(c.Words) && slices.Equal(args[:len(c.Words)], c.Words) {
-		rest = args[len(c.Words):]
-	}
-	flags := make(map[string]Flag, len(c.Flags))
-	for _, flag := range c.Flags {
-		flags[flag.Name] = flag
-	}
-	return hasWriteFlag(rest, flags)
-}
-
-func hasWriteFlag(rest []string, flags map[string]Flag) bool {
-	for i := 0; i < len(rest); i++ {
-		arg := rest[i]
-		if arg == "--" {
-			return false
-		}
-		if arg == "--write" {
-			return true
-		}
-		if !strings.HasPrefix(arg, "--") {
-			continue
-		}
-		name, _, hasEq := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
-		if flag, ok := flags[name]; ok && flag.Value != "" && !hasEq {
-			i++
-		}
-	}
-	return false
-}
-
 func AllowsDashFlag(words []string, flag string) bool {
 	return slices.Equal(words, []string{"env", "set"}) && flag == "file"
+}
+
+func ReadsFolder(words []string) bool {
+	return slices.Equal(words, []string{"init"}) || slices.Equal(words, []string{"app", "deploy"})
 }
 
 func Match(commands []Command, words []string) (Command, bool) {
@@ -149,10 +115,6 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 			return Command{}, fmt.Errorf("flag --%s cannot use - here; name a file instead", name)
 		}
 	}
-	if command.Reads && command.ChangesForArgs(args) {
-		command.Reads = false
-		command.Confirm = "type"
-	}
 	return command, nil
 }
 
@@ -222,10 +184,14 @@ func isSafeShellByte(b byte) bool {
 func ShellLine(args []string) string {
 	words := []string{build.Name}
 	for _, arg := range args {
-		if !isSafeShellArg(arg) {
-			arg = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
-		}
-		words = append(words, arg)
+		words = append(words, ShellWord(arg))
 	}
 	return strings.Join(words, " ")
+}
+
+func ShellWord(word string) string {
+	if isSafeShellArg(word) {
+		return word
+	}
+	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }

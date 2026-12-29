@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"os/exec"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -54,10 +53,6 @@ func pgNames(env []string) (user, database string) {
 	}
 	return user, database
 }
-
-var servicePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
-
-func validService(name string) bool { return len(name) <= 63 && servicePattern.MatchString(name) }
 
 func (t pgTarget) exec(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) error {
 	command := exec.CommandContext(ctx, "docker", append([]string{"exec", "-i", t.container}, args...)...)

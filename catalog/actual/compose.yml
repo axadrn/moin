@@ -1,6 +1,6 @@
 services:
   web:
-    image: actualbudget/actual-server:${VERSION}
+    image: actualbudget/actual-server:${VERSION:-latest}
     expose: ["5006"]
     volumes:
       - ./data:/data

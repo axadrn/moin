@@ -3,7 +3,6 @@ package cli
 import (
 	"archive/tar"
 	"bytes"
-	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -44,9 +43,7 @@ var backupThing = Thing{Name: "backup", Does: "Encrypted database and file backu
 		{"out", "<file|->", "output file path, or - for stdout (defaults to <app>-<backup>.<ext>, or <app>-<db>-<backup>.<ext>)"},
 		flagKeyFile, flagApp, flagServer,
 	}, Run: backupsDownload},
-	{Name: "set", Does: "Set backup schedule (--every/--keep), S3 bucket (--bucket), or backup key (--new-key)", Flags: []Flag{
-		{"every", "<1h>", "how often to back up this app, like 15m, 1h, or 1d"},
-		{"keep", "<7d>", "how long to keep each backup, like 7d or 30d"},
+	{Name: "set", Needs: []string{"server"}, Does: "Set S3 backup bucket (--bucket) or backup key (--new-key)", Flags: []Flag{
 		{"bucket", "<name>", "S3 bucket name (secret key is asked or read from stdin)"},
 		{"endpoint", "<url>", "S3 endpoint URL, like https://s3.example.com (omit for AWS)"},
 		{"region", "<region>", "S3 region (default us-east-1)"},
@@ -54,9 +51,8 @@ var backupThing = Thing{Name: "backup", Does: "Encrypted database and file backu
 		{"access-key", "<key>", "S3 access key ID"},
 		{"new-key", "", "generate a new backup key (shown once in a terminal)"},
 		{"public-key", "<age1pq1…>", "use the public half of an existing backup key instead of generating one"},
-		flagApp, flagServer, flagYes,
+		flagServer, flagYes,
 	}, Run: backupsSet},
-	{Name: "files", Args: "<on|off>", Asks: []Ask{{"Back up app files and volumes? (on or off)", "on"}}, Needs: []string{"app", "server"}, Does: "Turn encrypted app file and volume backups on or off", Flags: []Flag{flagApp, flagServer}, Run: backupsFiles},
 	{Name: "confirm", Needs: []string{"server"}, Does: "Verify you have saved your backup key", Flags: []Flag{flagKeyFile, flagServer}, Run: backupsConfirm},
 }}
 
@@ -83,18 +79,12 @@ func backups(ctx context.Context, c *Call) error {
 
 func backupsSet(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
-	set := daemon.Schedule{Every: c.Flag("every"), Keep: c.Flag("keep")}
 	bucket := daemon.Bucket{Bucket: c.Flag("bucket"), Endpoint: c.Flag("endpoint"), Region: c.Flag("region"), Path: c.Flag("path"), AccessKey: c.Flag("access-key")}
 	newKey := c.On("new-key")
 	public := c.Flag("public-key")
-	schedule, setsBucket, setsKey := set != (daemon.Schedule{}), bucket != (daemon.Bucket{}), newKey || public != ""
-	switch {
-	case schedule && (setsBucket || setsKey), setsBucket && newKey, newKey && public != "":
-		return fmt.Errorf("%s backup set changes one thing at a time: an app's schedule, the bucket or the backup key. Only --public-key may come with --bucket. Type them one after the other", build.Name)
-	case c.App() != "" && (setsBucket || setsKey):
-		return fmt.Errorf("the bucket and the backup key are the server's, not an app's. Leave --app out: `%s backup set --server %s …`", build.Name, cmp.Or(c.Server(), "<server>"))
-	case schedule || c.App() != "":
-		return setSchedule(ctx, c, set, stdout)
+	setsBucket, setsKey := bucket != (daemon.Bucket{}), newKey || public != ""
+	if (setsBucket && newKey) || (newKey && public != "") {
+		return fmt.Errorf("%s backup set changes one thing at a time: the bucket or the backup key. Only --public-key may come with --bucket. Type them one after the other", build.Name)
 	}
 	server, err := needServer(ctx, c)
 	if err != nil {
@@ -106,45 +96,7 @@ func backupsSet(ctx context.Context, c *Call) error {
 	case setsKey:
 		return setBackupKey(ctx, c, server, public, stdin, stdout)
 	}
-	return fmt.Errorf("%s backup set needs what to set. An app's schedule: `%s backup set --app <app> --server %s --every <1h> --keep <7d>`. The bucket: `%s backup set --server %s --bucket <name>`. Your backup key: `%s backup set --server %s --new-key`", build.Name, build.Name, server, build.Name, server, build.Name, server)
-}
-
-func setSchedule(ctx context.Context, c *Call, set daemon.Schedule, stdout io.Writer) error {
-	app, err := needApp(ctx, c)
-	if err != nil {
-		return err
-	}
-	if set == (daemon.Schedule{}) {
-		return fmt.Errorf("%s backup set needs --every or --keep, or both. Type: `%s`", build.Name, c.lineWith(app, c.Server(), "every", "keep"))
-	}
-	return onApp(ctx, c, app, func(server string) error {
-		schedule, err := backupSchedule(ctx, server, app, set)
-		if err != nil {
-			return err
-		}
-		done(stdout, "%s: a backup every %s, each kept %s. It counts within a minute", app, schedule.Every, schedule.Keep)
-		return nil
-	})
-}
-
-func backupsFiles(ctx context.Context, c *Call) error {
-	if len(c.Args) != 1 || (c.Args[0] != "on" && c.Args[0] != "off") {
-		return c.wrong()
-	}
-	want := c.Args[0]
-	app := c.App()
-	return onApp(ctx, c, app, func(server string) error {
-		var schedule daemon.BackupSchedule
-		if err := sshJSON(ctx, server, []string{"schedule", "--files", want, app}, nil, &schedule); err != nil {
-			return err
-		}
-		if schedule.Files {
-			done(c.Stdout, "%s: app files and volumes are backed up every %s, each kept %s. It counts within a minute", app, schedule.Every, schedule.Keep)
-			return nil
-		}
-		done(c.Stdout, "%s: app files and volumes are no longer backed up", app)
-		return nil
-	})
+	return fmt.Errorf("%s backup set needs what to set. The bucket: `%s backup set --server %s --bucket <name>`. Your backup key: `%s backup set --server %s --new-key`. Per-app schedules live in %s (backups: and files: true)", build.Name, build.Name, server, build.Name, server, manifestFileName())
 }
 
 func restoreLine(app, server, from, to string) string {
@@ -165,7 +117,7 @@ type appBackup struct {
 func loadAppBackups(ctx context.Context, server, app, from string) (appBackup, error) {
 	backup := appBackup{Server: server, App: app}
 	var err error
-	if backup.Schedule, err = backupSchedule(ctx, server, app, daemon.Schedule{}); err != nil {
+	if backup.Schedule, err = backupSchedule(ctx, server, app); err != nil {
 		printError(os.Stderr, fmt.Errorf("%s on %s: %w", app, server, err))
 	}
 	backup.Databases, err = listBackups(ctx, server, app, from, os.Stderr)
@@ -173,6 +125,9 @@ func loadAppBackups(ctx context.Context, server, app, from string) (appBackup, e
 }
 
 func printAppBackups(stdout io.Writer, backup appBackup) {
+	if backup.Schedule.Off {
+		fmt.Fprintln(stdout, terminal.Warn("Backups of "+backup.App+" are off: "+manifestFileName()+" says backups: off."))
+	}
 	filesState := "off"
 	if backup.Schedule.Files {
 		filesState = "on"
@@ -182,7 +137,7 @@ func printAppBackups(stdout io.Writer, backup appBackup) {
 			fmt.Fprintln(stdout, backup.App+" has no database or app files volume "+build.Name+" can back up yet. App files and volumes: on.")
 			return
 		}
-		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can back up: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service. App files and volumes: off.")
+		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can back up: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service. App files and volumes: off (set files: true in "+manifestFileName()+").")
 		return
 	}
 	if backup.Schedule.Every != "" {
@@ -230,7 +185,7 @@ func printBackups(ctx context.Context, c *Call, from string, stdout io.Writer) e
 	}
 	if len(all) == 0 {
 		fmt.Fprintln(stdout, noApps(c, "backups"))
-		hint(stdout, "Deploy one with", build.Name+" app deploy --app <app> --server <server>")
+		hint(stdout, "Deploy one with", build.Name+" app deploy")
 		return nil
 	}
 	for _, backup := range all {
@@ -246,6 +201,7 @@ func printBackups(ctx context.Context, c *Call, from string, stdout io.Writer) e
 	if slices.ContainsFunc(backup.Databases, func(database databaseBackups) bool { return len(database.Backups) > 0 }) {
 		hint(stdout, "Go back to one with", restoreLine(backup.App, backup.Server, from, "<backup>"))
 	}
+	hint(stdout, "Edit backups: and files: true in "+manifestFileName()+" and run", build.Name+" app deploy")
 	return nil
 }
 
@@ -262,9 +218,9 @@ func loadAllServerBackups(ctx context.Context, servers []string) []serverBackups
 	return tops
 }
 
-func backupSchedule(ctx context.Context, server, app string, set daemon.Schedule) (daemon.BackupSchedule, error) {
+func backupSchedule(ctx context.Context, server, app string) (daemon.BackupSchedule, error) {
 	var schedule daemon.BackupSchedule
-	err := sshJSON(ctx, server, []string{"schedule", "--every", set.Every, "--keep", set.Keep, app}, nil, &schedule)
+	err := sshJSON(ctx, server, []string{"schedule", app}, nil, &schedule)
 	return schedule, err
 }
 

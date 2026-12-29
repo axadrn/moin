@@ -1,6 +1,6 @@
 services:
   web:
-    image: deluan/navidrome:${VERSION}
+    image: deluan/navidrome:${VERSION:-latest}
     expose: ["4533"]
     volumes:
       - ./data/navidrome:/data

@@ -1,6 +1,6 @@
 services:
   web:
-    image: freshrss/freshrss:${VERSION}
+    image: freshrss/freshrss:${VERSION:-latest}
     expose: ["80"]
     environment:
       CRON_MIN: "${CRON_MIN:-*/20}"

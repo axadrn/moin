@@ -59,66 +59,6 @@ func TestValidateArgsAllowsEnvSetFileDashOnly(t *testing.T) {
 	}
 }
 
-func TestValidateArgsAppSQLWriteRequiresConfirm(t *testing.T) {
-	commands := []Command{
-		{
-			Words: []string{"app", "sql"},
-			Reads: true,
-			Flags: []Flag{
-				{Name: "app", Value: "<app>"},
-				{Name: "server", Value: "<server>"},
-				{Name: "write"},
-			},
-		},
-	}
-	readCmd, err := ValidateArgs(commands, []string{"app", "sql", "SELECT 1", "--app", "shop", "--server", "prod"})
-	if err != nil {
-		t.Fatalf("unexpected error for read sql: %v", err)
-	}
-	if !readCmd.Reads || readCmd.Confirm != "" {
-		t.Fatalf("read sql = (Reads: %v, Confirm: %q), want (true, \"\")", readCmd.Reads, readCmd.Confirm)
-	}
-	writeCmd, err := ValidateArgs(commands, []string{"app", "sql", "DELETE FROM x", "--app", "shop", "--server", "prod", "--write"})
-	if err != nil {
-		t.Fatalf("unexpected error for write sql: %v", err)
-	}
-	if writeCmd.Reads || writeCmd.Confirm != "type" {
-		t.Fatalf("write sql = (Reads: %v, Confirm: %q), want (false, \"type\")", writeCmd.Reads, writeCmd.Confirm)
-	}
-}
-
-func TestCommandChangesForArgs(t *testing.T) {
-	sqlCmd := Command{
-		Words: []string{"app", "sql"},
-		Reads: true,
-		Flags: []Flag{
-			{Name: "app", Value: "<app>"},
-			{Name: "server", Value: "<server>"},
-			{Name: "write"},
-		},
-	}
-	if sqlCmd.ChangesForArgs([]string{"app", "sql", "SELECT 1", "--app", "shop"}) {
-		t.Fatal("read-only app sql must not report changes")
-	}
-	if !sqlCmd.ChangesForArgs([]string{"app", "sql", "DELETE FROM x", "--app", "shop", "--write"}) {
-		t.Fatal("app sql --write must report changes")
-	}
-	if sqlCmd.ChangesForArgs([]string{"app", "sql", "--", "--write"}) {
-		t.Fatal("--write after -- must not report changes")
-	}
-	if sqlCmd.ChangesForArgs([]string{"app", "sql", "--app", "--write"}) {
-		t.Fatal("--write used as flag value must not report changes")
-	}
-	logsCmd := Command{Words: []string{"app", "logs"}, Reads: true, Flags: []Flag{{Name: "write"}}}
-	if logsCmd.ChangesForArgs([]string{"app", "logs", "--write"}) {
-		t.Fatal("non-sql read command must not become a change via --write")
-	}
-	restartCmd := Command{Words: []string{"app", "restart"}}
-	if !restartCmd.ChangesForArgs([]string{"app", "restart"}) {
-		t.Fatal("mutating command must report changes")
-	}
-}
-
 func TestShellLineQuoting(t *testing.T) {
 	cases := []struct {
 		name string

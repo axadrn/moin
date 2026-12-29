@@ -26,7 +26,6 @@ type Cloud struct {
 	mailLimit    *limit
 	ipLimit      *limit
 	cliPollLimit *limit
-	hbLimit      *limit
 	billingMu    sync.Mutex
 	Stripe       *service.Stripe
 	Backups      *service.Backups
@@ -39,7 +38,6 @@ func NewCloud(store *service.Store, cloud *service.Cloud, mailer service.Mailer,
 		mailLimit:    newLimit(3, 15*time.Minute),
 		ipLimit:      newLimit(10, 15*time.Minute),
 		cliPollLimit: newLimit(60, time.Minute),
-		hbLimit:      newLimit(120, time.Minute),
 	}
 }
 

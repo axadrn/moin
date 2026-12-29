@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
@@ -70,22 +71,22 @@ type model struct {
 	mouseY        int
 	hits          hitMap
 
-	servers        []server
-	selected       appKey
-	selectedServer string
-	selectedCat    string
-	selectedCloud  string
-	appEnv         map[appKey]*subCache[[]string]
-	appDomains     map[appKey]*subCache[[]state.DomainView]
-	appBackups     map[appKey]*subCache[state.AppBackups]
-	appDeploys     map[appKey]*subCache[[]state.DeployView]
-	appSettings    map[appKey]*subCache[state.AppSettings]
-	serverAccess   map[string]*subCache[state.ServerAccess]
-	serverBucket   map[string]*subCache[state.BucketView]
-	serverTop      map[string]*subCache[state.ServerTopView]
-	serverHistory  map[string]*subCache[[]state.HistoryEntryView]
-	pendingChanges map[appKey]pendingState
-	detailGen      int
+	servers         []server
+	selected        appKey
+	selectedServer  string
+	selectedCatalog string
+	selectedCloud   string
+	appEnv          map[appKey]*subCache[[]string]
+	appDomains      map[appKey]*subCache[[]state.DomainView]
+	appBackups      map[appKey]*subCache[state.AppBackups]
+	appDeploys      map[appKey]*subCache[[]state.DeployView]
+	appSettings     map[appKey]*subCache[state.AppSettings]
+	serverAccess    map[string]*subCache[state.ServerAccess]
+	serverBucket    map[string]*subCache[state.BucketView]
+	serverTop       map[string]*subCache[state.ServerTopView]
+	serverHistory   map[string]*subCache[[]state.HistoryEntryView]
+	pendingChanges  map[appKey]pendingState
+	detailGen       int
 
 	catalog       []state.CatalogEntry
 	catalogLoaded bool
@@ -299,33 +300,36 @@ func (m *model) serverView(s server) state.ServerView {
 	return state.ServerViewFromStatus(s.name, s.status, s.err, m.cli.Latest, m.cli.Unreachable)
 }
 
-func (m *model) catalogCategories() []string {
-	var cats []string
-	for _, entry := range m.catalog {
-		cat := entry.Category
-		if cat == "" {
-			cat = "Other"
-		}
-		if !slices.Contains(cats, cat) {
-			cats = append(cats, cat)
-		}
-	}
-	slices.Sort(cats)
-	return append([]string{""}, cats...)
-}
-
-func (m *model) catalogInCategory(cat string) []state.CatalogEntry {
+func (m *model) filteredCatalogGroups() []catalog.Group[state.CatalogEntry] {
 	var out []state.CatalogEntry
 	for _, entry := range m.catalog {
-		ec := entry.Category
-		if ec == "" {
-			ec = "Other"
+		if !m.matchesFilter(entry.Name, entry.Title, entry.Category, entry.Pitch) {
+			continue
 		}
-		if cat == "" || ec == cat {
-			out = append(out, entry)
-		}
+		out = append(out, entry)
+	}
+	return state.GroupCatalog(out)
+}
+
+func (m *model) filteredCatalog() []state.CatalogEntry {
+	var out []state.CatalogEntry
+	for _, group := range m.filteredCatalogGroups() {
+		out = append(out, group.Apps...)
 	}
 	return out
+}
+
+func (m *model) selectedCatalogEntry() (state.CatalogEntry, bool) {
+	entries := m.filteredCatalog()
+	if len(entries) == 0 {
+		return state.CatalogEntry{}, false
+	}
+	for _, entry := range entries {
+		if entry.Name == m.selectedCatalog {
+			return entry, true
+		}
+	}
+	return entries[0], true
 }
 
 func (m *model) apps() []appKey {
@@ -422,7 +426,7 @@ func (m *model) filteredApps() []appKey {
 			continue
 		}
 		for _, app := range srv.status.Apps {
-			if !m.matchesFilter(app.Name, srv.name, app.Catalog, app.Origin) {
+			if !m.matchesFilter(app.Name, srv.name, app.Origin) {
 				continue
 			}
 			keys = append(keys, appKey{srv.name, app.Name})
@@ -438,31 +442,6 @@ func (m *model) filteredServers() []server {
 			continue
 		}
 		out = append(out, srv)
-	}
-	return out
-}
-
-func (m *model) filteredCatalogInCategory(cat string) []state.CatalogEntry {
-	var out []state.CatalogEntry
-	for _, entry := range m.catalogInCategory(cat) {
-		if !m.matchesFilter(entry.Name, entry.Title, entry.Category, entry.Pitch) {
-			continue
-		}
-		out = append(out, entry)
-	}
-	return out
-}
-
-func (m *model) filteredCatalogCategories() []string {
-	all := m.catalogCategories()
-	if strings.TrimSpace(m.filter) == "" {
-		return all
-	}
-	out := []string{""}
-	for _, cat := range all[1:] {
-		if len(m.filteredCatalogInCategory(cat)) > 0 {
-			out = append(out, cat)
-		}
 	}
 	return out
 }
@@ -483,7 +462,7 @@ func (m *model) cloudServerNames() []string {
 }
 
 func (m *model) filteredCloudItems() []string {
-	items := []string{"", "@status", "@heartbeats"}
+	items := []string{""}
 	for _, name := range m.cloudServerNames() {
 		if m.matchesFilter(name) {
 			items = append(items, name)
@@ -503,10 +482,17 @@ func (m *model) keepFilteredSelection() {
 		m.serverTab = serverOverviewSubTab
 		m.resetAction()
 	case catalogTab:
-		if !slices.Contains(m.filteredCatalogCategories(), m.selectedCat) {
-			m.selectedCat = ""
+		entries := m.filteredCatalog()
+		if len(entries) == 0 {
+			m.selectedCatalog = ""
 			m.resetAction()
+			return
 		}
+		if slices.ContainsFunc(entries, func(e state.CatalogEntry) bool { return e.Name == m.selectedCatalog }) {
+			return
+		}
+		m.selectedCatalog = entries[0].Name
+		m.resetAction()
 	case cloudTab:
 		if !slices.Contains(m.filteredCloudItems(), m.selectedCloud) {
 			m.selectedCloud = ""
@@ -541,7 +527,12 @@ func (m *model) move(step int) {
 			m.serverTab = serverOverviewSubTab
 		}
 	case catalogTab:
-		m.selectedCat = moved(m.filteredCatalogCategories(), m.selectedCat, step)
+		entries := m.filteredCatalog()
+		names := make([]string, len(entries))
+		for i, entry := range entries {
+			names[i] = entry.Name
+		}
+		m.selectedCatalog = moved(names, m.selectedCatalog, step)
 	case cloudTab:
 		m.selectedCloud = moved(m.filteredCloudItems(), m.selectedCloud, step)
 	default:

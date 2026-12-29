@@ -109,10 +109,9 @@ type AppView struct {
 	PendingCount   int
 	Addresses      []string
 	Password       bool
-	Catalog        string
-	Version        string
 	Origin         string
-	PreviewOf      string
+	Setup          []SetupFact
+	Problem        string
 }
 
 func (a AppView) PendingSummary() string {
@@ -185,23 +184,6 @@ type CloudDomainView struct {
 	Uptime     *CloudUptimeView
 }
 
-type CloudStatusPageView struct {
-	Slug    string
-	Title   string
-	URL     string
-	Domains []string
-	Enabled bool
-}
-
-type CloudHeartbeatView struct {
-	Name         string
-	State        string
-	EverySeconds int
-	GraceSeconds int
-	LastPing     *time.Time
-	DownSince    *time.Time
-}
-
 type CloudBackupView struct {
 	ID       string
 	Server   string
@@ -249,8 +231,6 @@ type CloudView struct {
 	Servers           []CloudServerView
 	Outages           []CloudOutageView
 	Backups           []CloudBackupView
-	StatusPages       []CloudStatusPageView
-	Heartbeats        []CloudHeartbeatView
 	Error             string
 }
 
@@ -312,31 +292,8 @@ type PasswordView struct {
 	User    string
 }
 
-type FollowView struct {
-	Repo    string
-	Branch  string
-	Path    string
-	Image   string
-	Problem string
-}
-
-type PreviewItemView struct {
-	App     string
-	Branch  string
-	Domain  string
-	Commit  string
-	Running bool
-}
-
-type PreviewView struct {
-	Repo    string
-	Domain  string
-	Base    string
-	Problem string
-	Items   []PreviewItemView
-}
-
 type AppBackups struct {
+	Off     bool
 	Every   string
 	Keep    string
 	Files   bool
@@ -346,8 +303,6 @@ type AppBackups struct {
 
 type AppSettings struct {
 	Password PasswordView
-	Follow   FollowView
-	Preview  *PreviewView
 	Networks []NetworkView
 	Errors   []string
 }

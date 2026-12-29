@@ -10,11 +10,9 @@ import (
 	"github.com/axadrn/moin/site/internal/ui/layouts"
 )
 
-const omarchyWidgetURL = "https://github.com/axadrn/omarchy-moin"
-
-templ Home(posts []model.Tweet, numbers *HomeNumbers, guides []*model.DocPage) {
+templ Home() {
 	@layouts.Home(layouts.SEOProps{
-		Title:       "Deploy anything. Lose nothing.",
+		Title:       model.Tagline,
 		Description: model.Description,
 		Path:        middleware.URLPath(ctx),
 	}) {
@@ -23,40 +21,21 @@ templ Home(posts []model.Tweet, numbers *HomeNumbers, guides []*model.DocPage) {
 			@HomeHero()
 			<div class="moin-surface">
 				<div class="moin-page">
+					@HomeFeatures()
+					@HomeStack()
+				</div>
+			</div>
+			<div class="moin-surface">
+				<div class="moin-page">
 					<section class="moin-band">
-						@components.BandHead(components.BandHeadProps{Title: "Three commands. Your app is live.", Line: "Get a server. Send your app. Turn on backups."})
+						@components.BandHead(components.BandHeadProps{Title: "Three commands. Your app is live."})
+						<ul class="moin-steps-strip">
+							<li class="moin-steps-strip-item moin-text">@components.Icon("check")<span>Add your Linux VPS</span></li>
+							<li class="moin-steps-strip-item moin-text">@components.Icon("check")<span>Deploy your app</span></li>
+							<li class="moin-steps-strip-item moin-text">@components.Icon("check")<span>Turn on verified backups</span></li>
+						</ul>
 						@components.Terminal(components.TerminalProps{Title: "~/my-app · " + build.Name, Lines: homeDeploy, Wrap: true})
 					</section>
-				</div>
-			</div>
-			<div class="moin-surface">
-				<div class="moin-page">
-					@HomeCapabilities()
-				</div>
-			</div>
-			<div class="moin-surface">
-				<div class="moin-page">
-					@HomeInterfaces()
-				</div>
-			</div>
-			<div class="moin-surface">
-				<div class="moin-page">
-					@HomeLoseNothing()
-				</div>
-			</div>
-			if len(posts) > 0 {
-				<div class="moin-surface">
-					@HomeVoices(posts)
-				</div>
-			}
-			<div class="moin-surface">
-				<div class="moin-page">
-					@HomeNobodyGetsIn()
-				</div>
-			</div>
-			<div class="moin-surface">
-				<div class="moin-page">
-					@HomeAgents()
 				</div>
 			</div>
 			<div class="moin-surface">
@@ -66,23 +45,19 @@ templ Home(posts []model.Tweet, numbers *HomeNumbers, guides []*model.DocPage) {
 			</div>
 			<div class="moin-surface">
 				<div class="moin-page">
+					@HomeLayers()
+				</div>
+			</div>
+			<div class="moin-surface">
+				<div class="moin-page">
+					@HomeLoseNothing()
+				</div>
+			</div>
+			<div class="moin-surface">
+				<div class="moin-page">
 					@HomePricing()
 				</div>
 			</div>
-			if numbers != nil {
-				<div class="moin-surface">
-					<div class="moin-page">
-						@homeNumbers(*numbers)
-					</div>
-				</div>
-			}
-			if len(guides) > 0 {
-				<div class="moin-surface">
-					<div class="moin-page">
-						@homeGuides(guides)
-					</div>
-				</div>
-			}
 			<div class="moin-surface">
 				<div class="moin-page">
 					@HomeStory()
@@ -126,7 +101,7 @@ templ HomeHero() {
 			<div class="moin-stack" data-gap="6" data-center>
 				<a href="/changelog" class="moin-hero-kicker">
 					@components.Dot(components.DotProps{State: components.StateLive})
-					<span>v1 is out →</span>
+					<span>v2 · Open-source app deployment for your Linux VPS →</span>
 				</a>
 				<div class="moin-hero-mark">
 					@components.Wordmark(components.WordmarkProps{Size: "1em"})
@@ -144,137 +119,194 @@ templ HomeHero() {
 					@homePrimary()
 					@homeStar()
 				</div>
+				<p class="moin-small moin-muted moin-center">Works on any 64-bit Linux server (VPS or bare metal): Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, Netcup, and more.</p>
 			</div>
 		</div>
 	</section>
 }
 
 var homeDeploy = []components.TerminalLine{
-	{Kind: "prompt", Text: "$ moin server create --provider hetzner --name my-server --place fsn1 --size cx23"},
-	{Kind: "step", Text: "→ creating my-server on Hetzner (API token stays on your computer)"},
-	{Kind: "step", Text: "→ installing Docker and moin · starting daemon"},
-	{Kind: "done", Text: "✓ my-server is live at 203.0.113.7."},
-	{Kind: "prompt", Text: "$ moin app deploy --app my-app --server my-server"},
-	{Text: "my-app · 3f2a9c1 → my-server"},
-	{Kind: "step", Text: "→ building on server · health check passed · HTTPS ready"},
+	{Kind: "prompt", Text: "$ " + build.Name + " server add root@203.0.113.7"},
+	{Kind: "step", Text: "→ installing Docker and " + build.Name + " · starting daemon"},
+	{Kind: "done", Text: "✓ prod-01 is live at 203.0.113.7."},
+	{Kind: "prompt", Text: "$ " + build.Name + " init"},
+	{Kind: "prompt", Text: "$ git add " + build.Name + ".yml && git commit -m 'add " + build.Name + ".yml'"},
+	{Kind: "prompt", Text: "$ " + build.Name + " app deploy"},
+	{Kind: "step", Text: "→ building v1 on prod-01 with Railpack"},
+	{Kind: "step", Text: "→ zero-downtime swap · health check passed · Traefik HTTPS ready"},
 	{Kind: "done", Text: "✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io"},
-	{Kind: "prompt", Text: "$ moin backup set --server my-server --bucket backups"},
-	{Kind: "step", Text: "→ backup key ready · bucket lock checked"},
-	{Kind: "done", Text: "✓ Databases encrypted, backed up hourly, and restore-tested every day."},
+	{Kind: "prompt", Text: "$ " + build.Name + " backup set --server prod-01 --bucket my-s3-bucket"},
+	{Kind: "step", Text: "→ backup key ready · bucket lock verified"},
+	{Kind: "done", Text: "✓ Databases encrypted with age, backed up hourly, and test-restored daily."},
 }
 
-templ HomeCapabilities() {
-	<section id="features" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "One program. The whole job.", Line: "Deploys. Previews. Backups. History."})
+type homeFeature struct {
+	Title string
+	Line  string
+	Href  string
+}
+
+var homeFeatures = []homeFeature{
+	{"Deploys & Rollbacks", "Zero downtime. One command to go back.", "/docs/deploy"},
+	{"Backups & Restores", "Encrypted every hour. Test-restored every day.", "/docs/backups"},
+	{"Domains & HTTPS", "Add a domain. The certificate comes by itself.", "/docs/apps#domains"},
+	{"Databases & Volumes", "Postgres, MySQL, SQLite, MongoDB and more.", "/docs/backups#databases"},
+	{"Firewall & Private SSH", "Close port 22. Get in over Tailscale.", "/docs/security#close-ssh"},
+	{"Alerts & Checks", "Telegram, Slack, Discord, email or webhook.", "/docs/cli#alert"},
+	{"Git Push & Auto-Deploy", "Push a branch or a tag. Your server deploys it.", "/docs/deploy#auto-deploy"},
+	{"Secrets & Env Vars", "Root-only on your server. Never in Git.", "/docs/apps#env-vars"},
+	{"Logs & Live Stats", "CPU, memory, disk and logs in your terminal.", "/docs/interfaces#live-stats-and-history"},
+}
+
+templ HomeFeatures() {
+	<section class="moin-band">
+		@components.BandHead(components.BandHeadProps{Title: "Everything your app needs. One command away."})
+		@homeFeatureGrid(homeFeatures)
+	</section>
+}
+
+templ homeFeatureGrid(features []homeFeature) {
+	<div class="moin-features">
+		for _, feature := range features {
+			<a class="moin-feature" href={ templ.SafeURL(feature.Href) }>
+				<h3 class="moin-feature-title">{ feature.Title }<span class="moin-muted" aria-hidden="true">→</span></h3>
+				<p class="moin-text moin-muted">{ feature.Line }</p>
+			</a>
+		}
+	</div>
+}
+
+var homeStack = []homeFeature{
+	{"Railpack", "Node.js, Bun, Python, PHP, Go, Ruby, Java, Vite and more. No Dockerfile needed.", "/docs/deploy#railpack"},
+	{"Dockerfile", "You have one? Your server builds it.", "/docs/deploy#dockerfile"},
+	{"Docker Compose", "Databases and workers. Your compose.yml runs as it is.", "/docs/deploy#compose-with-postgres"},
+	{"Image from your CI", "Your CI builds and tests. Your server pulls the image.", "/docs/deploy#image-from-your-ci"},
+	{"Many environments", "Staging, dev, test. Same code, same repo.", "/docs/deploy#environments"},
+	{"Your whole server in Git", "One folder per app. New server? Deploy them all.", "/docs/deploy#many-apps-in-one-repo"},
+}
+
+templ HomeStack() {
+	<section class="moin-band">
+		@components.BandHead(components.BandHeadProps{Title: "Any stack.", Line: "If it runs in Docker, it runs on " + build.Name + "."})
+		@homeFeatureGrid(homeStack)
+	</section>
+}
+
+templ HomeLayers() {
+	<section id="layers" class="moin-band">
+		@components.BandHead(components.BandHeadProps{Title: "Every layer, zero black boxes.", Line: "Plain Linux tools on your VPS. Inspect every file and command."})
 		<div class="moin-security-panel">
-			<div class="moin-security-grid">
-				<div class="moin-security-cell">
-					<h3 class="moin-heading">Your app stays online</h3>
-					<p class="moin-text moin-muted">The new version starts first. If it breaks, the old one stays.</p>
-				</div>
-				<div class="moin-security-cell">
-					<h3 class="moin-heading">Get a server</h3>
-					<p class="moin-text moin-muted">Hetzner and five more. Your token stays on your computer.</p>
-				</div>
-				<div class="moin-security-cell">
-					<h3 class="moin-heading">Try it before it's live</h3>
-					<p class="moin-text moin-muted">Up to 10 branches get a link. Delete the branch and it's gone.</p>
-				</div>
-				<div class="moin-security-cell">
-					<h3 class="moin-heading">See what's going on</h3>
-					<p class="moin-text moin-muted">Every server live. See who changed what.</p>
-				</div>
-				<div class="moin-security-cell">
-					<h3 class="moin-heading">Backups that work</h3>
-					<p class="moin-text moin-muted">Locked before they leave. Easy to bring back.</p>
-				</div>
-				<div class="moin-security-cell">
-					<h3 class="moin-heading">Safe for coding agents</h3>
-					<p class="moin-text moin-muted">Agents use the same safe commands as you.</p>
-				</div>
+			<div class="moin-security-diagram">
+				@homeRoads()
+				@homeRoadsTall()
 			</div>
 		</div>
-		@components.More(components.MoreProps{Href: "/docs", Text: "See everything " + build.Name + " does"})
+		@components.More(components.MoreProps{Href: "/docs/what-moin-runs", Text: "See every command " + build.Name + " runs"})
 	</section>
 }
 
-templ HomeInterfaces() {
-	<section id="interfaces" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Use it your way.", Line: "Type it. Click it. Open it in your browser."})
-		<div class="moin-ifaces">
-			<div class="moin-iface">
-				<h3 class="moin-heading">Commands</h3>
-				<p class="moin-text moin-muted">For you, your scripts and your agents.</p>
-				<code class="moin-iface-cmd">{ "$ " + build.Name + " app deploy" }</code>
-			</div>
-			<div class="moin-iface">
-				<h3 class="moin-heading">Terminal app</h3>
-				<p class="moin-text moin-muted">Servers, apps and logs on one screen.</p>
-				<code class="moin-iface-cmd">{ "$ " + build.Name }</code>
-			</div>
-			<div class="moin-iface">
-				<h3 class="moin-heading">Browser</h3>
-				<p class="moin-text moin-muted">Runs only on your computer. Nobody else can open it.</p>
-				<code class="moin-iface-cmd">{ "$ " + build.Name + " web" }</code>
-			</div>
-		</div>
-		<div class="moin-iface-addon">
-			<div class="moin-row" data-between data-wrap data-gap="3">
-				<div class="moin-stack" data-gap="1">
-					<h3 class="moin-heading">Omarchy top-bar widget</h3>
-					<p class="moin-text moin-muted">Your servers and apps in the top bar.</p>
-				</div>
-				<a href={ templ.SafeURL(omarchyWidgetURL) } class="moin-link moin-small moin-mono" target="_blank" rel="noopener">axadrn/omarchy-moin →</a>
-			</div>
-			@components.Command(components.CommandProps{Text: "omarchy plugin add " + omarchyWidgetURL + " --enable", Terminal: true})
-		</div>
-		@components.More(components.MoreProps{Href: "/docs/interfaces", Text: "See all three"})
-	</section>
+templ homeRoads() {
+	<svg class="moin-roads" viewBox="0 0 960 240" role="img" aria-label={ "Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and optional reports and locked backups to " + build.Name + " cloud." }>
+		<defs>
+			<marker id="road-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
+			</marker>
+		</defs>
+		<g fill="none" stroke="currentColor" stroke-width="2">
+			<rect x="10" y="75" width="195" height="90" rx="0"></rect>
+			<rect x="325" y="70" width="280" height="100" rx="0" class="moin-roads-ink"></rect>
+			<rect x="715" y="15" width="235" height="90" rx="0"></rect>
+			<rect x="715" y="135" width="235" height="90" rx="0"></rect>
+			<path d="M205 120H317" marker-end="url(#road-arrow)"></path>
+			<path d="M605 102C655 102 665 60 707 60" marker-end="url(#road-arrow)"></path>
+			<path d="M605 138C655 138 665 180 707 180" marker-end="url(#road-arrow)"></path>
+		</g>
+		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
+			<text x="107" y="114" font-size="18" font-weight="600">your computer</text>
+			<text x="107" y="138" font-size="14" class="moin-roads-muted">CLI, TUI, local web</text>
+			<text x="265" y="106" font-size="14" class="moin-roads-muted">ssh, your key</text>
+			<text x="465" y="112" font-size="19" font-weight="600" class="moin-roads-ink-text">your linux vps</text>
+			<text x="465" y="138" font-size="13" class="moin-roads-ink-text">nftables · Traefik · Docker · daemon</text>
+			<text x="656" y="124" font-size="14" class="moin-roads-muted">one-way</text>
+			<text x="832" y="54" font-size="18" font-weight="600">your S3 bucket</text>
+			<text x="832" y="78" font-size="14" class="moin-roads-muted">encrypted backups</text>
+			<text x="832" y="174" font-size="17" font-weight="600">{ build.Name + " cloud (optional)" }</text>
+			<text x="832" y="198" font-size="13" class="moin-roads-muted">offline alerts &amp; locked backups</text>
+		</g>
+	</svg>
+}
+
+templ homeRoadsTall() {
+	<svg class="moin-roads" data-tall viewBox="0 0 360 450" role="img" aria-label={ "Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and optional reports and locked backups to " + build.Name + " cloud." }>
+		<defs>
+			<marker id="road-arrow-tall" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
+			</marker>
+		</defs>
+		<g fill="none" stroke="currentColor" stroke-width="2">
+			<rect x="50" y="10" width="260" height="84" rx="0"></rect>
+			<rect x="30" y="175" width="300" height="90" rx="0" class="moin-roads-ink"></rect>
+			<rect x="5" y="350" width="166" height="90" rx="0"></rect>
+			<rect x="189" y="350" width="166" height="90" rx="0"></rect>
+			<path d="M180 94V167" marker-end="url(#road-arrow-tall)"></path>
+			<path d="M145 265C145 312 88 308 88 342" marker-end="url(#road-arrow-tall)"></path>
+			<path d="M215 265C215 312 272 308 272 342" marker-end="url(#road-arrow-tall)"></path>
+		</g>
+		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
+			<text x="180" y="46" font-size="19" font-weight="600">your computer</text>
+			<text x="180" y="70" font-size="14" class="moin-roads-muted">CLI, TUI, local web</text>
+			<text x="248" y="136" font-size="14" class="moin-roads-muted">ssh, your key</text>
+			<text x="180" y="214" font-size="19" font-weight="600" class="moin-roads-ink-text">your linux vps</text>
+			<text x="180" y="240" font-size="13.5" class="moin-roads-ink-text">nftables · Traefik · Docker · daemon</text>
+			<text x="180" y="314" font-size="14" class="moin-roads-muted">one-way</text>
+			<text x="88" y="389" font-size="16" font-weight="600">your S3 bucket</text>
+			<text x="88" y="413" font-size="12.5" class="moin-roads-muted">encrypted backups</text>
+			<text x="272" y="386" font-size="16" font-weight="600">{ build.Name + " cloud" }</text>
+			<text x="272" y="406" font-size="12" class="moin-roads-muted">optional · alerts</text>
+			<text x="272" y="423" font-size="12" class="moin-roads-muted">&amp; locked backups</text>
+		</g>
+	</svg>
 }
 
 templ HomeLoseNothing() {
 	<section id="backups" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Your backup might be empty.", Line: build.Name + " restores one every day to find out."})
+		@components.BandHead(components.BandHeadProps{Title: "Your backup might be empty.", Line: build.Name + " restores one every day to prove it works."})
 		<div class="moin-panel-split">
 			<div class="moin-panel-col" data-steps>
 				<div class="moin-step-list">
 					<div class="moin-step-row">
 						<span class="moin-step-num moin-small moin-mono moin-muted">01</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Your databases and files</h3>
-							<p class="moin-text moin-muted">Six kinds of database, found for you. Add files when you need them.</p>
+							<h3 class="moin-heading">Explicit volumes</h3>
+							<p class="moin-text moin-muted">You name every folder that stays. Zero hidden mounts.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">
 						<span class="moin-step-num moin-small moin-mono moin-muted">02</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Tested every day</h3>
-							<p class="moin-text moin-muted">{ build.Name } restores a backup for real. If it fails, you get a message.</p>
+							<h3 class="moin-heading">Hourly backups, daily test restores</h3>
+							<p class="moin-text moin-muted">Postgres, SQLite, MySQL, MariaDB, MongoDB, ClickHouse encrypted to S3.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">
 						<span class="moin-step-num moin-small moin-mono moin-muted">03</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Nobody can delete it</h3>
-							<p class="moin-text moin-muted">Even a hacked server can't delete your last { strconv.Itoa(model.CloudLockDays) } days in { build.Name } cloud.</p>
+							<h3 class="moin-heading">Locked against root</h3>
+							<p class="moin-text moin-muted">Lock your S3 bucket or keep { strconv.Itoa(model.CloudLockDays) }-day un-deletable copies in { build.Name } cloud.</p>
 						</div>
 					</div>
 				</div>
 			</div>
 			<div class="moin-panel-col">
-				<div class="moin-row" data-gap="3">
-					<img class="moin-chat-avatar" src={ components.AssetURL("/assets/img/avatar.png") } alt=""/>
-					<span class="moin-stack" data-gap="1">
-						<span class="moin-strong">{ build.Name }</span>
-						<span class="moin-small moin-muted">Telegram</span>
-					</span>
+				<div class="moin-stack" data-gap="1">
+					<h3 class="moin-heading">Alerts when anything breaks</h3>
+					<p class="moin-small moin-muted">Telegram, Slack, Discord, email, or signed webhook.</p>
 				</div>
 				<div class="moin-alert-feed">
-					@homeAlert(components.StateFailed, "my-server stopped reporting", "Last seen 4 minutes ago. Your server or network is down.", "03:16")
-					@homeAlert(components.StateLive, "my-server reports again", "Back online after 6 minutes. Apps and checks are running.", "03:22")
-					@homeAlert(components.StateFailed, "my-app: check failed", "Today's backup could not be read. Fix it now, not during an outage.", "06:04")
+					@homeAlert(components.StateFailed, "my-server stopped reporting", "Last seen 4 minutes ago. Your VPS or network is down.", "03:16")
+					@homeAlert(components.StateLive, "my-server reports again", "Back online after 6 minutes.", "03:22")
+					@homeAlert(components.StateFailed, "my-app: backup check failed", "Today's restore test failed. Fix it now, not during an outage.", "06:04")
 				</div>
-				<p class="moin-small moin-muted">Telegram, Slack, Discord, email or any webhook.</p>
 			</div>
 		</div>
 		@components.More(components.MoreProps{Href: "/docs/backups", Text: "How backups work"})
@@ -289,196 +321,6 @@ templ homeAlert(state components.State, title, text, at string) {
 		</p>
 		<p class="moin-pre">{ text }<time class="moin-muted">{ at }</time></p>
 	</div>
-}
-
-templ HomeNobodyGetsIn() {
-	<section id="security" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "No dashboard to hack.", Line: "Only you give your server commands. " + build.Name + " cloud can't."})
-		<div class="moin-security-panel">
-			<div class="moin-security-diagram">
-				@homeRoads()
-				@homeRoadsTall()
-			</div>
-			<div class="moin-security-grid">
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-ban" data-size="s"></i>
-						<h3 class="moin-heading">Nothing to log into</h3>
-					</div>
-					<p class="moin-text moin-muted">No dashboard, no login page, and nothing waiting for commands.</p>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-route" data-size="s"></i>
-						<h3 class="moin-heading">Private access only</h3>
-					</div>
-					<p class="moin-text moin-muted">Move SSH onto Tailscale so the public internet can't reach it.</p>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-cloud" data-size="s"></i>
-						<h3 class="moin-heading">Close web ports too</h3>
-					</div>
-					<p class="moin-text moin-muted">Add a Cloudflare Tunnel and close your public web ports as well.</p>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-shield" data-size="s"></i>
-						<h3 class="moin-heading">Real { build.Name } only</h3>
-					</div>
-					<p class="moin-text moin-muted">Every download is checked before it runs.</p>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-refresh" data-size="s"></i>
-						<h3 class="moin-heading">You choose when</h3>
-					</div>
-					<p class="moin-text moin-muted">Your server updates only when you say so.</p>
-				</div>
-				<div class="moin-security-cell">
-					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-eye" data-size="s"></i>
-						<h3 class="moin-heading">Cloud only listens</h3>
-					</div>
-					<p class="moin-text moin-muted">It gets reports. It has no key to your server.</p>
-				</div>
-			</div>
-		</div>
-		<div class="moin-row" data-gap="2" data-center data-wrap>
-			@components.Button(components.ButtonProps{Href: "/docs/security"}) {
-				Security in detail
-			}
-			@components.Button(components.ButtonProps{Href: "/compare", Quiet: true}) {
-				Full comparison
-			}
-		</div>
-	</section>
-}
-
-templ homeRoads() {
-	<svg class="moin-roads" viewBox="0 0 960 220" role="img" aria-label={ "Your computer sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and backups to your bucket. Nothing goes back." }>
-		<defs>
-			<marker id="road-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
-			</marker>
-		</defs>
-		<g fill="none" stroke="currentColor" stroke-width="2">
-			<rect x="10" y="70" width="190" height="80" rx="0"></rect>
-			<rect x="385" y="70" width="190" height="80" rx="0" class="moin-roads-ink"></rect>
-			<rect x="760" y="10" width="190" height="80" rx="0"></rect>
-			<rect x="760" y="130" width="190" height="80" rx="0"></rect>
-			<path d="M200 110H377" marker-end="url(#road-arrow)"></path>
-			<path d="M575 95C670 95 680 50 752 50" marker-end="url(#road-arrow)"></path>
-			<path d="M575 125C670 125 680 170 752 170" marker-end="url(#road-arrow)"></path>
-		</g>
-		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
-			<text x="105" y="106" font-size="20" font-weight="600">your computer</text>
-			<text x="105" y="130" font-size="15" class="moin-roads-muted">terminal or browser</text>
-			<text x="480" y="106" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
-			<text x="480" y="130" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>
-			<text x="855" y="46" font-size="20" font-weight="600">{ build.Name + " cloud" }</text>
-			<text x="855" y="70" font-size="15" class="moin-roads-muted">uptime &amp; alerts</text>
-			<text x="855" y="166" font-size="20" font-weight="600">your bucket</text>
-			<text x="855" y="190" font-size="15" class="moin-roads-muted">encrypted backups</text>
-			<text x="290" y="96" font-size="15" class="moin-roads-muted">ssh, your key</text>
-			<text x="672" y="40" font-size="15" class="moin-roads-muted">reports</text>
-			<text x="672" y="200" font-size="15" class="moin-roads-muted">backups</text>
-		</g>
-	</svg>
-}
-
-templ homeRoadsTall() {
-	<svg class="moin-roads" data-tall viewBox="0 0 360 430" role="img" aria-label={ "Your computer sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and backups to your bucket. Nothing goes back." }>
-		<defs>
-			<marker id="road-arrow-tall" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
-			</marker>
-		</defs>
-		<g fill="none" stroke="currentColor" stroke-width="2">
-			<rect x="80" y="10" width="200" height="80" rx="0"></rect>
-			<rect x="80" y="175" width="200" height="80" rx="0" class="moin-roads-ink"></rect>
-			<rect x="5" y="340" width="160" height="80" rx="0"></rect>
-			<rect x="195" y="340" width="160" height="80" rx="0"></rect>
-			<path d="M180 90V167" marker-end="url(#road-arrow-tall)"></path>
-			<path d="M150 255C150 300 85 295 85 332" marker-end="url(#road-arrow-tall)"></path>
-			<path d="M210 255C210 300 275 295 275 332" marker-end="url(#road-arrow-tall)"></path>
-		</g>
-		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
-			<text x="180" y="46" font-size="20" font-weight="600">your computer</text>
-			<text x="180" y="70" font-size="15" class="moin-roads-muted">terminal or browser</text>
-			<text x="250" y="134" font-size="15" class="moin-roads-muted">ssh, your key</text>
-			<text x="180" y="211" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
-			<text x="180" y="235" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>
-			<text x="85" y="376" font-size="20" font-weight="600">{ build.Name + " cloud" }</text>
-			<text x="85" y="400" font-size="15" class="moin-roads-muted">reports</text>
-			<text x="275" y="376" font-size="20" font-weight="600">your bucket</text>
-			<text x="275" y="400" font-size="15" class="moin-roads-muted">backups</text>
-		</g>
-	</svg>
-}
-
-templ HomeAgents() {
-	<section id="agents" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Let your agents ship.", Line: "One can drop your database. " + build.Name + " helps you get it back."})
-		<div class="moin-panel-split">
-			<div class="moin-panel-col" data-steps>
-				<div class="moin-step-list">
-					<div class="moin-step-row">
-						<span class="moin-step-num moin-small moin-mono moin-muted">01</span>
-						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">One lock per app</h3>
-							<p class="moin-text moin-muted">One change at a time. Nothing gets mixed up.</p>
-						</div>
-					</div>
-					<div class="moin-step-row">
-						<span class="moin-step-num moin-small moin-mono moin-muted">02</span>
-						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Bad deploys don't go live</h3>
-							<p class="moin-text moin-muted">The old version keeps running.</p>
-						</div>
-					</div>
-					<div class="moin-step-row">
-						<span class="moin-step-num moin-small moin-mono moin-muted">03</span>
-						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Works with every agent</h3>
-							<p class="moin-text moin-muted">Plain commands. Works out of the box.</p>
-						</div>
-					</div>
-					<div class="moin-step-row">
-						<span class="moin-step-num moin-small moin-mono moin-muted">04</span>
-						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">See what it did</h3>
-							<p class="moin-text moin-muted">See what it changed in the history.</p>
-						</div>
-					</div>
-				</div>
-			</div>
-			<div class="moin-panel-col">
-				<div class="moin-stack" data-gap="2">
-					<h3 class="moin-heading">Install the { build.Name } skill</h3>
-					<p class="moin-text moin-muted">One file. Your agent knows { build.Name }.</p>
-				</div>
-				@components.Command(components.CommandProps{Text: "mkdir -p ~/.agents/skills/" + build.Name + " && curl -fsSL " + model.Site + "/skill.md -o ~/.agents/skills/" + build.Name + "/SKILL.md", Terminal: true})
-				<p class="moin-text moin-panel-foot"><a href="/skill.md" class="moin-link">Read moin.run/skill.md →</a></p>
-			</div>
-		</div>
-		@components.More(components.MoreProps{Href: "/docs/teams#agents", Text: "Use " + build.Name + " with coding agents"})
-	</section>
-}
-
-templ homeGuides(guides []*model.DocPage) {
-	<section id="guides" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Pick a guide.", Line: "Follow the steps."})
-		<div class="moin-guides-grid">
-			for _, guide := range guides {
-				<a href={ templ.SafeURL(guide.URL()) } class="moin-guide-tile moin-text">
-					<span>{ guide.Title }</span>
-					<span class="moin-guide-tile-arrow" aria-hidden="true">→</span>
-				</a>
-			}
-		</div>
-		@components.More(components.MoreProps{Href: "/docs/guides", Text: "All guides"})
-	</section>
 }
 
 templ HomeStory() {
@@ -496,7 +338,7 @@ templ HomeStory() {
 					</p>
 				</div>
 				<p class="moin-lead moin-foreground moin-center" data-large>
-					I'm Axel, from Hamburg. Millions of containers pass through our port. Packed once. Shipped anywhere. Your apps are containers too. So I built { build.Name }.
+					I'm Axel. Born and raised in Hamburg, next to one of Europe's busiest ports. Millions of containers. Packed once. Shipped anywhere. Nothing goes missing. Your apps are containers too. So I built { build.Name }, and named it after home.
 				</p>
 			</div>
 			@homeGulls()

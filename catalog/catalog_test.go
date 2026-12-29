@@ -1,27 +1,12 @@
 package catalog
 
 import (
-	"encoding/hex"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
-
-func TestNewSecret(t *testing.T) {
-	if got := NewSecret("APP_SECRET"); len(got) != 43 {
-		t.Errorf("APP_SECRET = %d chars", len(got))
-	}
-	for name, size := range map[string]int{"SECRET_KEY_HEX": 64, "ENCRYPTION_KEY_HEX16": 32} {
-		got := NewSecret(name)
-		if _, err := hex.DecodeString(got); err != nil || len(got) != size {
-			t.Errorf("%s = %q (%d chars), want %d hex digits", name, got, len(got), size)
-		}
-	}
-	if NewSecret("A_HEX") == NewSecret("A_HEX") {
-		t.Error("two secrets are the same")
-	}
-}
 
 func TestEveryAppHasMonochromeSVG(t *testing.T) {
 	entries, err := os.ReadDir(".")
@@ -63,5 +48,28 @@ func TestEveryAppHasMonochromeSVG(t *testing.T) {
 	}
 	if count == 0 {
 		t.Fatal("no catalog apps found")
+	}
+}
+
+func TestImagesWithTheirOwnUserKeepFilesInNamedVolumes(t *testing.T) {
+	for app, folders := range map[string][]string{
+		"directus":   {"/directus/uploads", "/directus/extensions"},
+		"docmost":    {"/app/data/storage"},
+		"glitchtip":  {"/code/uploads"},
+		"outline":    {"/var/lib/outline/data"},
+		"privatebin": {"/srv/data"},
+		"twenty":     {"/app/packages/twenty-server/.local-storage"},
+	} {
+		compose, ok := Compose(app)
+		if !ok {
+			t.Errorf("no %s in the catalog", app)
+			continue
+		}
+		for _, folder := range folders {
+			named := regexp.MustCompile(`(?m)^ +- [a-z]+:` + regexp.QuoteMeta(folder) + `$`)
+			if !named.Match(compose) {
+				t.Errorf("%s runs as its own user and cannot write to a bind mount that root owns: keep %s in a named volume", app, folder)
+			}
+		}
 	}
 }

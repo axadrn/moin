@@ -82,7 +82,7 @@ by side (`*.templ`, `*.css`, `*.js`: `bar.css`, `button.css`, `card.css`,
 `css/components.css`, assembles JS at `js/components.js`, and serves
 `theme/fonts/` and `theme/icons/` at `fonts/` and `icons/`. Shared templ
 components live alongside them (`Bar`, `AppBar`, `Tabs`, `Sidebar`, `Table`,
-`Compare`, `TOC`, `Card`, `Button`, `Kbd`, `DocsLink`, `Code`, `Dialog`,
+`Compare`, `TOC`, `Catalog`, `Card`, `Button`, `Kbd`, `DocsLink`, `Code`, `Dialog`,
 `Field`). `components.AssetTag()` and `components.AssetURL()` version asset
 paths by `build.Version` on releases and by a deterministic `dev-<12hex>`
 content hash of the theme and component CSS and JS files on dev builds
@@ -96,6 +96,7 @@ color. To change the look, change the component, not a page.
 | Buttons (`button.css`, `Button`) | Unified `2.25rem` (`36 px`) height across headers, toolbars, navbar, rows and dialogs; square `2.25rem` for icon buttons; optional `2.5rem` (`40 px`, `Large`) for marketing hero CTAs; `--radius: 0px` |
 | Tabs (`tabs.css`, `Tabs`) | Soft `--muted` block tabs everywhere (top navbar and detail sub-tabs, no bottom underline bars): inactive `--muted-foreground`, hover `--hover`, active `--muted` background with `--foreground` ink; constant `font-weight: 500` so switching tabs never shifts layout |
 | Sidebar (`sidebar.css`, `Sidebar`) | Shared navigation rail for `site/` docs (sticky desktop rail + mobile drawer) and `moin web` master lists (`Card: true`), with `.moin-sidebar-group`, `.moin-sidebar-link`, and 44 px thumb targets on small screens |
+| Catalog (`catalog.css`, `catalog.js`, `Catalog`) | Apps grouped by category with a filter field and category buttons in a `Sidebar`, shared by `/catalog` on `site/` and `moin web`; below `64rem` the categories are one row that scrolls sideways |
 | Table (`table.css`, `Table`) | Shared scrollable data table (`.moin-table-wrap` and `.moin-table`) for `moin web` (Backups snapshots) and markdown prose tables, with `1px solid var(--border)` lines and sharp corners |
 | Compare (`compare.css`, `Compare`) | Shared comparison matrix with featured column, badges, groups, and mobile card fallback |
 | TOC (`toc.css`, `toc.js`, `TOC`) | Sticky right-side "On this page" rail on desktop docs (`>= 76rem`) with scroll-spy highlighting (`aria-current="location"`) in `toc.js`; hidden below `76rem` |

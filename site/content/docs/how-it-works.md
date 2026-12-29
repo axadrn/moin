@@ -1,17 +1,17 @@
 ---
 title: "How it works"
 nav: "How it works"
-description: "Two one-way roads, the repo layout, how deploys run, and every file moin keeps on your server."
+description: "Architecture of moin: two one-way channels, repository layout, declarative moin.yml deploy pipeline, and every file stored on your Linux VPS."
 group: "Docs"
-order: 11
+order: 13
 ---
 
-moin has two one-way roads:
+moin operates over two strictly one-way channels:
 
-- **Commands go in:** Your computer → Server, over SSH, with your key.
-- **Reports go out:** Server → `moin cloud` (`cloud.moin.run`), over HTTPS.
+- **Commands go in:** your computer → Linux VPS over SSH, authenticated with your SSH key.
+- **Reports go out:** Linux VPS → `moin cloud` (`cloud.moin.run`) over outbound HTTPS.
 
-Nothing comes back to command your server. The one exception: after a backup, `moin cloud` returns one single-use HTTPS PUT URL for that encrypted copy ([moin cloud](/docs/cloud#a-backup-your-server-cant-delete)).
+Nothing from outside can send commands to your server. The sole response `moin-daemon` consumes from `moin cloud` is a single-use presigned HTTPS `PUT` URL bound to the exact byte length of an encrypted database backup ([moin cloud](/docs/cloud#a-backup-your-server-cant-delete)).
 
 ```text
 ┌──────────────────────┐
@@ -21,15 +21,15 @@ Nothing comes back to command your server. The one exception: after a backup, `m
            │ commands over SSH (your key)
            ▼
 ┌──────────────────────┐            ┌──────────────────────┐
-│ Your server          │            │ Your bucket          │
-│                      ├─ backups ─▶│ locked backups       │
-│ apps + moin daemon   │            └──────────────────────┘
-│ daily restore checks │            ┌──────────────────────┐
-│                      ├─ reports ─▶│ moin cloud           │
-│ (takes no commands   │  + backups │ reports & backups    │
-│  from outside)       │  (one-way) └──────────────────────┘
-│                      │            ┌──────────────────────┐
-│                      ├─ alerts ──▶│ Your alerts          │
+│ Your Linux VPS       │            │ Your S3 bucket       │
+│                      ├─ backups ─▶│ encrypted + locked   │
+│ apps + moin-daemon   │            └──────────────────────┘
+│ traefik:v3.8.3       │            ┌──────────────────────┐
+│ daily restore checks ├─ reports ─▶│ moin cloud           │
+│                      │  + backups │ alerts + R2 backups  │
+│ (takes no commands   │  (one-way) └──────────────────────┘
+│  from outside)       │            ┌──────────────────────┐
+│                      ├─ alerts ──▶│ Your channels        │
 │                      │            │ Telegram, Slack,     │
 │                      │            │ Discord, email       │
 └──────────────────────┘            └──────────────────────┘
@@ -39,98 +39,98 @@ Nothing comes back to command your server. The one exception: after a backup, `m
 
 | Where | What runs |
 | --- | --- |
-| Your computer | CLI, 5-tab TUI (`moin`), and local `127.0.0.1` `moin web` (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`). All share `internal/state` and command servers strictly over SSH. |
-| Your server | `moin daemon` (`moin-daemon.service`) runs timers: app backups, hourly `state.db` backups (with a bucket), daily restore checks, 1-minute reports, alerts, `moin follow`, `moin preview`, firewall self-heal, and image cleanup. Takes no commands. |
+| Your computer | CLI (`--json`), 5-tab TUI (`moin`), and local `127.0.0.1` `moin web` (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`). All share `internal/state` and execute commands strictly over SSH. |
+| Your Linux VPS | `moin-daemon` (`moin-daemon.service`) runs background loops: database and opt-in file backups, hourly `state.db` backups (when an S3 bucket is set), daily throwaway restore tests, 1-minute reports, local alerts, `follow:` polling, `nftables` self-healing, and image pruning. It exposes no listening command socket. |
 
 ## Repo layout
 
-| Path | What lives there |
+| Path | Responsibility |
 | --- | --- |
-| `cmd/moin/` | The `moin` binary (CLI, TUI, `moin web`, daemon) |
-| `protocol/` | Shared types and name validation across CLI, daemon, and `moin cloud` |
-| `internal/cli/` | Command table (`table.go`) and CLI runner |
-| `internal/daemon/` | On-server daemon, deploy engine, backups, restore checks, firewall, `follow`, `preview`, `top`, `history` |
-| `internal/alert/` | Alert delivery (Telegram, Slack, Discord, email, signed webhooks) |
-| `internal/build/` | Product name, version, release verification, and default `moin cloud` URL |
-| `internal/report/` | Daemon-to-`moin cloud` report format and HTTP sender |
-| `internal/runner/` | Shared CLI subprocess runner for TUI and `moin web` |
+| `cmd/moin/` | Entry point for the `moin` binary (CLI, TUI, `moin web`, daemon) |
+| `protocol/` | Shared wire types, name/domain validators, and `moin.yml` manifest parser (`manifest.go`) |
+| `internal/cli/` | Command table (`table.go`), `moin init`, SSH transport, and CLI subcommands |
+| `internal/daemon/` | On-server deploy engine, `moin.yml` sync, `traefik:v3.8.3` proxy, backups, daily restore tests, `nftables`/Tailscale, `follow`, `top`, `history` |
+| `internal/alert/` | Alert senders (Telegram, Slack, Discord, TLS/STARTTLS email, HMAC-signed webhooks) |
+| `internal/build/` | Binary metadata, version checks, Ed25519 release verification, default `moin cloud` URL |
+| `internal/report/` | Daemon-to-`moin cloud` report schema and HTTP client |
+| `internal/runner/` | Subprocess runner shared by TUI and `moin web` |
 | `internal/tui/` | 5-tab terminal UI (`moin`) |
 | `internal/web/` | Local `127.0.0.1` web UI (`routes`, `middleware`, `handler`, `service`, `model`, `ui`) |
-| `internal/state/` | Shared state store for TUI and `moin web` |
-| `internal/human/` | Plain-English formatting helpers (`Ago`, `Size`, `Duration`, `Count`, `Counted`) |
-| `internal/ui/terminal/` | Terminal UI kit (prompts, pickers, tables, spinners, styles) |
-| `internal/ui/components/` | Shared component library (`theme/`, base, layout, fonts, icons, flat `*.templ`/`*.css`/`*.js`) and `AssetTag()` |
-| `internal/provider/` | Provider API clients (`hetzner`, `digitalocean`, `vultr`, `linode`, `scaleway`, `upcloud`) |
-| `internal/docsurl/` | Single source of truth for `moin.run/docs` URLs |
-| `site/` | Marketing site, docs, guides, catalog (`moin.run`) |
+| `internal/state/` | Shared reactive state store for TUI and `moin web` |
+| `internal/human/` | Human-readable formatting helpers (`Ago`, `Size`, `Duration`, `Count`, `Counted`) |
+| `internal/ui/terminal/` | Terminal UI primitives (prompts, pickers, tables, spinners, styles) |
+| `internal/ui/components/` | Shared HTML/CSS/JS component library and `AssetTag()` |
+| `internal/docsurl/` | Single source of truth for `moin.run/docs` links |
+| `site/` | Stateless docs and marketing site (`moin.run`) |
 | `cloud/` | Headless `moin cloud` API (`cloud.moin.run`) |
-| `catalog/` | Built-in open source app definitions (`app.md`, `compose.yml`) |
-| `scripts/e2e/` | Local throwaway-server E2E scripts (`run.sh`, `cloud.sh`, `starters.sh`) |
+| `catalog/` | 51 embedded open-source apps (`app.md`, `compose.yml`, `logo.svg`) |
+| `scripts/e2e/` | Throwaway-VPS E2E test suites (`run.sh`, `cloud.sh`, `catalog.sh`) |
 | `.github/workflows/` | `test.yml` (`Test`), `site.yml` (`Publish Site`), `release.yml` (`Release`) |
 
 ## Deploy flow
 
-1. Laptop streams `git archive HEAD` over SSH.
-2. Server builds with `compose.yml`, `Dockerfile`, or [Railpack](https://railpack.com).
-3. When the server has a bucket, server backs up existing databases first.
-4. For a running single-service web app, moin starts the new container beside the old one, waits until healthy, switches `/var/lib/moin/routes/<app>.yml`, waits until the proxy confirms the new route and active requests drain (up to 10 seconds), and stops the old container.
-5. On failure, moin removes the broken container and keeps the old version serving traffic.
+1. Your computer checks that `moin.yml` and its `build_file` are committed, and with `follow`, that the branch or tag has this commit. Then it streams `git archive HEAD` over SSH. After that first deploy, `moin-daemon` fetches new commits from the repo itself.
+2. The server unpacks into `deploys/<n>/src` and reads `moin.yml`. With `build: compose` it uses your `build_file`. For the other builds it writes a Compose file with one service and your `volumes`. Then it applies `domains`, `networks`, `backups`, and `follow`.
+3. When an S3 bucket is configured, the server backs up existing detected databases before switching containers (`--no-backup` skips).
+4. For a live web app, moin starts the new container alongside the old one, waits for healthcheck or TCP stability, updates `/var/lib/moin/routes/<app>.yml`, waits until `traefik:v3.8.3` confirms the route and active connections drain (up to 10 seconds), then stops and removes the old container.
+5. On build or startup failure, moin removes the broken container and leaves the previous version live.
 
 ## moin cloud
 
-The headless API (`cloud.moin.run`) stores only metadata and hashed tokens, never app data, env vars, SSH keys, backup keys, or alert channels (channels live in memory only): `reports`, `domains`, `outages`, `status_pages`, `heartbeats`, `users`, `sessions`, `logins`, `workspaces`, `subscriptions`, `servers`, `backups`, `counts`.
+The headless `cloud.moin.run` API stores only operational metadata and SHA-256-hashed tokens in SQLite (`reports`, `domains`, `outages`, `users`, `sessions`, `logins`, `workspaces`, `subscriptions`, `servers`, `copies`, `counts`). It never stores app data, env vars, SSH keys, backup keys, or alert channel credentials (alert channels stay in memory only).
 
 ## Server loss
 
-- **Safe:** your git code, encrypted backups in your bucket or `moin cloud`, and outage/report history on `cloud.moin.run`.
-- **Gone:** logs and env vars (keep a copy in your password manager).
-- **Recover:** `moin server add`, `moin app deploy`, `moin backup restore --from <old-server>`. See [When the server is gone](/docs/backups#when-the-server-is-gone).
+- **Safe:** your git repository (including `moin.yml`), encrypted backups in your S3 bucket or `moin cloud` R2, and outage history on `cloud.moin.run`.
+- **Lost:** container logs and `/var/lib/moin/apps/<app>/app.env` (keep env vars in your password manager).
+- **Recovery:** `moin server add`, `moin env set`, `moin app deploy`, and `moin backup restore --from <old-server>`. See [When the server is gone](/docs/backups#when-the-server-is-gone).
 
 ## Server files
 
-Settings live in `/etc/moin`; data lives in `/var/lib/moin`. Traefik sees only `traefik/` and read-only `routes/`. Files marked `secret` are root-only (`0600`). See [Where your secrets live](/docs/security#where-your-secrets-live).
+Configuration lives in `/etc/moin`; runtime state and deploys live in `/var/lib/moin`. `moin-traefik` mounts only `traefik/` and read-only `routes/`. Files marked `secret` are root-only (`0600`). See [Where your secrets live](/docs/security#where-your-secrets-live).
 
 ```text
 /usr/local/bin/moin                       CLI + daemon binary
 /etc/systemd/system/
-├── moin-daemon.service                   daemon service
+├── moin-daemon.service                   background daemon unit
 └── moin-firewall.service                 loads nftables rules at boot
 /etc/moin/
-├── config.yml                            config & firewall state (secret: bucket key, tokens)
-├── backup.key                            secret: server's private backup key
+├── config.yml                            config & firewall state (secret: S3 key, tokens)
+├── backup.key                            secret: server's private age backup key
 └── firewall.nft                          saved nftables rules for boot
 /var/lib/moin/
-├── state.db                              SQLite state: problems, backups/checks, history (backed up hourly when bucket set)
+├── state.db                              SQLite state: alerts, backups/checks, audit history (backed up hourly when S3 set)
 ├── locks/
-│   ├── my-app.lock                       deploy/command lock
-│   └── my-app.restore                    backup/restore lock
-├── bin/railpack-<version>                Railpack binary
+│   ├── my-app.lock                       per-app deploy/command lock
+│   └── my-app.restore                    per-app backup/restore lock
+├── bin/railpack-<version>                verified Railpack binary
 ├── traefik/
-│   └── acme.json                         HTTPS certificates (secret: private keys)
+│   └── acme.json                         Let's Encrypt TLS certificates (secret: private keys)
 ├── routes/
-│   └── my-app.yml                        domains & bcrypt password hash (proxy reads read-only)
+│   └── my-app.yml                        domains, 301 redirects & bcrypt auth (read-only by Traefik)
 └── apps/
-    ├── .tmp/                             staging area for uploads/backups/clones
+    ├── .tmp/                             atomic staging area for uploads, backups, clones
     └── my-app/
-        ├── app.json                      live deploy, images, domains, password hash, follow & preview state
-        ├── app.env                       secret: app env vars
-        ├── deploy.key                    secret: read-only deploy key (follow, preview)
+        ├── app.json                      live deploy, pinned images, domains, password hash, follow state
+        ├── app.env                       secret: app environment variables
+        ├── deploy.key                    secret: read-only SSH deploy key (follow:)
         ├── known_hosts                   pinned git host key
-        ├── undos/<service>/              pre-restore dumps (MySQL, MongoDB, ClickHouse)
-        ├── volumes/                      bind-mounted folders (e.g. ./data)
-        │   └── …/<db>.moin-before-<id>   pre-restore SQLite copy
+        ├── undos/<service>/              pre-restore dumps (MySQL, MariaDB, MongoDB, ClickHouse)
+        ├── volumes/                      persistent bind-mounted directories (e.g. ./data)
+        │   └── …/<db>.moin-before-<id>   pre-restore SQLite undo snapshot
         └── deploys/<n>/
-            ├── src/                      source snapshot
-            ├── .env                      repo .env (if present)
-            ├── base.json                 parsed input compose
-            ├── compose.json              resolved compose that runs
-            ├── deploy.json               origin, result, findings, image pins
+            ├── src/                      committed source snapshot (including moin.yml)
+            ├── .env                      repo .env (if present) and MOIN_COMMIT
+            ├── base.json                 parsed input Compose config
+            ├── compose.json              resolved Compose config executed by Docker
+            ├── deploy.json               origin, detected DBs, image digest pins
             ├── deploy.log                deploy log (last 1 MB)
-            └── railpack-*.json           Railpack plan (if used)
+            ├── generated.json            Compose file moin wrote (without build: compose)
+            └── railpack-*.json           Railpack build plan (if used)
 
 # Managed outside /var/lib/moin:
 /root/.ssh/authorized_keys                team SSH public keys
-/root/.docker/config.json                 secret: private registry logins
+/root/.docker/config.json                 secret: private Docker registry logins
 /var/lib/docker/volumes/                  named Docker volumes (<app>_<volume>)
 ```
 

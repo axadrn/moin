@@ -1,6 +1,6 @@
 services:
   web:
-    image: twinproduction/gatus:${VERSION}
+    image: twinproduction/gatus:${VERSION:-stable}
     expose: ["8080"]
     configs:
       - source: gatus

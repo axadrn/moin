@@ -43,6 +43,7 @@ var (
 
 var things = []Thing{
 	overviewThing,
+	initThing,
 	serverThing,
 	appThing,
 	envThing,
@@ -50,7 +51,6 @@ var things = []Thing{
 	networkThing,
 	passwordThing,
 	followThing,
-	previewThing,
 	catalogThing,
 	backupThing,
 	keyThing,

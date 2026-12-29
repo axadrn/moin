@@ -9,17 +9,14 @@ type DeployStart struct {
 	App        string   `json:"app"`
 	Number     int      `json:"number"`
 	SourceFile string   `json:"-"`
-	Commit     string   `json:"-"`
 	Folder     string   `json:"-"`
+	Tree       string   `json:"-"`
+	Manifest   string   `json:"-"`
 	Message    string   `json:"-"`
-	Catalog    string   `json:"catalog,omitempty"`
 	FromNumber int      `json:"from_number,omitempty"`
-	Image      string   `json:"image,omitempty"`
 	Domains    *Domains `json:"domains,omitempty"`
 	NoBackup   bool     `json:"no_backup,omitempty"`
-	Pull       bool     `json:"pull,omitempty"`
 	Source     string   `json:"-"`
-	ImageName  string   `json:"-"`
 }
 
 type Domains struct {

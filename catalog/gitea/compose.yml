@@ -1,8 +1,8 @@
 services:
   web:
-    image: gitea/gitea:${VERSION}
+    image: gitea/gitea:${VERSION:-latest}
     expose: ["3000"]
     environment:
-      GITEA__database__DB_TYPE: ${GITEA__database__DB_TYPE:-sqlite3}
+      GITEA__database__DB_TYPE: sqlite3
     volumes:
       - ./data:/data

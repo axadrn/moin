@@ -48,22 +48,13 @@ func TestPendingChangesTrackAndCloseQuietly(t *testing.T) {
 			want: pendingState{Kinds: []string{"env"}, Count: 1},
 		},
 		{
-			words: []string{"domain", "add"},
-			lines: []string{
-				terminal.Done("Saved. umami will answer on https://stats.example.com"),
-				terminal.Note("Point the DNS of stats.example.com to prod-01: an A record to 203.0.113.10. The certificate follows by itself."),
-				terminal.Hint("Restart umami to apply:", "moin app restart --app umami --server prod-01"),
-			},
-			want: pendingState{Kinds: []string{"env", "domains"}, Count: 2},
-		},
-		{
 			words: []string{"password", "set"},
 			lines: []string{
 				terminal.Done("Saved. umami will ask every visitor for a password. The user is ada"),
 				terminal.Note("Webhooks and API clients of umami need it too, like https://ada:<password>@umami.example.com."),
 				terminal.Hint("Restart umami to apply:", "moin app restart --app umami --server prod-01"),
 			},
-			want: pendingState{Kinds: []string{"env", "domains", "password"}, Count: 3},
+			want: pendingState{Kinds: []string{"env", "password"}, Count: 2},
 		},
 	}
 
@@ -123,7 +114,7 @@ func TestConfirmRunRespectsCommandTier(t *testing.T) {
 	}
 }
 
-func TestPendingChangesSkipsNoOpAndClearsOnUpdateAndRemove(t *testing.T) {
+func TestPendingChangesSkipsNoOpAndClearsOnDeployAndRemove(t *testing.T) {
 	m := newModel(context.Background(), CLI{})
 	key := appKey{server: "prod-01", app: "umami"}
 
@@ -158,7 +149,7 @@ func TestPendingChangesSkipsNoOpAndClearsOnUpdateAndRemove(t *testing.T) {
 		t.Fatalf("first deploy output must not record pendingChanges: %+v", m.pendingChanges[key])
 	}
 
-	for i, clearWords := range [][]string{{"app", "update"}, {"app", "rm"}} {
+	for i, clearWords := range [][]string{{"app", "deploy"}, {"app", "rm"}} {
 		m.run = &run{
 			id: 10 + i*2,
 			job: &job{
@@ -231,7 +222,7 @@ func TestAskCatalogDedupe(t *testing.T) {
 	if cmd := m.askCatalog(); cmd != nil {
 		t.Fatal("second askCatalog while asking must return nil")
 	}
-	m.gotCatalog(catalogMsg{entries: []state.CatalogEntry{{Name: "umami"}}})
+	m.gotCatalog(catalogMsg{entries: []state.CatalogEntry{{Name: "umami", Category: "Analytics"}}})
 	if m.catalogAsking || !m.catalogLoaded {
 		t.Fatalf("after gotCatalog: asking=%v loaded=%v", m.catalogAsking, m.catalogLoaded)
 	}
@@ -254,17 +245,17 @@ func TestAskCatalogRetriesAfterError(t *testing.T) {
 		t.Fatalf("catalogErr = %q, want network down", m.catalogErr)
 	}
 	var pane strings.Builder
-	for _, row := range m.catalogPane(80) {
+	for _, row := range m.sidePane(80) {
 		pane.WriteString(ansi.Strip(row.text))
 		pane.WriteByte('\n')
 	}
 	if !strings.Contains(pane.String(), "network down") {
-		t.Fatalf("catalogPane must display error instead of loading spinner:\n%s", pane.String())
+		t.Fatalf("catalog sidePane must display error instead of loading spinner:\n%s", pane.String())
 	}
 	if cmd := m.askCatalog(); cmd == nil {
 		t.Fatal("askCatalog after error must retry")
 	}
-	m.gotCatalog(catalogMsg{entries: []state.CatalogEntry{{Name: "umami"}}})
+	m.gotCatalog(catalogMsg{entries: []state.CatalogEntry{{Name: "umami", Category: "Analytics"}}})
 	if !m.catalogLoaded || m.catalogErr != "" {
 		t.Fatalf("after retry success: loaded=%v err=%q", m.catalogLoaded, m.catalogErr)
 	}
@@ -340,22 +331,39 @@ func TestRollbackChoicesExcludesFailedDeploys(t *testing.T) {
 	}
 }
 
-func TestAppSettingsIncludesUpdateForCatalogApps(t *testing.T) {
+func TestAppSettingsAndBackupsOmitDeclarativeDriftActions(t *testing.T) {
 	m := testModel()
-	m.tab = appsTab
-	m.appTab = appSettingsSubTab
+	m.appDomains[m.selected] = &subCache[[]state.DomainView]{
+		loaded: true,
+		value:  []state.DomainView{{Domain: "stats.example.com"}},
+	}
+	m.appSettings[m.selected] = &subCache[state.AppSettings]{
+		loaded: true,
+		value: state.AppSettings{
+			Networks: []state.NetworkView{{Name: "shared"}},
+		},
+	}
 
-	hasUpdate := func() bool {
-		return slices.ContainsFunc(m.appActions(), func(a detailAction) bool {
-			return a.label == "Update" && a.hint == "app update"
-		})
+	m.tab = appsTab
+	m.appTab = appDomainsSubTab
+	if got := m.appActions(); len(got) != 0 {
+		t.Fatalf("Domains sub-tab must not offer imperative actions, got %+v", got)
 	}
-	if hasUpdate() {
-		t.Fatal("non-catalog app must not show Update action in Settings")
+
+	m.appTab = appBackupsSubTab
+	for _, a := range m.appActions() {
+		if strings.Contains(a.hint, "backup files") || strings.Contains(a.hint, "backup set") {
+			t.Fatalf("Backups sub-tab must not offer declarative backup drift action %+v", a)
+		}
 	}
-	m.servers[0].status.Apps[0].Catalog = "umami"
-	if !hasUpdate() {
-		t.Fatal("catalog app must show Update action in Settings")
+
+	m.appTab = appSettingsSubTab
+	for _, a := range m.appActions() {
+		for _, banned := range []string{"app update", "follow add", "follow rm", "network add", "network rm"} {
+			if strings.Contains(a.hint, banned) {
+				t.Fatalf("Settings sub-tab must not offer %q action: %+v", banned, a)
+			}
+		}
 	}
 }
 
@@ -394,39 +402,6 @@ func TestAskServerTopAndHistoryTTL(t *testing.T) {
 	m.serverHistory["prod-01"].asked = time.Now().Add(-factsEvery - time.Second)
 	if cmd := m.askSelectedDetail(); cmd == nil {
 		t.Fatal("askServerHistory after factsEvery TTL must refresh")
-	}
-}
-
-func TestBackupFilesPresetSkipsAskAndOpensReview(t *testing.T) {
-	m := testModel()
-	m.cli.Commands = []runner.Command{
-		{
-			Words: []string{"backup", "files"},
-			Asks:  []runner.Ask{{Question: "Back up app files and volumes? (on or off)", Value: "on"}},
-			Flags: []runner.Flag{
-				{Name: "app", Value: "<app>"},
-				{Name: "server", Value: "<server>"},
-			},
-		},
-	}
-	m.tab = appsTab
-	m.appTab = appBackupsSubTab
-	m.focusDetail = true
-	actions := m.detailActions()
-	idx := slices.IndexFunc(actions, func(a detailAction) bool { return a.label == "Backup files: on" })
-	if idx < 0 {
-		t.Fatalf("missing Backup files: on action in %+v", actions)
-	}
-	m.actionIdx = idx
-	m.pressed("enter")
-	if m.asking == nil {
-		t.Fatal("Backup files: on did not open review overlay")
-	}
-	if _, ok := m.asking.part.(*terminal.Picker); !ok {
-		t.Fatalf("expected review Picker, got %T", m.asking.part)
-	}
-	if !slices.Contains([]string{m.asking.preview}, "moin backup files on --app umami --server prod-01") {
-		t.Fatalf("unexpected preview: %q", m.asking.preview)
 	}
 }
 
@@ -564,71 +539,6 @@ func TestAskSelectedDetailRefreshesCloudOnTick(t *testing.T) {
 	}
 }
 
-func TestLaunchAppSQLWriteTreatsRunAsChange(t *testing.T) {
-	sqlCmd := runner.Command{
-		Words: []string{"app", "sql"},
-		Reads: true,
-		Flags: []runner.Flag{
-			{Name: "app", Value: "<app>"},
-			{Name: "server", Value: "<server>"},
-			{Name: "write"},
-		},
-	}
-
-	m := testModel()
-	m.cli.Binary = "/nonexistent-binary-for-test"
-
-	readJob := &job{
-		command: sqlCmd,
-		words:   []string{"SELECT 1"},
-		flags:   map[string]string{"app": "umami", "server": "prod-01"},
-	}
-	m.launch(readJob)
-	if m.run == nil || !m.run.job.command.Reads || m.run.changes() {
-		t.Fatalf("read app sql should stay Reads=true, got run=%+v", m.run)
-	}
-	m.closeRun()
-
-	writeJob := &job{
-		command: sqlCmd,
-		words:   []string{"DELETE FROM sessions"},
-		flags:   map[string]string{"app": "umami", "server": "prod-01", "write": "true"},
-	}
-	m.launch(writeJob)
-	if m.run == nil {
-		t.Fatal("expected app sql --write to launch")
-	}
-	if m.run.job.command.Reads {
-		t.Fatal("app sql --write must set Reads=false in launch")
-	}
-	if !m.run.changes() {
-		t.Fatal("app sql --write must report changes() == true")
-	}
-	if m.changeRun() != m.run {
-		t.Fatal("changeRun() must return running app sql --write")
-	}
-
-	secondWrite := &job{
-		command: sqlCmd,
-		words:   []string{"UPDATE sessions SET x=1"},
-		flags:   map[string]string{"app": "umami", "server": "prod-01", "write": "true"},
-	}
-	if cmd := m.launch(secondWrite); cmd != nil {
-		t.Fatal("busy guard must block concurrent app sql --write")
-	}
-
-	if cmd := m.quit(); cmd != nil || m.asking == nil {
-		t.Fatalf("quit must prompt while app sql --write runs, cmd=%v asking=%v", cmd, m.asking)
-	}
-	m.asking = nil
-
-	r := m.run
-	m.pressed("esc")
-	if m.run != nil || m.background != r || r.stopped {
-		t.Fatalf("esc on running app sql --write must background without stopping, run=%v bg=%v stopped=%v", m.run, m.background, r.stopped)
-	}
-}
-
 func TestPendingChangesClearWhenDeployChangesOnPoll(t *testing.T) {
 	m := testModel()
 	key := appKey{server: "prod-01", app: "umami"}
@@ -699,11 +609,6 @@ func TestConfirmNeverPassesYesWithoutTarget(t *testing.T) {
 		{
 			name:  "env rm without target",
 			cmd:   runner.Command{Words: []string{"env", "rm"}, Confirm: "simple", HasYes: true, Flags: []runner.Flag{{Name: "app", Value: "<app>"}, {Name: "server", Value: "<server>"}}},
-			flags: map[string]string{"app": "umami", "server": "prod-01"},
-		},
-		{
-			name:  "domain rm without target",
-			cmd:   runner.Command{Words: []string{"domain", "rm"}, Confirm: "simple", HasYes: true, Flags: []runner.Flag{{Name: "app", Value: "<app>"}, {Name: "server", Value: "<server>"}}},
 			flags: map[string]string{"app": "umami", "server": "prod-01"},
 		},
 		{

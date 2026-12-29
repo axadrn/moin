@@ -3,7 +3,10 @@ package protocol
 type Detected struct {
 	Kind           string              `json:"kind"`
 	Builder        string              `json:"builder,omitempty"`
+	Manifest       string              `json:"manifest,omitempty"`
+	File           string              `json:"file,omitempty"`
 	Image          string              `json:"image,omitempty"`
+	Volumes        []string            `json:"volumes,omitempty"`
 	Domains        []string            `json:"domains,omitempty"`
 	ServiceDomains map[string][]string `json:"service_domains,omitempty"`
 	Instant        string              `json:"instant,omitempty"`

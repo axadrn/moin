@@ -118,7 +118,7 @@ esac
 	}
 }
 
-func TestUninstallRemovesDeployKeyWhenPreviewsActive(t *testing.T) {
+func TestUninstallRemovesDeployKey(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.yml")
 	t.Setenv("MOIN_CONFIG", config)
 	if err := os.WriteFile(config, []byte("name: my-server\n"), 0o600); err != nil {
@@ -128,8 +128,7 @@ func TestUninstallRemovesDeployKeyWhenPreviewsActive(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	if err := writeState(a.appFile("shop"), App{
-		Follow:  &Follow{Repo: "https://github.com/acme/shop", Branch: "main"},
-		Preview: &Preview{Repo: "https://github.com/acme/shop", Domain: "preview.example.com", Base: "main"},
+		Follow: &Follow{Repo: "https://github.com/acme/shop", Branch: "main"},
 	}); err != nil {
 		t.Fatal(err)
 	}

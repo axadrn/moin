@@ -1,19 +1,19 @@
 services:
   web:
-    image: healthchecks/healthchecks:${VERSION}
+    image: healthchecks/healthchecks:${VERSION:-latest}
     expose: ["8000"]
     environment:
       SITE_ROOT: ${APP_URL}
       SECRET_KEY: ${SECRET_KEY}
       DEBUG: "False"
-      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-*}"
-      DB: ${DB:-postgres}
-      DB_HOST: ${DB_HOST:-db}
-      DB_PORT: "${DB_PORT:-5432}"
-      DB_NAME: ${DB_NAME:-healthchecks}
-      DB_USER: ${DB_USER:-healthchecks}
+      ALLOWED_HOSTS: "*"
+      DB: postgres
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: healthchecks
+      DB_USER: healthchecks
       DB_PASSWORD: ${DB_PASSWORD}
-      REGISTRATION_OPEN: "${REGISTRATION_OPEN:-True}"
+      REGISTRATION_OPEN: "${REGISTRATION_OPEN:-False}"
     depends_on:
       db:
         condition: service_healthy
@@ -25,8 +25,8 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-healthchecks}
+      POSTGRES_USER: healthchecks
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:-healthchecks}
+      POSTGRES_DB: healthchecks
     volumes:
       - ./data/postgres:/var/lib/postgresql/data

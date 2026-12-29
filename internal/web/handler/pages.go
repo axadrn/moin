@@ -434,7 +434,6 @@ func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 			ActiveRun: h.runner.ActiveChange(),
 		},
 		Entries: entries,
-		Servers: h.status.ServerNames(),
 		Error:   errText,
 	}))
 }
@@ -442,7 +441,6 @@ func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Cloud(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "1"
 	selected := r.URL.Query().Get("server")
-	view := ui.NormalizeCloudView(r.URL.Query().Get("view"))
 	props := ui.CloudPageProps{
 		PageProps: ui.PageProps{
 			Tab:       "Cloud",
@@ -451,8 +449,7 @@ func (h *Handler) Cloud(w http.ResponseWriter, r *http.Request) {
 			ActiveRun: h.runner.ActiveChange(),
 		},
 		Selected:   selected,
-		View:       view,
-		RefreshURL: "/partials/cloud" + partialQuery("server", selected, "view", view),
+		RefreshURL: "/partials/cloud" + partialQuery("server", selected),
 	}
 	if !force {
 		if cloud, ok := h.status.CachedCloud(); ok {
@@ -462,7 +459,7 @@ func (h *Handler) Cloud(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	props.Loading = true
-	props.LazyURL = "/partials/cloud" + partialQuery("server", selected, "view", view, "refresh", refreshParam(force))
+	props.LazyURL = "/partials/cloud" + partialQuery("server", selected, "refresh", refreshParam(force))
 	render(w, r, ui.CloudPage(props))
 }
 
@@ -470,8 +467,7 @@ func (h *Handler) CloudPartial(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "1"
 	cloud := h.status.Cloud(r.Context(), force)
 	selected := r.URL.Query().Get("server")
-	view := ui.NormalizeCloudView(r.URL.Query().Get("view"))
-	render(w, r, ui.CloudContent(cloud, selected, view))
+	render(w, r, ui.CloudContent(cloud, selected))
 }
 
 func (h *Handler) CatalogLogo(w http.ResponseWriter, r *http.Request) {

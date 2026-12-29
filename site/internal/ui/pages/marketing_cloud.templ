@@ -15,32 +15,22 @@ type cloudTool struct {
 }
 
 var homeFreeFeatures = []string{
-	"Updates without going offline",
-	"Preview links for Git branches",
-	"Encrypted backups, tested daily",
-	"Automatic HTTPS and firewall",
-	"Alerts when something breaks",
-	"Terminal, web page or AI",
+	"Zero-downtime deploys and 1-command rollback",
+	"Declarative " + build.Name + ".yml in Git",
+	"Encrypted S3 backups, test-restored daily",
+	"Isolated Traefik HTTPS and nftables firewall",
+	"CLI with --json, 5-tab TUI, and local web UI",
+	"Apache-2.0 open source, zero lock-in",
 }
 
 var homeCloudTools = []cloudTool{
 	{
-		Feature: "Checks every minute. Tells you when it's down.",
+		Feature: "External offline & 1-minute uptime alerts.",
 		Tool:    "UptimeRobot",
 		USD:     12,
 	},
 	{
-		Feature: "Public status pages",
-		Tool:    "Statuspage",
-		USD:     29,
-	},
-	{
-		Feature: "Alerts when a nightly job did not run",
-		Tool:    "Healthchecks.io",
-		USD:     20,
-	},
-	{
-		Feature: fmt.Sprintf("%d GB locked database backups", model.CloudBackupGB),
+		Feature: fmt.Sprintf("%d GB un-deletable R2 backups, locked %d days.", model.CloudBackupGB, model.CloudLockDays),
 		Tool:    "SnapShooter",
 		USD:     19,
 	},
@@ -50,7 +40,7 @@ templ HomePricing() {
 	<section id="pricing" class="moin-band">
 		@components.BandHead(components.BandHeadProps{
 			Title: fmt.Sprintf("Free to deploy. $%d a year to sleep well.", model.CloudYearlyUSD),
-			Line:  "Free and open source on your own servers. Add 24/7 checks and locked backups anytime.",
+			Line:  "Open source on your own Linux VPS. Add external alerts and locked backups anytime.",
 		})
 		<div class="moin-pricing">
 			@pricingFree()
@@ -65,21 +55,29 @@ templ pricingFree() {
 		<div class="moin-pricing-lead">
 			<div class="moin-row" data-between data-gap="2">
 				<h3 class="moin-heading">{ build.Name }</h3>
-				<span class="moin-pricing-tag">Open source</span>
+				<span class="moin-pricing-tag">Open source · Apache-2.0</span>
 			</div>
-			<div class="moin-row" data-baseline data-gap="2">
-				<span class="moin-statement moin-digits">$0</span>
-				<span class="moin-text moin-muted">forever</span>
+			<div class="moin-pricing-bar" aria-hidden="true">
+				<span class="moin-small moin-muted">Self-hosted on your own Linux VPS</span>
 			</div>
-			<p class="moin-text moin-muted">Use instead of Heroku, Coolify, Dokploy or Kamal.</p>
-			<div class="moin-pricing-cta">
-				@components.Button(components.ButtonProps{Href: "/docs/getting-started"}) {
-					{ fmt.Sprintf("Install %s for free", build.Name) }
-				}
+			<div class="moin-pricing-price">
+				<div class="moin-row" data-baseline data-gap="2">
+					<span class="moin-statement moin-digits">$0</span>
+					<span class="moin-text moin-muted">/ forever</span>
+				</div>
+				<p class="moin-small moin-muted">Use instead of Coolify, Dokploy, or Kamal.</p>
+			</div>
+			<div class="moin-pricing-foot">
+				<div class="moin-pricing-cta">
+					@components.Button(components.ButtonProps{Href: "/docs/getting-started"}) {
+						{ fmt.Sprintf("Install %s for free", build.Name) }
+					}
+				</div>
+				<p class="moin-small moin-muted">No account. No card. Pay only for your VPS.</p>
 			</div>
 		</div>
 		<div class="moin-pricing-body">
-			<ul class="moin-pricing-free-grid">
+			<ul class="moin-pricing-list">
 				for _, item := range homeFreeFeatures {
 					<li class="moin-pricing-check moin-text">
 						@components.Icon("check")
@@ -87,7 +85,6 @@ templ pricingFree() {
 					</li>
 				}
 			</ul>
-			<p class="moin-small moin-muted">No account. No card. You only pay for your own server, from about $5 a month.</p>
 		</div>
 	</div>
 }
@@ -97,6 +94,7 @@ templ pricingCloud() {
 		<div class="moin-pricing-lead">
 			<div class="moin-row" data-between data-gap="2">
 				<h3 class="moin-heading">{ build.Name } cloud</h3>
+				<span class="moin-pricing-tag">Optional</span>
 			</div>
 			<div class="moin-pricing-toggle" role="radiogroup" aria-label="Billing interval">
 				<input type="radio" name="pricing-billing" id="pricing-yearly" class="moin-sr-only" checked/>
@@ -114,14 +112,14 @@ templ pricingCloud() {
 					<span class="moin-statement moin-digits">{ fmt.Sprintf("$%d", model.CloudYearlyUSD) }</span>
 					<span class="moin-text moin-muted">/ year</span>
 				</div>
-				<p class="moin-small moin-muted moin-digits">{ fmt.Sprintf("about %s a month", model.CloudMonthlyEquiv()) }</p>
+				<p class="moin-small moin-muted moin-digits">{ fmt.Sprintf("about %s a month · all your servers", model.CloudMonthlyEquiv()) }</p>
 			</div>
 			<div class="moin-pricing-price moin-pricing-monthly">
 				<div class="moin-row" data-baseline data-gap="2">
 					<span class="moin-statement moin-digits">{ fmt.Sprintf("$%d", model.CloudMonthlyUSD) }</span>
 					<span class="moin-text moin-muted">/ month</span>
 				</div>
-				<p class="moin-small moin-muted moin-digits">{ fmt.Sprintf("$%d a year", model.CloudYearlyRegularUSD()) }</p>
+				<p class="moin-small moin-muted moin-digits">{ fmt.Sprintf("$%d a year · all your servers", model.CloudYearlyRegularUSD()) }</p>
 			</div>
 			<div class="moin-pricing-foot">
 				<div class="moin-pricing-cta">
@@ -129,12 +127,12 @@ templ pricingCloud() {
 						{ fmt.Sprintf("Try free for %d days", model.CloudTrialDays) }
 					}
 				</div>
-				<p class="moin-small moin-muted">For businesses. No card. 5 GB in the trial. Join early and keep your price.</p>
+				<p class="moin-small moin-muted">No card. 5 GB in trial. 50 GB paid.</p>
 			</div>
 		</div>
 		<div class="moin-pricing-body">
 			<div class="moin-stack" data-gap="4">
-				<p class="moin-small moin-muted">{ fmt.Sprintf("Everything in %s, plus this for all your servers:", build.Name) }</p>
+				<p class="moin-small moin-muted">{ fmt.Sprintf("Everything in %s, plus:", build.Name) }</p>
 				<ul class="moin-pricing-rows">
 					for _, tool := range homeCloudTools {
 						<li class="moin-pricing-row">
@@ -147,7 +145,7 @@ templ pricingCloud() {
 			</div>
 			<div class="moin-pricing-totals">
 				<div class="moin-pricing-total moin-small moin-muted">
-					<span>4 tools separately</span>
+					<span>{ fmt.Sprintf("%d tools separately", len(homeCloudTools)) }</span>
 					<s class="moin-digits">{ fmt.Sprintf("$%d / month", model.CloudReplacesUSD) }</s>
 				</div>
 				<div class="moin-pricing-total moin-text moin-strong">

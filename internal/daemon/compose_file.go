@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/axadrn/moin/protocol"
 	"gopkg.in/yaml.v3"
 )
 
@@ -48,12 +49,12 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 		service, _ := item.(map[string]any)
 		baseService, _ := baseServices[name].(map[string]any)
 		image, _ := service["image"].(string)
-		if tag, _ := baseService["image"].(string); tag != "" && image != detected.Image && isPinnedImage(app, image) {
+		if tag, _ := baseService["image"].(string); tag != "" && isPinnedImage(app, image) {
 			service["image"] = tag
 		}
-		buildAgain(app, name, service, baseService, detected.Kind == "railpack")
+		buildAgain(app, name, service, baseService, detected.Kind == protocol.BuildRailpack)
 	}
-	if detected.Kind == "railpack" {
+	if detected.Kind == protocol.BuildRailpack {
 		delete(config, "secrets")
 	}
 	detected.Instant = ""

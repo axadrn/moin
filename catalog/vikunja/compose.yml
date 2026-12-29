@@ -1,13 +1,14 @@
 services:
   web:
-    image: vikunja/vikunja:${VERSION}
+    image: vikunja/vikunja:${VERSION:-latest}
     expose: ["3456"]
     user: "0"
     environment:
+      VIKUNJA_SERVICE_PUBLICURL: ${APP_URL}
       VIKUNJA_SERVICE_SECRET: ${SECRET}
-      VIKUNJA_CORS_ENABLE: "${VIKUNJA_CORS_ENABLE:-false}"
-      VIKUNJA_DATABASE_TYPE: ${VIKUNJA_DATABASE_TYPE:-sqlite}
-      VIKUNJA_DATABASE_PATH: ${VIKUNJA_DATABASE_PATH:-/db/vikunja.db}
+      VIKUNJA_SERVICE_ENABLEREGISTRATION: "${VIKUNJA_SERVICE_ENABLEREGISTRATION:-true}"
+      VIKUNJA_DATABASE_TYPE: sqlite
+      VIKUNJA_DATABASE_PATH: /db/vikunja.db
     volumes:
       - ./data/db:/db
       - ./data/files:/app/vikunja/files

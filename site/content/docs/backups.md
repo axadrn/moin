@@ -1,240 +1,209 @@
 ---
 title: "Backups"
 nav: "Backups"
-description: "Databases and app files. Locked before upload. Restored and read every day."
+description: "Encrypted database and file backups to your own S3 bucket, test-restored every day."
 group: "Docs"
-order: 4
+order: 5
 ---
 
-A backup you never tested is only a hope. Every day moin restores one into an empty database and reads it before it leaves your server.
+moin backs up every database on its own. Once a day it restores the newest backup into an empty container and reads it, so you know that it works before you need it.
 
 ```text
-┌───────────┐  ┌───────────┐  ┌──────────┐  ┌─────────────┐
-│ Databases │─▶│ Lock with │─▶│ Test     │─▶│ Bucket or   │
-│ (default) │  │ your key  │  │ restore  │  │ moin cloud  │
-└───────────┘  └───────────┘  └──────────┘  └─────────────┘
-┌───────────┐  ┌───────────┐  ┌──────────┐  ┌─────────────┐
-│ App files │─▶│ Lock with │─▶│ Check    │─▶│ Your bucket │
-│ (opt-in)  │  │ your key  │  │ archive  │  │ only        │
-└───────────┘  └───────────┘  └──────────┘  └─────────────┘
+┌───────────────────┐  ┌──────────────┐  ┌──────────────────┐  ┌──────────────────┐
+│ Databases         │─▶│ Encrypt with │─▶│ Daily throwaway  │─▶│ Your S3 bucket   │
+│ (auto-detected)   │  │ age (PQ)     │  │ container test   │  │ or moin cloud R2 │
+└───────────────────┘  └──────────────┘  └──────────────────┘  └──────────────────┘
+┌───────────────────┐  ┌──────────────┐  ┌──────────────────┐  ┌──────────────────┐
+│ App files         │─▶│ Encrypt with │─▶│ Daily archive    │─▶│ Your S3 bucket   │
+│ (files: true)     │  │ age (PQ)     │  │ integrity read   │  │ only             │
+└───────────────────┘  └──────────────┘  └──────────────────┘  └──────────────────┘
 ```
 
-## The bucket
+## S3 bucket
 
-A bucket is S3 storage you rent (Cloudflare R2, AWS S3, Backblaze B2, Hetzner, or MinIO). Backups go straight from your server to your bucket.
+Connect any S3-compatible bucket (Cloudflare R2, AWS S3, Backblaze B2, Hetzner Object Storage, or MinIO). Backups upload straight from your Linux VPS to your bucket.
 
 ```bash
-moin backup set --server my-server --bucket backups
+moin backup set --server prod-1 --bucket my-backups
 ```
 
-moin asks for the endpoint, access key, and secret key without saving them in shell history, tests the bucket, checks whether it is [locked](#lock-your-bucket), and shows your backup key once if the server has none yet.
+moin prompts for the S3 endpoint, access key, and secret key without storing them in shell history, tests write access, checks whether Object Lock is active ([Lock your bucket](#lock-your-bucket)), and generates your post-quantum `age` backup key if the server has none yet.
 
-In scripts, pass the secret on stdin with an existing public key:
+In scripts, pass the secret key on stdin alongside an existing public key:
 
 ```bash
-echo "$SECRET_KEY" | moin backup set --server my-server --endpoint https://s3.example.com --bucket backups --access-key <access-key> --public-key age1pq1…
+echo "$SECRET_KEY" | moin backup set --server prod-1 \
+  --endpoint https://<account>.r2.cloudflarestorage.com \
+  --region auto \
+  --bucket my-backups \
+  --access-key "$ACCESS_KEY" \
+  --public-key age1pq1…
 ```
 
-Optional flags: `--region` (default `us-east-1`) and `--path` (folder prefix). Omit `--endpoint` for AWS S3. Credentials live root-only in `/etc/moin/config.yml`.
+Omit `--endpoint` for AWS S3 (`--region` defaults to `us-east-1`; optional `--path` sets a folder prefix). Credentials are stored root-only (`0600`) in `/etc/moin/config.yml`.
 
-No bucket, or want a second backup your server can't delete? Connect [moin cloud](/docs/cloud#a-backup-your-server-cant-delete):
+Want locked off-site database backups without configuring your own S3 bucket, or as a second un-deletable copy? Connect [moin cloud](/docs/cloud#a-backup-your-server-cant-delete):
 
 ```bash
-moin cloud connect --server my-server
-moin backup set --server my-server --new-key
+moin cloud connect --server prod-1
+moin backup set --server prod-1 --new-key
 ```
 
-Without a bucket or moin cloud, nothing is backed up and moin flags every database app with `!`.
+Without an S3 bucket or `moin cloud`, nothing is backed up and moin flags every database app with `!`.
 
 ### How often
 
-Default is every `1h`, kept for `7d`. The 3 newest backups and the last checked backup always stay.
+`moin.yml` says how often and how long. The 3 newest backups and the last verified one always stay:
 
-```bash
-moin backup set --app my-app --server my-server --every 15m --keep 30d
+```yaml
+backups: 15m   # hourly, daily, off, or a span >= 5m (e.g. 15m, 6h)
+keep: 30d      # retention >= 1d (e.g. 7d, 30d)
+files: true    # opt-in app files & volumes to your S3 bucket
 ```
 
-`--every` accepts at least `5m` (`15m`, `1h`, `1d`) and `--keep` accepts at least `1d` (`7d`, `30d`). Changes apply within a minute with no restart.
-
-## App files
-
-Databases back up by default. Uploaded files, assets, and named Docker volumes are opt-in per app:
-
-```bash
-moin backup files on --app my-app --server my-server
-moin backup files off --app my-app --server my-server
-```
-
-Restore app files the same way as a database, using `--db files`:
-
-```bash
-moin backup restore --app my-app --server my-server --db files --to <backup>
-```
-
-- **Saved:** bind-mounted folders inside the app (like `./uploads`) and named Docker volumes on app services.
-- **Skipped:** database service volumes, SQLite files (`.db`, `-wal`, `-shm`, `-journal`), `:ro` mounts, `tmpfs`, single-file mounts, host folders outside the app (`mounts:`), and escaping symlinks.
-- **Where & checked:** goes to your bucket only (never moin cloud) as `.tar.gz.age` on your app's schedule, verified daily by opening the archive and reading every entry.
-
-Restoring app files empties those folders and volumes first (leaving SQLite files untouched and saving an undo copy).
+`backups: off` stops scheduled backups and the backup before each deploy. Backups already in the bucket stay.
 
 ## Databases
 
-### What moin backs up
+A database must be on a [volume](/docs/apps#volumes) first. The volume keeps it through a deploy. The backup keeps it when the server is gone.
 
-moin finds databases in your apps automatically with no extra config:
+### How moin detects databases
 
-- **SQLite:** `.db` files in mounted folders like `./data`
-- **Postgres:** `postgres`, `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb`, `bitnami/postgresql`
-- **MySQL / MariaDB:** `mysql`, `mariadb`, `bitnami/mysql`, `bitnami/mariadb` (with `MYSQL_DATABASE` or `MARIADB_DATABASE`)
-- **MongoDB:** `mongo`, `bitnami/mongodb`
-- **ClickHouse:** `clickhouse/clickhouse-server`, `clickhouse`, `bitnami/clickhouse`
+You configure nothing. moin follows two rules:
 
-Redis and Valkey aren't backed up. With a bucket, moin also backs up its own `state.db` history every hour under `<path>/<server>/_state/backups/` for 7 days (keeping the 3 newest).
+1. **Compose image allowlist:** Any service in `compose.yml` running an official image for **PostgreSQL**, **MySQL**, **MariaDB**, **MongoDB**, or **ClickHouse** is automatically backed up using its native dump tool inside the container.
+2. **100-byte SQLite header check:** moin scans every volume of the app and checks the first 100 bytes of each file for the SQLite header. The file name does not matter.
 
-Paste a snippet into `compose.yml`, set passwords with `moin env set`, and deploy. Always pin the major version (like `postgres:17`), never `latest`.
+### Supported engines
+
+| Engine | Detected images / files | Native dump tool | Notes |
+| --- | --- | --- | --- |
+| **PostgreSQL** | `postgres`, `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb*`, `bitnami/postgresql` | `pg_dump -Fc` | Pin major version (e.g. `postgres:17`); daily restore checks require Postgres 10+ |
+| **SQLite** | Any regular file matching the 100-byte `"SQLite format 3"` header in a mounted volume | `VACUUM INTO` + gzip | Put the folder of the database in `volumes` |
+| **MySQL / MariaDB** | `mysql`, `mariadb`, `bitnami/mysql`, `bitnami/mariadb` | `mysqldump` / `mariadb-dump` + gzip | Requires `MYSQL_DATABASE` or `MARIADB_DATABASE` and root password env var |
+| **MongoDB** | `mongo`, `bitnami/mongodb` | `mongodump --archive --gzip` | Dumps all databases; replica sets automatically add `--oplog` |
+| **ClickHouse** | `clickhouse`, `clickhouse/clickhouse-server`, `bitnami/clickhouse` | `BACKUP ALL` zip | `ReplicatedMergeTree` restore checks run an embedded Keeper |
+
+Redis and Valkey caches are not backed up. When an S3 bucket is configured, moin also backs up its own `/var/lib/moin/state.db` audit history every hour under `<path>/<server>/_state/backups/` (kept 7 days, minimum 3 copies).
+
+## App files
+
+Databases back up automatically. To back up uploaded files, media, and non-database Docker volumes for an app, set `files: true` in `moin.yml` and deploy:
 
 ```yaml
-services:
-  web:
-    build: .
-    environment:
-      DATABASE_URL: postgres://app:${DB_PASSWORD}@db:5432/app
-    depends_on: [db]
-  db:
-    image: postgres:17
-    environment:
-      POSTGRES_USER: app
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: app
-    volumes:
-      - db:/var/lib/postgresql/data
-volumes:
-  db:
+files: true
 ```
 
-| Engine | Pinned image | Env vars | Volume | Notes |
-| --- | --- | --- | --- | --- |
-| SQLite | none | none | `./data:/data` | Found automatically in mounted folders |
-| MySQL / MariaDB | `mysql:8` or `mariadb:11` | `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` (`MARIADB_*` also works) | `/var/lib/mysql` | Set root password with `moin env set` too |
-| MongoDB | `mongo:8` | `MONGO_INITDB_ROOT_USERNAME`, `MONGO_INITDB_ROOT_PASSWORD` | `/data/db` | Backs up all DBs; replica sets add `--oplog` for point-in-time dumps |
-| ClickHouse | `clickhouse/clickhouse-server:25.8` | `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DB` | `/var/lib/clickhouse` | HTTP on `db:8123`; `ReplicatedMergeTree` checks run an embedded Keeper |
+Restore app files with `--db files`:
+
+```bash
+moin backup restore --app ghost --server prod-1 --db files --to <backup>
+```
+
+- **Included:** bind-mounted directories inside the app (like `./uploads` or `./data/content`) and named Docker volumes on app services.
+- **Excluded:** database service volumes, SQLite files (`.db`, `-wal`, `-shm`, `-journal`, backed up separately via `VACUUM INTO`), `:ro` mounts, `tmpfs`, single-file mounts, host folders in `mounts:`, and escaping symlinks.
+- **Storage & check:** uploaded to your S3 bucket only (never `moin cloud`) as `.tar.gz.age` on your app's schedule, verified daily by decrypting and reading every tar entry. Restoring clears target folders/volumes first while leaving SQLite files untouched and saving an undo copy.
 
 ## Restore
 
 ```bash
-moin backup restore --app my-app --server my-server --to 20261127T130000Z-482913
+moin backup restore --app shop --server prod-1 --to 20261127T130000Z-482913
 ```
 
-`--to` takes a backup ID, a UTC time (`2026-11-27T14:07`), `undo-…`, or `before-sql`. Omit it in a terminal to pick from a list. Use `--db <name>` when an app has multiple databases (`--db files` for app files) and `--yes` in scripts.
+`--to` accepts a backup ID, a UTC timestamp (`2026-11-27T14:07`), or an `undo-…` ID. Omit `--to` in a terminal to pick interactively. Pass `--db <name>` when an app has multiple databases (`--db files` for app files), and `--yes` in scripts.
 
-SQLite and Postgres build beside the live database and switch in one step. MySQL, MariaDB, MongoDB, and ClickHouse stop the app briefly, save an undo copy, and reload. If a restore fails or the server crashes mid-restore, moin puts your old data back.
+SQLite and PostgreSQL restore into a staging target beside the live database and switch atomically. MySQL, MariaDB, MongoDB, and ClickHouse pause the app briefly, save an undo copy, and reload. If a restore fails or the server crashes mid-restore, moin restores your previous data automatically.
 
 ### Undo a restore
 
-Every restore saves the old data as `undo-…` on the server for your `--keep` window:
+Every restore writes an `undo-…` snapshot on the server retained for your `keep:` window:
 
 ```bash
-moin backup restore --app my-app --server my-server --to undo-20261127T150000Z-382601
+moin backup restore --app shop --server prod-1 --to undo-20261127T150000Z-382601
 ```
 
 ### Download a backup
 
 ```bash
-moin backup download --app my-app --server my-server --backup 20261127T140000Z-118204
+moin backup download --app shop --server prod-1 --backup 20261127T140000Z-118204
 ```
 
-Streams over SSH and decrypts on your laptop so your key never leaves it. Optional: `--db <name>`, `--out file` (or `--out -`), and `--key-file`.
+Streams the encrypted archive over SSH and decrypts on your computer so your private `age` key never touches the server. Optional flags: `--db <name>`, `--out <file|->`, and `--key-file`.
 
 ### When the server is gone
 
-Set your app's env vars, deploy on a fresh server, connect the same bucket (or moin cloud), and restore with `--from <old-server>`:
+Add a fresh VPS, set the env vars, deploy, attach the same S3 bucket (or `moin cloud`), and restore with `--from <old-server>`. First write `server: prod-2` into `moin.yml` and commit it:
 
 ```bash
-moin server add root@198.51.100.4 --name new
-cd my-app
-moin env set --file .env --app my-app --server new
-moin app deploy --app my-app --server new
-moin backup set --server new --bucket backups --public-key age1pq1…
-moin backup --app my-app --server new --from my-server
-moin backup restore --app my-app --server new --from my-server --to <backup>
+moin server add root@198.51.100.4 --name prod-2
+moin env set --file prod.env --app shop --server prod-2
+moin app deploy
+moin backup set --server prod-2 --bucket my-backups --public-key age1pq1…
+moin backup --app shop --server prod-2 --from prod-1
+moin backup restore --app shop --server prod-2 --from prod-1 --to <backup>
 ```
 
-Skip `moin env set` if your app uses no env vars (or paste them from your password manager with `--file -`). moin asks for your backup key (`--key-file key.txt` or `--key-file -` in scripts).
+moin prompts for your private `age` backup key (or pass `--key-file key.txt` / `--key-file -` in scripts).
+
+If you added more databases to the same PostgreSQL service by hand, create them empty on the new server first. moin lists only databases that exist there.
 
 ## Lock your bucket
 
-If someone breaks into your server, they get its bucket key. Object Lock in Compliance mode stops them (and you) from deleting or overwriting backups until the lock expires.
+If an attacker compromises your VPS, they get the S3 credentials in `/etc/moin/config.yml`. S3 Object Lock in Compliance mode prevents even root (or you) from deleting or overwriting backups before the lock expires.
 
-Lock for your `--keep` window (7 days by default). moin checks automatically with a tiny `moin-lock-check` file and prints `✓ Locked` or `! Not locked`.
+Set the lock duration to match your `keep:` window (7 days by default). moin tests lock enforcement using a tiny `moin-lock-check` object and prints `✓ Locked` or `! Not locked` in `moin backup --server prod-1`.
 
 - **Cloudflare R2:** Bucket → Settings → Bucket lock rules → add a rule with an empty prefix for 7 days.
-- **AWS S3 / Backblaze B2:** enable Object Lock on bucket creation, set Compliance to 7 days, and expire noncurrent versions after 1 day.
-- **MinIO:** `mc mb --with-lock local/backups && mc retention set --default compliance 7d local/backups`
-
-Verify with `moin backup --server my-server`.
+- **AWS S3 / Backblaze B2:** enable Object Lock at bucket creation, set Compliance retention to 7 days, and expire noncurrent versions after 1 day.
+- **Hetzner Object Storage / MinIO:** enable Object Lock with a 7-day Compliance default retention rule (`mc mb --with-lock local/backups && mc retention set --default compliance 7d local/backups`).
 
 ## Your backup key
 
-When you run `moin backup set --bucket`, moin shows your key once (if the server has none yet), asks you to paste it back, and decrypts a fresh backup on your laptop to prove it works. Save it in your password manager.
+When you run `moin backup set --bucket`, moin generates a backup key on your computer, displays it once, asks you to paste it back, and decrypts a backup locally to verify it. Store it in your password manager.
 
-- **Test later:** `moin backup confirm --server my-server` (or `--key-file key.txt` / `--key-file -`).
-- **Rotate:** `moin backup set --server my-server --new-key` (old backups still need the old key).
-- **Reuse across servers:** pass `--public-key age1pq1…`. Your private key travels only over stdin when restoring and is never written to the server.
+- **Verify later:** `moin backup confirm --server prod-1` (supports `--key-file key.txt` or `--key-file -`).
+- **Rotate:** `moin backup set --server prod-1 --new-key` (older backups still require the older key).
+- **Share across servers:** pass `--public-key age1pq1…`. Your private key only streams over stdin during cross-server restores and is never written to the server.
 
 ### Encryption
 
-Every backup is encrypted before leaving your server with [age](https://age-encryption.org) post-quantum hybrid keys (ChaCha20-Poly1305, sealed with ML-KEM-768 and X25519).
+Every backup is encrypted on the server before upload using [age](https://age-encryption.org) post-quantum hybrid encryption (ChaCha20-Poly1305 sealed with ML-KEM-768 + X25519).
 
-Two keys open each backup: the server's key (`/etc/moin/backup.key`, root-only) for daily checks and same-server restores, and your key (`AGE-SECRET-KEY-PQ-1…`), whose public half (`age1pq1…`) lives on the server. If you lose both the server and your key, nobody can open the backups. See [What moin encrypts](/docs/security#what-moin-encrypts-and-with-what).
+Each backup is sealed to two recipients: the server's key (`/etc/moin/backup.key`, root-only) for daily restore checks and same-server restores, and your key (`AGE-SECRET-KEY-PQ-1…`), whose public half (`age1pq1…`) lives in `/etc/moin/config.yml`. Losing both the server and your private key makes backups permanently unreadable. See [What moin encrypts](/docs/security#what-moin-encrypts-and-with-what).
 
-## See your backups
+## Daily restore checks
 
 ```bash
-moin backup --app my-app --server my-server
+moin backup --app shop --server prod-1
 ```
 
-Shows where backups live (bucket, moin cloud, or both), lock status, key status, the newest 10 backups (`--json` lists all), the last 10 restore checks, and which backup is `✓ checked`. Run `moin backup` alone to check every app on every server.
+Shows storage destinations, Object Lock status, backup key status, the 10 newest backups (`--json` lists all), the last 10 daily restore checks, and which backup is `✓ checked`.
 
-### The daily check
-
-moin restores the first backup of each day into an empty throwaway container (same image, no network, no live data, no secrets) and reads every page or row before uploading. Postgres checks need Postgres 10+.
-
-If the check fails, the backup isn't uploaded: you get an alert, moin marks `! today's backup is not proven`, and it retries every hour until one passes.
+Once a day, `moin-daemon` restores the newest backup into a fresh, isolated throwaway container (same database image, no network, no live volumes, no app secrets) and reads every page or table before uploading. If the restore check fails, the broken backup is not uploaded, an alert fires, moin marks `! today's backup is not proven`, and it retries hourly until a check passes.
 
 ## Under the hood
 
-### How a backup is made
-
 ```text
 SQLite      VACUUM INTO temp ─▶ gzip ─▶ age
-Postgres    pg_dump -Fc ─▶ age
+PostgreSQL  pg_dump -Fc ─▶ age
 MySQL       mysqldump / mariadb-dump ─▶ gzip ─▶ age
 MongoDB     mongodump --archive --gzip ─▶ age
-ClickHouse  BACKUP zip ─▶ age
+ClickHouse  BACKUP ALL zip ─▶ age
 App files   tar ─▶ gzip ─▶ age
-
-First backup each day:
-  restore & read in empty container ─▶ bucket / moin cloud
 ```
 
-Database passwords never leave their container; dumps run inside the container. Take a manual backup anytime:
-
-```bash
-moin backup add --app my-app --server my-server
-```
-
-When your server has a bucket, each later deploy backs up your databases first (`--no-backup` skips it). moin checks free disk space before starting backups, checks, or restores.
+Database credentials never leave their container; dumps execute via `docker exec`. Trigger an on-demand backup anytime with `moin backup add --app shop --server prod-1`. Existing apps also back up automatically before each deploy (`--no-backup` skips). moin verifies free disk space before every backup, restore check, and restore.
 
 ### Your backups without moin
 
-Backups live at `<path>/<server>/<app>/<database>/backups/` in your bucket. Open any backup with age 1.3+:
+Backups live at `<path>/<server>/<app>/<database>/backups/` in your S3 bucket. Decrypt any file independently with `age` 1.3+:
 
 ```bash
-age -d -i key.txt <id>.db.gz.age | gunzip > my-app.db
-age -d -i key.txt <id>.dump.age > my-app.dump
-age -d -i key.txt <id>.sql.gz.age | gunzip > my-app.sql
-age -d -i key.txt <id>.archive.gz.age > my-app.archive.gz
-age -d -i key.txt <id>.zip.age > my-app.zip
+age -d -i key.txt <id>.db.gz.age | gunzip > app.db
+age -d -i key.txt <id>.dump.age > app.dump
+age -d -i key.txt <id>.sql.gz.age | gunzip > app.sql
+age -d -i key.txt <id>.archive.gz.age > app.archive.gz
+age -d -i key.txt <id>.zip.age > app.zip
 age -d -i key.txt <id>.tar.gz.age | tar -xz
-age -d -i key.txt <id>.sqlite.gz.age | gunzip > state.db   # server history in _state/backups/
+age -d -i key.txt <id>.sqlite.gz.age | gunzip > state.db   # server audit history in _state/backups/
 ```

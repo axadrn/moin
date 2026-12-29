@@ -39,7 +39,7 @@ func TestMissingValuesStopWithoutATerminal(t *testing.T) {
 	for _, args := range [][]string{
 		{"server", "add"},
 		{"key", "rm", "--server", "web-1"},
-		{"domain", "add", "--app", "shop", "--server", "web-1"},
+		{"env", "rm", "--app", "shop", "--server", "web-1"},
 		{"app", "restart", "--server", "web-1"},
 		{"app", "restart", "--app", "shop"},
 		{"cloud", "connect"},

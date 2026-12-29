@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
@@ -43,15 +42,20 @@ type AppStatus struct {
 	PendingCount   int       `json:"pending_count,omitempty"`
 	Addresses      []string  `json:"addresses"`
 	Password       bool      `json:"password,omitempty"`
-	Catalog        string    `json:"catalog,omitempty"`
-	Version        string    `json:"version,omitempty"`
 	Commit         string    `json:"commit,omitempty"`
 	Folder         string    `json:"folder,omitempty"`
 	Deployed       time.Time `json:"deployed,omitzero"`
+	Build          string    `json:"build,omitempty"`
+	BuildFile      string    `json:"build_file,omitempty"`
 	Image          string    `json:"image,omitempty"`
+	Volumes        []string  `json:"volumes,omitempty"`
+	Repo           string    `json:"repo,omitempty"`
 	Branch         string    `json:"branch,omitempty"`
+	Tag            string    `json:"tag,omitempty"`
+	Manifest       string    `json:"manifest,omitempty"`
+	Waiting        string    `json:"waiting,omitempty"`
+	Problem        string    `json:"problem,omitempty"`
 	Origin         string    `json:"origin,omitempty"`
-	PreviewOf      string    `json:"preview_of,omitempty"`
 }
 
 func PendingSummary(kinds []string, count int) string {
@@ -169,29 +173,24 @@ func (a *apps) appStatus(ctx context.Context, app string) (AppStatus, bool) {
 		Running:   a.running(ctx, app),
 		Addresses: a.addresses(detected),
 		Password:  a.hasPassword(app),
-		Catalog:   record.Catalog,
 		Commit:    record.Commit,
 		Folder:    record.Folder,
 		Deployed:  record.At,
-		Image:     record.Image,
-		Origin:    a.appOrigin(app, record),
+		Manifest:  detected.Manifest,
+		Build:     detected.Kind,
+		BuildFile: detected.File,
+		Image:     detected.Image,
+		Volumes:   detected.Volumes,
+		Origin:    a.appOrigin(app),
 	}
 	if f, ok := a.following(app); ok {
-		entry.Branch = f.Branch
+		entry.Repo, entry.Branch, entry.Tag, entry.Waiting, entry.Problem = f.Repo, f.Branch, f.Tag, f.Waiting.Image, f.Problem
 	}
 	state, _ := a.load(app)
-	if state.PreviewOf != "" {
-		entry.PreviewOf = state.PreviewOf
-		entry.Branch = state.Branch
-	}
 	entry.Stopped = !entry.Running && state.Stopped
 	entry.PendingChanges = slices.Clone(state.PendingChanges)
 	entry.PendingCount = state.PendingCount
 	entry.NeedsRestart = state.NeedsRestart || state.PendingCount > 0 || len(state.PendingChanges) > 0
-	if entry.Catalog != "" {
-		env, _ := a.env(app)
-		entry.Version = env[catalog.VersionVar]
-	}
 	return entry, true
 }
 
@@ -222,7 +221,7 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 	var needs []Need
 	for _, app := range slices.Sorted(maps.Keys(statuses)) {
 		databases := statuses[app]
-		if len(databases) == 0 {
+		if len(databases) == 0 || config.backupsOff(app) {
 			continue
 		}
 		backedUp := slices.ContainsFunc(databases, func(database protocol.DatabaseBackup) bool { return database.BackedUpAt != nil })

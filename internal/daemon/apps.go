@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/axadrn/moin/protocol"
@@ -54,6 +56,50 @@ func (a *apps) lockApp(app string) (func(), error) {
 	}, nil
 }
 
+func (a *apps) queueFile() string { return a.lockFile("_deploys") }
+
+func (a *apps) takeTurn(ctx context.Context, app string, logf func(string, ...any)) (done func(), err error) {
+	done, free := tryFileLock(a.queueFile())
+	if !free {
+		running, _ := os.ReadFile(a.queueFile())
+		logf("waiting: this server deploys %s first", cmp.Or(string(running), "another app"))
+		if done, err = waitForLock(ctx, a.queueFile()); err != nil {
+			return nil, fmt.Errorf("wait for the deploy before this one: %w", err)
+		}
+	}
+	if err := os.WriteFile(a.queueFile(), []byte(app), 0o600); err != nil {
+		done()
+		return nil, err
+	}
+	return done, nil
+}
+
+func waitForLock(ctx context.Context, name string) (unlock func(), err error) {
+	file, err := openLock(name)
+	if err != nil {
+		return nil, err
+	}
+	got := make(chan error)
+	go func() {
+		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
+		select {
+		case got <- err:
+		case <-ctx.Done():
+			file.Close()
+		}
+	}()
+	select {
+	case err := <-got:
+		if err != nil {
+			file.Close()
+			return nil, err
+		}
+		return func() { file.Close() }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 func (a *apps) appDir(app string) string { return filepath.Join(a.dir, app) }
 
 func (a *apps) tempDir() string { return filepath.Join(a.dir, ".tmp") }
@@ -85,24 +131,6 @@ func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 		return nil, err
 	}
 	unlockApp, err := a.lockApp(app)
-	if err != nil {
-		return nil, err
-	}
-	state, err := a.load(app)
-	if err == nil && state.Preview != nil {
-		err = a.change(app, func(s *App) error {
-			s.Preview = nil
-			return nil
-		})
-	}
-	unlockApp()
-	if err != nil {
-		return nil, err
-	}
-	if err := a.removePreviewsOf(ctx, app); err != nil {
-		return nil, err
-	}
-	unlockApp, err = a.lockApp(app)
 	if err != nil {
 		return nil, err
 	}

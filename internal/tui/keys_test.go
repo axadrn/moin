@@ -153,12 +153,12 @@ func TestConfirmIsCopyOnlyNeverInserts(t *testing.T) {
 	}
 }
 
-func TestDirectRemoveDomainOpensConfirmImmediately(t *testing.T) {
+func TestDirectRemoveEnvOpensConfirmImmediately(t *testing.T) {
 	m := testModel()
 	m.cli.Commands = []runner.Command{
 		{
-			Words:   []string{"domain", "rm"},
-			Asks:    []runner.Ask{{Question: "Which domain?"}},
+			Words:   []string{"env", "rm"},
+			Asks:    []runner.Ask{{Question: "Which env var?"}},
 			Confirm: "simple",
 			Flags: []runner.Flag{
 				{Name: "app", Value: "<app>", Does: "the app"},
@@ -168,24 +168,24 @@ func TestDirectRemoveDomainOpensConfirmImmediately(t *testing.T) {
 			Review: true,
 		},
 	}
-	m.appDomains[m.selected] = &subCache[[]state.DomainView]{
+	m.appEnv[m.selected] = &subCache[[]string]{
 		loaded: true,
-		value:  []state.DomainView{{Domain: "stats.example.com"}},
+		value:  []string{"API_KEY"},
 	}
 	m.tab = appsTab
-	m.appTab = appDomainsSubTab
+	m.appTab = appEnvSubTab
 	m.focusDetail = true
 	actions := m.detailActions()
 	idx := slices.IndexFunc(actions, func(a detailAction) bool {
-		return a.label == "Remove domain: stats.example.com"
+		return a.label == "Remove env: API_KEY"
 	})
 	if idx < 0 {
-		t.Fatalf("missing direct Remove domain action in %v", actions)
+		t.Fatalf("missing direct Remove env action in %v", actions)
 	}
 	m.actionIdx = idx
 	m.pressed("enter")
 	if m.asking == nil {
-		t.Fatal("pressing enter on Remove domain did not open confirm overlay")
+		t.Fatal("pressing enter on Remove env did not open confirm overlay")
 	}
 	if _, ok := m.asking.part.(*terminal.Confirm); !ok {
 		t.Fatalf("expected direct simple Confirm, got %T", m.asking.part)
@@ -193,7 +193,7 @@ func TestDirectRemoveDomainOpensConfirmImmediately(t *testing.T) {
 	if m.asking.copy != "" {
 		t.Fatalf("simple confirm copy target is %q, want empty", m.asking.copy)
 	}
-	if !strings.Contains(m.asking.preview, "domain rm stats.example.com --app umami --server prod-01") || strings.Contains(m.asking.preview, "--yes") {
+	if !strings.Contains(m.asking.preview, "env rm API_KEY --app umami --server prod-01") || strings.Contains(m.asking.preview, "--yes") {
 		t.Fatalf("unexpected preview: %q", m.asking.preview)
 	}
 	if !strings.HasPrefix(m.asking.title, "Confirm ") {
@@ -400,7 +400,6 @@ func TestPollKeepsSelectedActionByLabel(t *testing.T) {
 		key: m.selected,
 		value: state.AppSettings{
 			Password: state.PasswordView{Enabled: true, User: "ada"},
-			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	})
@@ -542,12 +541,12 @@ func TestContextDocsShortcut(t *testing.T) {
 		cloud  string
 		want   string
 	}{
-		{appsTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy"},
-		{appsTab, appEnvSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#env-vars"},
-		{appsTab, appDomainsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#domains"},
+		{appsTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps"},
+		{appsTab, appEnvSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps#env-vars"},
+		{appsTab, appDomainsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps#domains"},
 		{appsTab, appBackupsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/backups"},
-		{appsTab, appDeploysSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#every-deploy"},
-		{appsTab, appSettingsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#password"},
+		{appsTab, appDeploysSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps#every-deploy"},
+		{appsTab, appSettingsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#every-field"},
 		{serversTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/security"},
 		{serversTab, appOverviewSubTab, serverTopSubTab, "", "https://" + build.Name + ".run/docs/cli"},
 		{serversTab, appOverviewSubTab, serverHistorySubTab, "", "https://" + build.Name + ".run/docs/teams"},
@@ -556,8 +555,6 @@ func TestContextDocsShortcut(t *testing.T) {
 		{backupsTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/backups"},
 		{catalogTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/catalog"},
 		{cloudTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/cloud"},
-		{cloudTab, appOverviewSubTab, serverOverviewSubTab, "@status", "https://" + build.Name + ".run/docs/cloud#public-status-pages"},
-		{cloudTab, appOverviewSubTab, serverOverviewSubTab, "@heartbeats", "https://" + build.Name + ".run/docs/cloud#cron-heartbeats"},
 	}
 	for _, tc := range cases {
 		m.tab = tc.tab
@@ -1117,9 +1114,9 @@ func TestDuplicateAlertLabelsStayDistinct(t *testing.T) {
 func TestShortTerminalBlocksInvisibleConfirm(t *testing.T) {
 	m := testModel()
 	m.width, m.height = 80, 11
-	sure := &terminal.Confirm{Question: "Run domain rm?"}
+	sure := &terminal.Confirm{Question: "Run env rm?"}
 	ran := false
-	m.askPreview("Confirm domain rm", build.Name+" domain rm stats.example.com --app umami --server prod-01", "", sure, func() tea.Cmd {
+	m.askPreview("Confirm env rm", build.Name+" env rm API_KEY --app umami --server prod-01", "", sure, func() tea.Cmd {
 		ran = sure.Yes
 		return nil
 	})

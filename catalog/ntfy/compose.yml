@@ -1,10 +1,12 @@
 services:
   web:
-    image: binwiederhier/ntfy:${VERSION}
+    image: binwiederhier/ntfy:${VERSION:-latest}
     expose: ["80"]
     command: serve
     environment:
-      NTFY_CACHE_FILE: ${NTFY_CACHE_FILE:-/var/cache/ntfy/cache.db}
-      NTFY_BEHIND_PROXY: "${NTFY_BEHIND_PROXY:-true}"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_AUTH_FILE: /var/cache/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: ${NTFY_AUTH_DEFAULT_ACCESS:-read-write}
+      NTFY_BEHIND_PROXY: "true"
     volumes:
       - ./data:/var/cache/ntfy

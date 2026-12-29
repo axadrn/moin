@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/axadrn/moin/protocol"
 )
 
 func TestEnvNeverReachesDocker(t *testing.T) {
@@ -30,7 +32,7 @@ func TestEnvNeverReachesDocker(t *testing.T) {
 	if _, err := a.saveEnv("web", func(e map[string]string) { maps.Copy(e, env) }); err != nil {
 		t.Fatal(err)
 	}
-	_, filled, err := a.readComposeConfig(context.Background(), "web", src)
+	_, filled, err := a.readComposeConfig(context.Background(), appSource{app: "web", src: src, folder: src, file: filepath.Join(src, "compose.yml"), manifest: protocol.Manifest{BuildFile: "compose.yml"}})
 	if err != nil {
 		t.Fatal(err)
 	}

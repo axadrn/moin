@@ -62,19 +62,13 @@ func RedirectTrailingSlash(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func resolveDocPage(all []*model.DocPage, slug string) *model.DocPage {
-	switch slug {
-	case "":
+	if slug == "" {
 		return findDocOrGroup(all, "introduction", "Docs")
-	case "basics":
-		return findDocOrGroup(all, "basics/introduction", "Basics")
-	case "guides":
-		return findDocOrGroup(all, "guides/introduction", "Guides")
-	default:
-		if at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == slug }); at >= 0 {
-			return all[at]
-		}
-		return nil
 	}
+	if at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == slug }); at >= 0 {
+		return all[at]
+	}
+	return nil
 }
 
 func findDocOrGroup(all []*model.DocPage, slug, group string) *model.DocPage {

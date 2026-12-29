@@ -1,6 +1,6 @@
 services:
   web:
-    image: gotify/server:${VERSION}
+    image: gotify/server:${VERSION:-latest}
     expose: ["80"]
     environment:
       GOTIFY_DEFAULTUSER_PASS: ${ADMIN_PASSWORD}

@@ -1,6 +1,6 @@
 services:
   web:
-    image: louislam/uptime-kuma:${VERSION}
+    image: louislam/uptime-kuma:${VERSION:-latest}
     expose: ["3001"]
     volumes:
       - ./data:/app/data

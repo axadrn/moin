@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
@@ -90,13 +91,6 @@ func testModel() *model {
 		},
 		Backups: []state.CloudBackupView{
 			{ID: "bk-1", Server: "prod-01", App: "umami", Database: "postgres", Size: 4096, At: now},
-		},
-		StatusPages: []state.CloudStatusPageView{
-			{Slug: "acme", Title: "Acme Status", URL: "https://status.moin.run/acme", Domains: []string{"stats.example.com"}, Enabled: true},
-		},
-		Heartbeats: []state.CloudHeartbeatView{
-			{Name: "nightly-job", State: "ok", EverySeconds: 3600, GraceSeconds: 300, LastPing: &now},
-			{Name: "billing-sync", State: "overdue", EverySeconds: 86400},
 		},
 	}
 	return m
@@ -215,7 +209,7 @@ func TestUnifiedViewsAndFooter(t *testing.T) {
 func TestDetailActionsCRUDParity(t *testing.T) {
 	m := testModel()
 	m.catalogLoaded = true
-	m.catalog = []state.CatalogEntry{{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics"}}
+	m.catalog = []state.CatalogEntry{{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics", Website: "https://umami.is"}}
 
 	labels := func() []string {
 		actions := m.detailActions()
@@ -259,7 +253,6 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 		loaded: true,
 		value: state.AppSettings{
 			Password: state.PasswordView{Enabled: true, User: "admin"},
-			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	}
@@ -275,12 +268,14 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 		t.Errorf("Apps Env leaked other sub-tab actions: %v", labels())
 	}
 	m.appTab = appDomainsSubTab
-	assertHas("Apps Domains", labels(), []string{"Add domain", "Remove domain: stats.example.com"})
-	if slices.Contains(labels(), "Set env") {
-		t.Errorf("Apps Domains leaked other sub-tab actions: %v", labels())
+	if len(labels()) != 0 {
+		t.Errorf("Apps Domains must be read-only with no actions, got %v", labels())
 	}
 	m.appTab = appBackupsSubTab
-	assertHas("Apps Backups", labels(), []string{"Back up", "Schedule", "Backup files: on", "Restore"})
+	assertHas("Apps Backups", labels(), []string{"Back up", "Restore"})
+	if slices.Contains(labels(), "Schedule") || slices.Contains(labels(), "Backup files: on") {
+		t.Errorf("Apps Backups must not include Schedule or Backup files actions: %v", labels())
+	}
 	m.appTab = appDeploysSubTab
 	assertHas("Apps Deploys", labels(), []string{"Log", "Rollback to v11", "Rollback to v10", "Rollback to v9", "Rollback to v8", "Rollback to v7"})
 	if slices.Contains(labels(), "Rollback to v6") {
@@ -288,10 +283,13 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	}
 	m.appTab = appSettingsSubTab
 	assertHas("Apps Settings", labels(), []string{
-		"Set password", "Remove password", "Set follow", "Remove follow",
-		"Enable previews",
-		"Add network", "Remove network: shared", "SQL", "Run a command", "Compose", "Remove app",
+		"Set password", "Remove password", "Run a command", "Compose", "Remove app",
 	})
+	for _, banned := range []string{"Set follow", "Remove follow", "Add network", "Remove network: shared", "Update"} {
+		if slices.Contains(labels(), banned) {
+			t.Errorf("Apps Settings must not include declarative action %q: %v", banned, labels())
+		}
+	}
 
 	m.tab = serversTab
 	m.serverAccess[m.selectedServer] = &subCache[state.ServerAccess]{
@@ -303,7 +301,7 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 		},
 	}
 	m.serverTab = serverOverviewSubTab
-	assertHas("Servers Overview", labels(), []string{"Secure", "Disconnect cloud", "Create server", "Add server"})
+	assertHas("Servers Overview", labels(), []string{"Secure", "Disconnect cloud", "Add server"})
 	m.serverTab = serverTopSubTab
 	assertHas("Servers Top", labels(), []string{"Watch live"})
 	m.serverTab = serverHistorySubTab
@@ -329,15 +327,11 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	assertHas("Backups all", labels(), []string{"Filter: All"})
 
 	m.tab = catalogTab
-	assertHas("Catalog", labels(), []string{"Umami"})
+	assertHas("Catalog", labels(), []string{"Set up", "Open website"})
 
 	m.tab = cloudTab
 	m.selectedCloud = ""
 	assertHas("Cloud account", labels(), []string{"Billing", "Open Backups", "Sign out"})
-	m.selectedCloud = "@status"
-	assertHas("Cloud status pages", labels(), []string{"Add status page", "Remove: acme"})
-	m.selectedCloud = "@heartbeats"
-	assertHas("Cloud heartbeats", labels(), []string{"Add heartbeat", "Remove: nightly-job", "Remove: billing-sync"})
 	m.selectedCloud = "prod-01"
 	assertHas("Cloud server", labels(), []string{"Open server", "Disconnect", "Open Backups"})
 }
@@ -403,7 +397,6 @@ func TestSubTabSnapshots(t *testing.T) {
 		loaded: true,
 		value: state.AppSettings{
 			Password: state.PasswordView{Enabled: true, User: "owner"},
-			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	}
@@ -438,10 +431,10 @@ func TestSubTabSnapshots(t *testing.T) {
 	}{
 		{appOverviewSubTab, "Overview", []string{"Pending changes: env", "Overview", "Env", "Domains", "Restart (apply 1)"}},
 		{appEnvSubTab, "Env", []string{"API_KEY", "DATABASE_URL", "Set env", "Remove env: API_KEY"}},
-		{appDomainsSubTab, "Domains", []string{"stats.example.com", "Add domain", "Remove domain: stats.example.com"}},
-		{appBackupsSubTab, "Backups", []string{"Schedule", "every 24h, kept 7d", "postgres", "Back up", "Schedule", "Restore"}},
+		{appDomainsSubTab, "Domains", []string{"stats.example.com", "Edit domains in", "yml and deploy"}},
+		{appBackupsSubTab, "Backups", []string{"Schedule", "every 24h, kept 7d", "Edit backups in", "postgres", "Back up", "Restore"}},
 		{appDeploysSubTab, "Deploys", []string{"v12", "live", "v11", "Rollback to v11"}},
-		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Set password", "SQL", "Run a command", "Compose", "Remove app"}},
+		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Edit moin.yml, commit and deploy", "Set password", "Run a command", "Compose", "Remove app"}},
 	} {
 		m.tab = appsTab
 		m.appTab = tc.sub
@@ -459,7 +452,7 @@ func TestSubTabSnapshots(t *testing.T) {
 		name string
 		want []string
 	}{
-		{serverOverviewSubTab, "Overview", []string{"prod-01", "Overview", "Top", "History", "Access", "Settings", "Tailscale", "Secure", "Disconnect cloud", "Create server"}},
+		{serverOverviewSubTab, "Overview", []string{"prod-01", "Overview", "Top", "History", "Access", "Settings", "Tailscale", "Secure", "Disconnect cloud", "Add server"}},
 		{serverAccessSubTab, "Access", []string{"anna", "telegram", "ghcr.io", "Add key", "Remove key: anna"}},
 		{serverSettingsSubTab, "Settings", []string{"Destination", "backups-eu", "confirmed", "Set bucket", "Remove server"}},
 	} {
@@ -475,7 +468,7 @@ func TestSubTabSnapshots(t *testing.T) {
 	}
 }
 
-func TestCloudStatusPagesAndHeartbeatsViews(t *testing.T) {
+func TestCloudSidebarItems(t *testing.T) {
 	m := testModel()
 	m.tab = cloudTab
 
@@ -484,63 +477,34 @@ func TestCloudStatusPagesAndHeartbeatsViews(t *testing.T) {
 		sidebar.WriteString(ansi.Strip(r.text))
 		sidebar.WriteByte('\n')
 	}
-	for _, want := range []string{"Account & Plan", "Status pages", "1", "Heartbeats", "1 overdue", "prod-01"} {
+	for _, want := range []string{"Account & Plan", "prod-01"} {
 		if !strings.Contains(sidebar.String(), want) {
 			t.Errorf("cloudRows missing %q:\n%s", want, sidebar.String())
 		}
 	}
-	if !slices.Equal(m.filteredCloudItems(), []string{"", "@status", "@heartbeats", "prod-01"}) {
+	if !slices.Equal(m.filteredCloudItems(), []string{"", "prod-01"}) {
 		t.Errorf("filteredCloudItems = %v", m.filteredCloudItems())
-	}
-
-	m.selectedCloud = "@status"
-	statusText := ansi.Strip(strings.Join(m.cloudFacts(110), "\n"))
-	for _, want := range []string{"Status pages", "NAME", "TITLE", "DOMAINS", "STATE", "URL", "acme", "Acme Status", "stats.example.com", "public", "https://status.moin.run/acme"} {
-		if !strings.Contains(statusText, want) {
-			t.Errorf("cloudStatusPagesFacts missing %q:\n%s", want, statusText)
-		}
-	}
-
-	m.selectedCloud = "@heartbeats"
-	hbText := ansi.Strip(strings.Join(m.cloudFacts(100), "\n"))
-	for _, want := range []string{"Heartbeats", "NAME", "EVERY", "STATE", "LAST PING", "nightly-job", "1h", "ok", "billing-sync", "1d", "overdue", "never"} {
-		if !strings.Contains(hbText, want) {
-			t.Errorf("cloudHeartbeatsFacts missing %q:\n%s", want, hbText)
-		}
-	}
-
-	m.cloud.StatusPages = nil
-	m.cloud.Heartbeats = nil
-	m.selectedCloud = "@status"
-	if got := ansi.Strip(strings.Join(m.cloudFacts(80), "\n")); !strings.Contains(got, "No status pages yet.") {
-		t.Errorf("empty status pages missing message:\n%s", got)
-	}
-	m.selectedCloud = "@heartbeats"
-	if got := ansi.Strip(strings.Join(m.cloudFacts(80), "\n")); !strings.Contains(got, "No heartbeats yet.") {
-		t.Errorf("empty heartbeats missing message:\n%s", got)
 	}
 }
 
-func TestAppOriginPreviewFollowPathAndBackupFiles(t *testing.T) {
+func TestAppOriginFollowPathAndBackupFiles(t *testing.T) {
 	m := testModel()
 	m.tab = appsTab
 	m.appTab = appOverviewSubTab
 
 	m.servers[0].status.Apps = []daemon.AppStatus{
-		{Name: "umami", Deploy: 12, Running: true, Catalog: "umami", Version: "2.15", Origin: "catalog"},
-		{Name: "shop", Deploy: 5, Running: true, Origin: "follows main"},
+		{Name: "umami", Deploy: 12, Running: true, Origin: "computer"},
+		{Name: "shop", Deploy: 5, Running: true, Origin: "follows main", Build: "dockerfile", BuildFile: "Dockerfile", Folder: "apps/shop", Manifest: "moin.yml", Repo: "git@github.com:org/monorepo.git", Branch: "main", Problem: "ssh key denied"},
 		{Name: "worker", Deploy: 2, Running: true, Origin: "follows ghcr.io/org/worker:latest"},
-		{Name: "shop-pr-42", Deploy: 1, Running: true, Origin: "laptop", PreviewOf: "shop"},
 	}
 
 	for _, tc := range []struct {
 		app  string
 		want string
 	}{
-		{"umami", "catalog · umami 2.15"},
+		{"umami", "computer"},
 		{"shop", "follows main"},
 		{"worker", "follows ghcr.io/org/worker:latest"},
-		{"shop-pr-42", "laptop"},
 	} {
 		m.selected = appKey{server: "prod-01", app: tc.app}
 		app, _ := m.appStatus(m.selected)
@@ -559,46 +523,19 @@ func TestAppOriginPreviewFollowPathAndBackupFiles(t *testing.T) {
 	}
 	m.filter = ""
 
-	var listText strings.Builder
-	for _, row := range m.listLines(44) {
-		listText.WriteString(ansi.Strip(row.text))
-		listText.WriteByte('\n')
-	}
-	if !strings.Contains(listText.String(), "shop-pr-42") || !strings.Contains(listText.String(), "preview") {
-		t.Errorf("apps list missing preview tag:\n%s", listText.String())
-	}
-
 	m.selected = appKey{server: "prod-01", app: "shop"}
 	m.appTab = appSettingsSubTab
 	m.appSettings[m.selected] = &subCache[state.AppSettings]{
 		loaded: true,
-		value: state.AppSettings{
-			Follow: state.FollowView{Repo: "git@github.com:org/monorepo.git", Branch: "main", Path: "apps/shop", Problem: "ssh key denied"},
-			Preview: &state.PreviewView{
-				Domain: "preview.example.com",
-				Base:   "main",
-				Items: []state.PreviewItemView{
-					{App: "shop-pr-42", Branch: "feat-login", Domain: "feat-login.preview.example.com", Running: true},
-				},
-			},
-		},
+		value:  state.AppSettings{},
 	}
 	app, _ := m.appStatus(m.selected)
 	settingsText := ansi.Strip(strings.Join(m.appFacts(app, 90), "\n"))
-	for _, want := range []string{"main · git@github.com:org/monorepo.git (apps/shop)", "ssh key denied", "*.preview.example.com", "base main", "feat-login", "https://feat-login.preview.example.com", "running"} {
+	for _, want := range []string{"apps/shop/moin.yml", "dockerfile · Dockerfile", "each push to main · git@github.com:org/monorepo.git", "ssh key denied"} {
 		if !strings.Contains(settingsText, want) {
 			t.Errorf("app settings missing %q:\n%s", want, settingsText)
 		}
 	}
-	if !slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return a.label == "Disable previews" }) {
-		t.Errorf("expected Disable previews action when preview configured, got %+v", m.appActions())
-	}
-
-	m.selected = appKey{server: "prod-01", app: "shop-pr-42"}
-	if slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return a.label == "Enable previews" || a.label == "Disable previews" }) {
-		t.Errorf("preview app must not show preview actions, got %+v", m.appActions())
-	}
-	m.selected = appKey{server: "prod-01", app: "shop"}
 
 	m.appTab = appBackupsSubTab
 	m.appBackups[m.selected] = &subCache[state.AppBackups]{
@@ -616,12 +553,12 @@ func TestAppOriginPreviewFollowPathAndBackupFiles(t *testing.T) {
 	if fields := strings.Fields(filesRow); len(fields) < 2 || fields[0] != "Files" || fields[len(fields)-1] != "on" {
 		t.Errorf("app backups Files row = %q, want on:\n%s", filesRow, backupsText)
 	}
-	if !slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return a.label == "Backup files: off" }) {
-		t.Errorf("expected Backup files: off action when Files is true, got %+v", m.appActions())
+	if slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return strings.HasPrefix(a.label, "Backup files:") }) {
+		t.Errorf("app backups must not offer Backup files toggle action, got %+v", m.appActions())
 	}
 }
 
-func TestServerTopHistoryAndCreateServer(t *testing.T) {
+func TestServerTopHistoryAndAddServer(t *testing.T) {
 	m := testModel()
 	m.tab = serversTab
 	now := time.Now().Add(-5 * time.Minute)
@@ -672,9 +609,8 @@ func TestServerTopHistoryAndCreateServer(t *testing.T) {
 	empty := newModel(context.Background(), CLI{})
 	empty.tab = serversTab
 	emptyActions := empty.serverActions()
-	if !slices.ContainsFunc(emptyActions, func(a detailAction) bool { return a.label == "Create server" }) ||
-		!slices.ContainsFunc(emptyActions, func(a detailAction) bool { return a.label == "Add server" }) {
-		t.Errorf("empty serverActions = %+v, want Create server and Add server", emptyActions)
+	if !slices.ContainsFunc(emptyActions, func(a detailAction) bool { return a.label == "Add server" }) {
+		t.Errorf("empty serverActions = %+v, want Add server", emptyActions)
 	}
 }
 
@@ -961,10 +897,9 @@ func TestDangerStylingOnDestructiveActions(t *testing.T) {
 		loaded: true,
 		value: state.AppSettings{
 			Password: state.PasswordView{Enabled: true, User: "ada"},
-			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 		},
 	}
-	for _, want := range []string{"Remove password", "Remove follow", "Remove app"} {
+	for _, want := range []string{"Remove password", "Remove app"} {
 		idx := slices.IndexFunc(m.detailActions(), func(a detailAction) bool { return a.label == want })
 		if idx < 0 || !m.detailActions()[idx].danger {
 			t.Errorf("app settings action %q must be marked danger", want)
@@ -976,5 +911,101 @@ func TestDangerStylingOnDestructiveActions(t *testing.T) {
 	idx := slices.IndexFunc(m.detailActions(), func(a detailAction) bool { return a.label == "Disconnect cloud" })
 	if idx < 0 || !m.detailActions()[idx].danger {
 		t.Errorf("server overview action Disconnect cloud must be marked danger")
+	}
+}
+
+func TestCatalogListByCategoryAndSetUp(t *testing.T) {
+	m := testModel()
+	m.tab = catalogTab
+	m.catalogLoaded = true
+	m.catalog = []state.CatalogEntry{
+		{Name: "ghost", Title: "Ghost", Category: "Websites", Pitch: "Publishing platform", Website: "https://ghost.org"},
+		{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics", Website: "https://umami.is"},
+		{Name: "grafana", Title: "Grafana", Category: "Analytics", Pitch: "Dashboards", Website: "https://grafana.com"},
+	}
+
+	want := []string{"Analytics 2", "Grafana", "Umami", "", "Websites 1", "Ghost"}
+	if got := catalogSidebar(m); !slices.Equal(got, want) {
+		t.Fatalf("catalog sidebar = %q, want %q", got, want)
+	}
+
+	m.move(1)
+	m.move(1)
+	if m.selectedCatalog != "ghost" {
+		t.Fatalf("after two moves, selectedCatalog = %q, want ghost from the next category", m.selectedCatalog)
+	}
+
+	facts := ansi.Strip(strings.Join(m.catalogFacts(80), "\n"))
+	if !strings.Contains(facts, "init --catalog ghost") || !strings.Contains(facts, "compose.yml") || !strings.Contains(facts, "Websites") {
+		t.Fatalf("catalog facts missing init --catalog guidance:\n%s", facts)
+	}
+	if strings.Contains(facts, "app deploy --catalog") {
+		t.Fatalf("catalog facts must not mention app deploy --catalog:\n%s", facts)
+	}
+
+	actions := m.catalogActions()
+	if len(actions) != 2 || actions[0].label != "Set up" {
+		t.Fatalf("catalog actions = %+v, want Set up + Open website", actions)
+	}
+	if actions[0].hint != "init --catalog ghost" {
+		t.Fatalf("Set up runs %q", actions[0].hint)
+	}
+
+	m.move(-1)
+	if m.selectedCatalog != "umami" {
+		t.Fatalf("after move(-1), selectedCatalog = %q, want umami", m.selectedCatalog)
+	}
+}
+
+func TestCatalogFilterHidesEmptyCategories(t *testing.T) {
+	m := testModel()
+	m.tab = catalogTab
+	m.catalogLoaded = true
+	m.catalog = []state.CatalogEntry{
+		{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple numbers"},
+		{Name: "ghost", Title: "Ghost", Category: "Websites", Pitch: "Publishing platform"},
+	}
+	for filter, want := range map[string][]string{
+		"ghost":     {"Websites 1", "Ghost"},
+		"analytics": {"Analytics 1", "Umami"},
+		"nothing":   {"No matching apps."},
+	} {
+		m.filter = filter
+		if got := catalogSidebar(m); !slices.Equal(got, want) {
+			t.Errorf("filter %q shows %q, want %q", filter, got, want)
+		}
+	}
+}
+
+func catalogSidebar(m *model) []string {
+	var lines []string
+	for _, row := range m.catalogRows(36) {
+		lines = append(lines, strings.Join(strings.FieldsFunc(ansi.Strip(row.text), func(r rune) bool {
+			return r == ' ' || r == '›' || r == '▌'
+		}), " "))
+	}
+	return lines
+}
+
+func TestFolderActionsLeaveTheAppToTheFolder(t *testing.T) {
+	m := testModel()
+	m.tab = appsTab
+	for _, words := range [][]string{{"init"}, {"app", "deploy"}} {
+		command := runner.Command{Words: words, Flags: []runner.Flag{{Name: "app"}, {Name: "server"}}}
+		if j, ok := m.buildJob(command, nil, false); !ok || len(j.flags) != 0 {
+			t.Errorf("%v runs with %v, want no app or server of the selected row", words, j.flags)
+		}
+	}
+	if j, _ := m.buildJob(runner.Command{Words: []string{"app", "stop"}, Flags: []runner.Flag{{Name: "app"}}}, nil, false); j.flags["app"] != m.selected.app {
+		t.Errorf("app stop runs with %v, want the selected app", j.flags)
+	}
+	labels := []string{}
+	for _, a := range m.appActions() {
+		labels = append(labels, a.label)
+	}
+	for _, want := range []string{"Deploy", "Deploy from this folder", "Set up an app here"} {
+		if !slices.Contains(labels, want) {
+			t.Errorf("app actions miss %q: %v", want, labels)
+		}
 	}
 }

@@ -1,6 +1,6 @@
 services:
   web:
-    image: ghcr.io/advplyr/audiobookshelf:${VERSION}
+    image: ghcr.io/advplyr/audiobookshelf:${VERSION:-latest}
     expose: ["80"]
     volumes:
       - ./data/config:/config

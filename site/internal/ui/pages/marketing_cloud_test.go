@@ -15,8 +15,8 @@ func TestHomePricingRowsMatchPricesJSON(t *testing.T) {
 	if len(homeFreeFeatures) != 6 {
 		t.Errorf("len(homeFreeFeatures) = %d, want 6", len(homeFreeFeatures))
 	}
-	if len(homeCloudTools) != 4 {
-		t.Errorf("len(homeCloudTools) = %d, want 4", len(homeCloudTools))
+	if len(homeCloudTools) != 2 {
+		t.Errorf("len(homeCloudTools) = %d, want 2", len(homeCloudTools))
 	}
 	data, err := os.ReadFile("../../../content/prices.json")
 	if err != nil {
@@ -63,7 +63,7 @@ func TestHomePricingFramesRenderCleanly(t *testing.T) {
 	for _, want := range []string{
 		`data-free`,
 		`data-featured`,
-		`Open source`,
+		`Open source · Apache-2.0`,
 		`Yearly`,
 		`Save $35`,
 		`Monthly`,
@@ -74,18 +74,13 @@ func TestHomePricingFramesRenderCleanly(t *testing.T) {
 		`/ month`,
 		`$84 a year`,
 		`Try free for 30 days`,
-		`Updates without going offline`,
-		`Everything in moin, plus this for all your servers:`,
-		`Checks every minute. Tells you when it&#39;s down.`,
+		`Zero-downtime deploys and 1-command rollback`,
+		`External offline &amp; 1-minute uptime alerts.`,
 		`UptimeRobot <s>$12/mo</s>`,
-		`Public status pages`,
-		`Statuspage <s>$29/mo</s>`,
-		`Alerts when a nightly job did not run`,
-		`Healthchecks.io <s>$20/mo</s>`,
-		`50 GB locked database backups`,
+		`50 GB un-deletable R2 backups, locked 14 days.`,
 		`SnapShooter <s>$19/mo</s>`,
-		`4 tools separately`,
-		`$80 / month`,
+		`2 tools separately`,
+		`$31 / month`,
 		`$4.08 / month`,
 		`$7 / month`,
 	} {
@@ -95,6 +90,8 @@ func TestHomePricingFramesRenderCleanly(t *testing.T) {
 	}
 	for _, unwanted := range []string{
 		`moin-bill`,
+		`Statuspage`,
+		`Healthchecks.io`,
 		`Replaces $80 a month`,
 		"\u2014",
 	} {

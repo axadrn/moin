@@ -150,26 +150,6 @@ func TestEvery(t *testing.T) {
 	}
 }
 
-func TestHeartbeatSchedule(t *testing.T) {
-	cases := []struct {
-		every int
-		grace int
-		want  string
-	}{
-		{3600, 300, "1h (+5m)"},
-		{86400, 0, "1d"},
-		{86400, -5, "1d"},
-		{90, 30, "1m30s (+30s)"},
-		{0, 300, ""},
-		{0, 0, ""},
-	}
-	for _, tc := range cases {
-		if got := HeartbeatSchedule(tc.every, tc.grace); got != tc.want {
-			t.Errorf("HeartbeatSchedule(%d, %d) = %q, want %q", tc.every, tc.grace, got, tc.want)
-		}
-	}
-}
-
 func TestPercentAndUptime(t *testing.T) {
 	percentCases := []struct {
 		v    float64

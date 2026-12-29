@@ -1,4 +1,4 @@
 services:
   web:
-    image: corentinth/it-tools:${VERSION}
+    image: corentinth/it-tools:${VERSION:-latest}
     expose: ["80"]
