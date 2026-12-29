@@ -829,7 +829,11 @@ registry=registry-$run.$(dashed "$second_ip").sslip.io
 reg_user=ada
 reg_pass=e2e-registry-password
 ssh second "docker run --rm httpd:2 htpasswd -Bbn $reg_user $reg_pass > /root/htpasswd && mkdir -p /root/auth && mv /root/htpasswd /root/auth/htpasswd && docker network create e2e-registry && docker run -d --name registry --network e2e-registry -p 127.0.0.1:5000:5000 -v /root/auth:/auth -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=e2e -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:2 && docker run -d --name registry-tls --network e2e-registry -p 80:80 -p 443:443 caddy:2 caddy reverse-proxy --from $registry --to registry:5000" >/dev/null 2>&1 || fail "start a registry with basic auth on second"
-eventually 120 "the registry answers over HTTPS and wants a login" "^401$" get -o /dev/null -w '%{http_code}\n' "https://$registry/v2/"
+registry_status() {
+    get -o /dev/null -w '%{http_code}\n' "https://$registry/v2/"
+    ssh second docker logs --tail 12 registry-tls 2>&1
+}
+eventually 120 "the registry answers over HTTPS and wants a login" "^401$" registry_status
 push_tag() {
     ssh second "echo $reg_pass | docker login localhost:5000 -u $reg_user --password-stdin >/dev/null 2>&1 && docker pull -q traefik/whoami:$2 >/dev/null && docker tag traefik/whoami:$2 localhost:5000/e2e/whoami:$1 && docker push -q localhost:5000/e2e/whoami:$1 >/dev/null && docker image inspect --format '{{index .RepoDigests 0}}' localhost:5000/e2e/whoami:$1 | sed 's/.*@//'"
 }
