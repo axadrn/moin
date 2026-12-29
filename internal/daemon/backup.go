@@ -865,6 +865,8 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 	case b.paused(app, database) || time.Since(s.pausedAt) < failGrace:
 		status.CheckedAt, status.CheckError = nil, ""
 		status.CloudError, status.CloudFailingSince = "", nil
+	case b.cloudRefuses(s):
+		status.Error = refusedByCloud(b.config().Name)
 	case !b.on() && s.LastBackup.IsZero() && s.BackupError == "" && (b.config().Cloud == nil || !s.CloudTried.IsZero()):
 		status.Error = noBucket(b.config().Name).Error()
 	case s.BackupError != "" && time.Since(s.FailingSince) > failGrace:
@@ -889,6 +891,15 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 		status.Undos = undos
 	}
 	return status
+}
+
+func (b *backups) cloudRefuses(s state) bool {
+	return !b.on() && b.config().Cloud != nil && s.BackupError == "" && s.CloudTried.After(s.LastBackup)
+}
+
+func refusedByCloud(server string) string {
+	return fmt.Sprintf("%s cloud takes no backups from this server. See your plan with `%s cloud`, or set your own bucket with `%s`",
+		build.Name, build.Name, serverCommand(server, "backup", "set", "--bucket", "<name>"))
 }
 
 func (b *backups) late(app string, backedUp time.Time) bool {

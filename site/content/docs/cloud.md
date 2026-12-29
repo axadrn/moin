@@ -119,7 +119,7 @@ Restoring from `moin cloud` requires your private `age` backup key (`--key-file`
 
 After a local database dump finishes, `moin-daemon` requests a single-use 15-minute presigned HTTPS `PUT` URL bound to the exact byte length, uploads the encrypted object straight to Cloudflare R2 (with redirects disabled), and confirms completion. During `moin backup restore`, your CLI requests a 5-minute presigned `GET` URL and passes it over SSH so backup bytes stream directly from R2 to your server without touching your computer or `moin cloud`'s app server.
 
-Limits: up to 1 backup per hour per database (without your own bucket, `backups: 15m` also runs hourly), 5 GB storage during the 30-day trial, 50 GB on the paid plan.
+Limits: up to 1 backup per hour per database (without your own bucket, `backups: 15m` also runs hourly), 5 GB storage during the 30-day trial, 50 GB on the paid plan. When the trial or plan ends, uploads stop, and `moin backup` says so.
 
 ## Pricing
 

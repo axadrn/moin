@@ -43,6 +43,7 @@ December 28, 2026
 - **`backups: off` means off**: It closes open backup alerts and also skips the backup before a deploy.
 - **Fewer false backup alerts**: An app stopped with `moin app stop`, a bucket lock longer than `keep`, and `backups: 15m` without your own bucket no longer raise alerts.
 - **`moin history` with `--file`**: Deploys with another manifest file show up under the right app.
+- **Backups say why they stopped**: When your `moin cloud` trial or plan is over, `moin backup` says so instead of only calling the backups late.
 - **GlitchTip uploads**: GlitchTip from the catalog can now write its uploads.
 - **Pinned Traefik to `traefik:v3.8.3`**: Servers now pull `traefik:v3.8.3` on `moin update` so they receive security patches instead of staying stuck on an end-of-life `v3.6` image.
 

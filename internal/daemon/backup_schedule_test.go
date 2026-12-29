@@ -18,9 +18,8 @@ func changeBackupState(b *backups, database protocol.Database, change func(*stat
 }
 
 func backupAge(b *backups, database protocol.Database, age time.Duration) {
-	changeBackupState(b, database, func(s *state) {
-		s.LastBackup, s.CloudTried = time.Now().Add(-age), time.Now().Add(-age)
-	})
+	at := time.Now().Add(-age)
+	changeBackupState(b, database, func(s *state) { s.LastBackup, s.CloudTried = at, at })
 }
 
 func backupProblems(t *testing.T, b *backups, database protocol.Database) map[string]bool {
@@ -316,4 +315,29 @@ func TestBackupsOffRunsNoRestoreCheck(t *testing.T) {
 			t.Error("an app with backups: off ran a restore check")
 		}
 	})
+}
+
+func TestEndedCloudPlanSaysWhyThereIsNoBackup(t *testing.T) {
+	journal(t)
+	b, database := shopWithSQLite(t)
+	cloud := newFakeCloud(t)
+	b.load = func() (Config, error) { return Config{Name: "prod-1", Cloud: &cloud.config}, nil }
+	b.configure(Config{Name: "prod-1", Cloud: &cloud.config})
+	ctx := t.Context()
+	b.backupIfDue(ctx, "shop", database)
+	if status := b.status(ctx, "shop", database, false); status.Error != "" || status.BackedUpAt == nil {
+		t.Fatalf("status with a plan = %+v, want a backup and no error", status)
+	}
+	backupAge(b, database, 2*time.Hour)
+	cloud.taking = false
+	b.backupIfDue(ctx, "shop", database)
+	if status := b.status(ctx, "shop", database, false); status.Error != refusedByCloud("prod-1") {
+		t.Fatalf("status without a plan = %q, want the reason", status.Error)
+	}
+	cloud.taking = true
+	backupAge(b, database, 2*time.Hour)
+	b.backupIfDue(ctx, "shop", database)
+	if status := b.status(ctx, "shop", database, false); status.Error != "" {
+		t.Fatalf("status after paying = %q, want no error", status.Error)
+	}
 }
