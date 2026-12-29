@@ -18,6 +18,7 @@ December 28, 2026
 - **Environments**: Add a `moin.staging.yml`, `moin.dev.yml`, or `moin.test.yml`. Each gets its own domain, database, and secrets. [Environments](/docs/deploy#environments)
 - **Many apps at once**: `moin app deploy` finds every app in your folder and asks which one. `--all` deploys them all. [Many apps in one repo](/docs/deploy#many-apps-in-one-repo)
 - **Set up and deploy everywhere**: The TUI and `moin web` run `moin init` and `moin app deploy` for the folder you started them in, and show what applies to each app: build, file, volumes, branch or tag, and commit.
+- **Switch to moin**: A short guide moves your app from Coolify, Dokploy, Kamal, CapRover, or Dokku, with its env vars, data, and domain. [Switch to moin](/docs/switch)
 - **Ordered `domains` 301 redirects**: Listing both apex and `www` in `domains` now redirects automatically with 301 toward whichever domain you put first (`example.com` to `www.example.com`, or `www.example.com` to `example.com`).
 
 ### Changed
@@ -26,7 +27,7 @@ December 28, 2026
 - **Railpack builds stay the same**: The deploy stops when your repo does not say which language version it needs, and shows the lines to add.
 - **Clear developer language across site and docs**: Site and docs now name Linux VPS providers, SSH, Docker, Railpack, Traefik, nftables, S3, and all 6 supported database engines (SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse) directly.
 - **Visible `what-moin-runs` docs**: [What moin runs](/docs/what-moin-runs) is now linked in the main Docs navigation so you can inspect every underlying command moin executes on your computer and server.
-- **Curated developer catalog**: Narrowed the catalog to 8 developer apps (Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, and Infisical) in a flat list with no categories, scaffolded as standard `compose.yml` files.
+- **Catalog apps are plain files**: `moin init --catalog <name>` writes `compose.yml` and `moin.yml` into your repo, for all 51 apps. You commit and deploy them like any other app. [Catalog](/docs/catalog)
 - **Read-only declarative views in TUI and `moin web`**: Both the terminal UI and local `moin web` display domains, networks, follow settings, and backup schedules read-only from `moin.yml`.
 
 ### Fixed
@@ -55,7 +56,6 @@ December 28, 2026
 - **`moin cloud status` and `moin cloud heartbeat`**: Removed public status pages and cron heartbeats so `moin cloud` stays focused on 1-minute uptime checks, server offline alerts, and un-deletable off-site backups.
 - **`moin app update`**: Edit the image tag in your app's `compose.yml` and run `moin app deploy`.
 - **Imperative app settings commands**: Removed `moin domain add`/`rm`, `moin network add`/`rm`, `moin follow add`/`rm`, `moin backup files`, and per-app `moin backup set --every`/`--keep`; set them in `moin.yml` and run `moin app deploy` (read-only `moin domain`, `moin network`, and `moin follow` remain).
-- **43 homelab catalog apps**: Kept the 8 curated developer apps above; run any other self-hosted app with a standard `compose.yml` and `moin.yml`.
 - **`docs/basics` and `docs/guides`**: Removed the extra Basics and Guides doc tabs and folded essential reference material into the main Docs section.
 
 ### Upgrade

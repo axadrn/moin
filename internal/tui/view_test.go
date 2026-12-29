@@ -209,7 +209,7 @@ func TestUnifiedViewsAndFooter(t *testing.T) {
 func TestDetailActionsCRUDParity(t *testing.T) {
 	m := testModel()
 	m.catalogLoaded = true
-	m.catalog = []state.CatalogEntry{{Name: "umami", Title: "Umami", Pitch: "Simple analytics", Website: "https://umami.is"}}
+	m.catalog = []state.CatalogEntry{{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics", Website: "https://umami.is"}}
 
 	labels := func() []string {
 		actions := m.detailActions()
@@ -914,30 +914,29 @@ func TestDangerStylingOnDestructiveActions(t *testing.T) {
 	}
 }
 
-func TestFlatCatalogListAndSetUp(t *testing.T) {
+func TestCatalogListByCategoryAndSetUp(t *testing.T) {
 	m := testModel()
 	m.tab = catalogTab
 	m.catalogLoaded = true
 	m.catalog = []state.CatalogEntry{
-		{Name: "umami", Title: "Umami", Pitch: "Simple analytics", Website: "https://umami.is"},
-		{Name: "ghost", Title: "Ghost", Pitch: "Publishing platform", Website: "https://ghost.org"},
+		{Name: "ghost", Title: "Ghost", Category: "Websites", Pitch: "Publishing platform", Website: "https://ghost.org"},
+		{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics", Website: "https://umami.is"},
+		{Name: "grafana", Title: "Grafana", Category: "Analytics", Pitch: "Dashboards", Website: "https://grafana.com"},
 	}
 
-	var sidebar strings.Builder
-	for _, row := range m.catalogRows(36) {
-		sidebar.WriteString(ansi.Strip(row.text))
-		sidebar.WriteByte('\n')
+	want := []string{"Analytics 2", "Grafana", "Umami", "", "Websites 1", "Ghost"}
+	if got := catalogSidebar(m); !slices.Equal(got, want) {
+		t.Fatalf("catalog sidebar = %q, want %q", got, want)
 	}
-	sidebarText := sidebar.String()
-	if strings.Contains(sidebarText, "All") {
-		t.Fatalf("catalog sidebar must be a flat list without category All:\n%s", sidebarText)
-	}
-	if strings.Index(sidebarText, "Ghost") > strings.Index(sidebarText, "Umami") {
-		t.Fatalf("catalog sidebar not sorted alphabetically:\n%s", sidebarText)
+
+	m.move(1)
+	m.move(1)
+	if m.selectedCatalog != "ghost" {
+		t.Fatalf("after two moves, selectedCatalog = %q, want ghost from the next category", m.selectedCatalog)
 	}
 
 	facts := ansi.Strip(strings.Join(m.catalogFacts(80), "\n"))
-	if !strings.Contains(facts, "init --catalog ghost") || !strings.Contains(facts, "compose.yml") {
+	if !strings.Contains(facts, "init --catalog ghost") || !strings.Contains(facts, "compose.yml") || !strings.Contains(facts, "Websites") {
 		t.Fatalf("catalog facts missing init --catalog guidance:\n%s", facts)
 	}
 	if strings.Contains(facts, "app deploy --catalog") {
@@ -952,10 +951,40 @@ func TestFlatCatalogListAndSetUp(t *testing.T) {
 		t.Fatalf("Set up runs %q", actions[0].hint)
 	}
 
-	m.move(1)
+	m.move(-1)
 	if m.selectedCatalog != "umami" {
-		t.Fatalf("after move(1), selectedCatalog = %q, want umami", m.selectedCatalog)
+		t.Fatalf("after move(-1), selectedCatalog = %q, want umami", m.selectedCatalog)
 	}
+}
+
+func TestCatalogFilterHidesEmptyCategories(t *testing.T) {
+	m := testModel()
+	m.tab = catalogTab
+	m.catalogLoaded = true
+	m.catalog = []state.CatalogEntry{
+		{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple numbers"},
+		{Name: "ghost", Title: "Ghost", Category: "Websites", Pitch: "Publishing platform"},
+	}
+	for filter, want := range map[string][]string{
+		"ghost":     {"Websites 1", "Ghost"},
+		"analytics": {"Analytics 1", "Umami"},
+		"nothing":   {"No matching apps."},
+	} {
+		m.filter = filter
+		if got := catalogSidebar(m); !slices.Equal(got, want) {
+			t.Errorf("filter %q shows %q, want %q", filter, got, want)
+		}
+	}
+}
+
+func catalogSidebar(m *model) []string {
+	var lines []string
+	for _, row := range m.catalogRows(36) {
+		lines = append(lines, strings.Join(strings.FieldsFunc(ansi.Strip(row.text), func(r rune) bool {
+			return r == ' ' || r == '›' || r == '▌'
+		}), " "))
+	}
+	return lines
 }
 
 func TestFolderActionsLeaveTheAppToTheFolder(t *testing.T) {

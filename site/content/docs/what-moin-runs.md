@@ -70,7 +70,7 @@ For a running web app (including multi-service stacks when only the main service
 | `moin password` | Lists HTTP basic-auth users | Server: reads `app.json` (Go code) |
 | `moin password set` / `rm` | Sets or removes HTTP basic auth | Server: bcrypt-hashes password into `app.json` (pending until `moin app restart`, which updates `basicAuth` in `routes/my-app.yml`) |
 | `moin follow` | Lists followed git branches and tags | Server: reads `app.json` (Go code). Edit `follow` in `moin.yml` and deploy to change; the daemon runs `git ls-remote` every 15 seconds, fetches a new commit with `git clone --depth=1`, and asks the registry for its image with an HTTPS `HEAD` request |
-| `moin catalog` | Lists the 8 built-in developer apps | Computer: prints list embedded in the `moin` binary; nothing remote |
+| `moin catalog` | Lists the 51 built-in apps by category | Computer: prints list embedded in the `moin` binary; nothing remote |
 
 ## Database detection
 

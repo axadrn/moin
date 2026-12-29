@@ -10,9 +10,10 @@ Every docs page is also available as Markdown: add `.md` to its URL. The list of
 - [Agent Skill](/skill.md): Drop-in SKILL.md for Claude Code, Codex, Cursor, and other coding agents
 - [Docs](/docs): Quickstart, `moin.yml` configuration, CLI/TUI/web UI, deploy, backups, security, catalog, moin cloud, teams & agents, CLI reference, how it works, what moin runs, and FAQ
 - [What moin runs](/docs/what-moin-runs): Exact SSH, Docker, Traefik, nftables, Tailscale, and systemd commands behind every `moin` command
+- [Switch to moin](/docs/switch): Move an app from Coolify, Dokploy, Kamal, CapRover, or Dokku: env vars, database, files, and domain
 - [Security](/docs/security): Four simple rules and side-by-side comparison vs Dokploy, Coolify, and Kamal
 - [Compare](/compare): Sourced fact-by-fact comparison against Coolify, Dokploy, Kamal, uncloud, and Dokku
-- [Catalog](/catalog): 8 curated developer apps (Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, Infisical) scaffolded with `moin init --catalog <name>`
+- [Catalog](/catalog): 51 open-source apps by category (Umami, n8n, Nextcloud, Vaultwarden, and more), written into your repo with `moin init --catalog <name>`
 - [Roadmap](/roadmap): Now and later
 - [Changelog](/changelog): Release notes (RSS at `/changelog.xml`)
 - [Privacy](/legal/privacy): Privacy policy

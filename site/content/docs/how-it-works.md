@@ -63,8 +63,8 @@ Nothing from outside can send commands to your server. The sole response `moin-d
 | `internal/docsurl/` | Single source of truth for `moin.run/docs` links |
 | `site/` | Stateless docs and marketing site (`moin.run`) |
 | `cloud/` | Headless `moin cloud` API (`cloud.moin.run`) |
-| `catalog/` | 8 embedded open-source developer apps (`app.md`, `compose.yml`, `logo.svg`) |
-| `scripts/e2e/` | Throwaway-VPS E2E test suites (`run.sh`, `cloud.sh`) |
+| `catalog/` | 51 embedded open-source apps (`app.md`, `compose.yml`, `logo.svg`) |
+| `scripts/e2e/` | Throwaway-VPS E2E test suites (`run.sh`, `cloud.sh`, `catalog.sh`) |
 | `.github/workflows/` | `test.yml` (`Test`), `site.yml` (`Publish Site`), `release.yml` (`Release`) |
 
 ## Deploy flow

@@ -10,6 +10,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/site/internal/model"
+	"github.com/axadrn/moin/site/internal/service"
 	"github.com/axadrn/moin/site/internal/ui/pages"
 )
 
@@ -41,7 +42,7 @@ func (h *CatalogHandler) Show(w http.ResponseWriter, r *http.Request) {
 		NotFound(w, r)
 		return
 	}
-	render(w, r, pages.CatalogApp(entry, h.appURL))
+	render(w, r, pages.CatalogApp(entry, service.SimilarEntries(h.entries, entry, 4), h.appURL))
 }
 
 func (h *CatalogHandler) Logo(w http.ResponseWriter, r *http.Request) {

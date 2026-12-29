@@ -980,8 +980,9 @@ func TestKinderbuchCopyAndJSParity(t *testing.T) {
 	if err := ui.CatalogPage(ui.CatalogPageProps{
 		PageProps: ui.PageProps{Tab: "Catalog"},
 		Entries: []model.CatalogEntry{
-			{Name: "umami", Title: "Umami", Pitch: "Simple analytics"},
-			{Name: "ghost", Title: "Ghost", Pitch: "Publishing platform"},
+			{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics"},
+			{Name: "grafana", Title: "Grafana", Category: "Analytics", Pitch: "Dashboards"},
+			{Name: "ghost", Title: "Ghost", Category: "Websites", Pitch: "Publishing platform"},
 		},
 	}).Render(context.Background(), &catalogBuf); err != nil {
 		t.Fatalf("render CatalogPage: %v", err)
@@ -990,19 +991,25 @@ func TestKinderbuchCopyAndJSParity(t *testing.T) {
 	for _, want := range []string{
 		`[&#34;init&#34;,&#34;--catalog&#34;,&#34;ghost&#34;]`,
 		`[&#34;init&#34;,&#34;--catalog&#34;,&#34;umami&#34;]`,
-		"data-catalog-list",
+		`data-catalog-cat=""`,
+		`data-catalog-cat="Analytics"`,
+		`data-catalog-group="Analytics"`,
+		`data-catalog-group="Websites"`,
+		"data-catalog-search",
+		"data-catalog-empty",
 	} {
 		if !strings.Contains(catalogHTML, want) {
 			t.Errorf("CatalogPage missing %q", want)
 		}
 	}
-	for _, banned := range []string{"data-catalog-cat", "data-catalog-sort", "Group by category", "Catalog categories", "app deploy --catalog"} {
+	for _, banned := range []string{`data-catalog-cat="Media"`, `data-catalog-group="Media"`, "app deploy --catalog"} {
 		if strings.Contains(catalogHTML, banned) {
-			t.Errorf("CatalogPage must be a flat list without %q", banned)
+			t.Errorf("CatalogPage must not show %q", banned)
 		}
 	}
-	if strings.Index(catalogHTML, "Ghost") > strings.Index(catalogHTML, "Umami") {
-		t.Errorf("CatalogPage entries not sorted alphabetically")
+	grafana, umami, ghost := strings.Index(catalogHTML, "/catalog/grafana/logo"), strings.Index(catalogHTML, "/catalog/umami/logo"), strings.Index(catalogHTML, "/catalog/ghost/logo")
+	if grafana < 0 || grafana > umami || umami > ghost {
+		t.Errorf("CatalogPage must sort by category, then by name: grafana %d, umami %d, ghost %d", grafana, umami, ghost)
 	}
 
 	jsReq := httptest.NewRequest(http.MethodGet, "/web.js", nil)

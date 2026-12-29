@@ -52,6 +52,7 @@ type ServerAccess = state.ServerAccess
 type CatalogEntry = state.CatalogEntry
 
 var (
+	GroupCatalog         = state.GroupCatalog
 	CloudPlanLabel       = state.CloudPlanLabel
 	CloudPlanShort       = state.CloudPlanShort
 	CloudOutageTarget    = state.CloudOutageTarget

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor">
+  <defs>
+    <polygon id="cog" points="51 0 46 -3 46 3" stroke="currentColor" stroke-linejoin="round" stroke-width="3"/>
+    <polygon id="mount" points="0 -35 7 -42 -7 -42" stroke="currentColor" stroke-linejoin="round" stroke-width="6"/>
+    <mask id="holes" maskUnits="userSpaceOnUse" x="-60" y="-60" width="120" height="120">
+      <rect x="-60" y="-60" width="120" height="120" fill="#fff"/>
+      <circle cx="0" cy="-40" r="3" fill="#000"/>
+      <circle cx="0" cy="-40" r="3" fill="#000" transform="rotate(72)"/>
+      <circle cx="0" cy="-40" r="3" fill="#000" transform="rotate(144)"/>
+      <circle cx="0" cy="-40" r="3" fill="#000" transform="rotate(216)"/>
+      <circle cx="0" cy="-40" r="3" fill="#000" transform="rotate(-72)"/>
+    </mask>
+  </defs>
+  <g transform="translate(128 128) scale(2.4381)">
+    <g mask="url(#holes)">
+      <path d="m-31.17-33.81 26.5 74.19h9.35l26.5-74.19h-9.77L4.68 13.78q-1.66 4.57-2.8 8.62-1.15 3.95-1.88 7.59-.72-3.64-1.87-7.69-1.14-4.05-2.8-8.73L-21.3-33.81Z" stroke="currentColor" stroke-width="4.51"/>
+      <circle r="43" fill="none" stroke="currentColor" stroke-width="9"/>
+      <g transform="scale(-1 1)">
+        <use href="#cog"/>
+        <use href="#cog" transform="rotate(11.25)"/>
+        <use href="#cog" transform="rotate(22.5)"/>
+        <use href="#cog" transform="rotate(33.75)"/>
+        <use href="#cog" transform="rotate(45)"/>
+        <use href="#cog" transform="rotate(56.25)"/>
+        <use href="#cog" transform="rotate(67.5)"/>
+        <use href="#cog" transform="rotate(78.75)"/>
+        <use href="#cog" transform="rotate(90)"/>
+        <use href="#cog" transform="rotate(101.25)"/>
+        <use href="#cog" transform="rotate(112.5)"/>
+        <use href="#cog" transform="rotate(123.75)"/>
+        <use href="#cog" transform="rotate(135)"/>
+        <use href="#cog" transform="rotate(146.25)"/>
+        <use href="#cog" transform="rotate(157.5)"/>
+        <use href="#cog" transform="rotate(168.75)"/>
+        <use href="#cog" transform="rotate(180)"/>
+        <use href="#cog" transform="rotate(191.25)"/>
+        <use href="#cog" transform="rotate(202.5)"/>
+        <use href="#cog" transform="rotate(213.75)"/>
+        <use href="#cog" transform="rotate(225)"/>
+        <use href="#cog" transform="rotate(236.25)"/>
+        <use href="#cog" transform="rotate(247.5)"/>
+        <use href="#cog" transform="rotate(258.75)"/>
+        <use href="#cog" transform="rotate(270)"/>
+        <use href="#cog" transform="rotate(281.25)"/>
+        <use href="#cog" transform="rotate(292.5)"/>
+        <use href="#cog" transform="rotate(303.75)"/>
+        <use href="#cog" transform="rotate(315)"/>
+        <use href="#cog" transform="rotate(326.25)"/>
+        <use href="#cog" transform="rotate(337.5)"/>
+        <use href="#cog" transform="rotate(348.75)"/>
+      </g>
+      <g transform="scale(-1 1)">
+        <use href="#mount"/>
+        <use href="#mount" transform="rotate(72)"/>
+        <use href="#mount" transform="rotate(144)"/>
+        <use href="#mount" transform="rotate(216)"/>
+        <use href="#mount" transform="rotate(-72)"/>
+      </g>
+    </g>
+  </g>
+</svg>

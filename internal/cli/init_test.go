@@ -328,6 +328,18 @@ func TestInitCatalogHandlesAppURL(t *testing.T) {
 	}
 }
 
+func TestCatalogComposeGetsTheBareDomain(t *testing.T) {
+	compose := []byte("HOST: ${APP_DOMAIN}\nKEY: ${SECRET_KEY}\n")
+	got, secrets := renderCatalogCompose(compose, []string{"docs.example.com", "www.docs.example.com"})
+	if string(got) != "HOST: ${APP_DOMAIN:-docs.example.com}\nKEY: ${SECRET_KEY}\n" || !slices.Equal(secrets, []string{"SECRET_KEY"}) {
+		t.Fatalf("with a domain: %s %v", got, secrets)
+	}
+	got, secrets = renderCatalogCompose(compose, nil)
+	if string(got) != string(compose) || !slices.Equal(secrets, []string{"SECRET_KEY", "APP_DOMAIN"}) {
+		t.Fatalf("without a domain: %s %v", got, secrets)
+	}
+}
+
 func TestInitRejectsSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "outside.yml")
@@ -411,6 +423,7 @@ func TestSecretLineMatchesTheSecretKind(t *testing.T) {
 		"APP_SECRET":           "openssl rand -hex 32 | " + set,
 		"ENCRYPTION_KEY_HEX16": "openssl rand -hex 16 | " + set,
 		"APP_URL":              set,
+		"APP_DOMAIN":           set,
 		"ADMIN_PASSWORD":       set,
 	} {
 		if got := secretLine(name, "shop", "web-1"); got != want+name+" --app shop --server web-1" {

@@ -222,7 +222,7 @@ func TestAskCatalogDedupe(t *testing.T) {
 	if cmd := m.askCatalog(); cmd != nil {
 		t.Fatal("second askCatalog while asking must return nil")
 	}
-	m.gotCatalog(catalogMsg{entries: []state.CatalogEntry{{Name: "umami"}}})
+	m.gotCatalog(catalogMsg{entries: []state.CatalogEntry{{Name: "umami", Category: "Analytics"}}})
 	if m.catalogAsking || !m.catalogLoaded {
 		t.Fatalf("after gotCatalog: asking=%v loaded=%v", m.catalogAsking, m.catalogLoaded)
 	}
@@ -255,7 +255,7 @@ func TestAskCatalogRetriesAfterError(t *testing.T) {
 	if cmd := m.askCatalog(); cmd == nil {
 		t.Fatal("askCatalog after error must retry")
 	}
-	m.gotCatalog(catalogMsg{entries: []state.CatalogEntry{{Name: "umami"}}})
+	m.gotCatalog(catalogMsg{entries: []state.CatalogEntry{{Name: "umami", Category: "Analytics"}}})
 	if !m.catalogLoaded || m.catalogErr != "" {
 		t.Fatalf("after retry success: loaded=%v err=%q", m.catalogLoaded, m.catalogErr)
 	}

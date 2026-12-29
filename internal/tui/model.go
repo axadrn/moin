@@ -1,13 +1,13 @@
 package tui
 
 import (
-	"cmp"
 	"context"
 	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
@@ -300,21 +300,22 @@ func (m *model) serverView(s server) state.ServerView {
 	return state.ServerViewFromStatus(s.name, s.status, s.err, m.cli.Latest, m.cli.Unreachable)
 }
 
-func catalogTitle(entry state.CatalogEntry) string {
-	return cmp.Or(entry.Title, entry.Name)
-}
-
-func (m *model) filteredCatalog() []state.CatalogEntry {
+func (m *model) filteredCatalogGroups() []catalog.Group[state.CatalogEntry] {
 	var out []state.CatalogEntry
 	for _, entry := range m.catalog {
-		if !m.matchesFilter(entry.Name, entry.Title, entry.Pitch) {
+		if !m.matchesFilter(entry.Name, entry.Title, entry.Category, entry.Pitch) {
 			continue
 		}
 		out = append(out, entry)
 	}
-	slices.SortFunc(out, func(a, b state.CatalogEntry) int {
-		return strings.Compare(strings.ToLower(catalogTitle(a)), strings.ToLower(catalogTitle(b)))
-	})
+	return state.GroupCatalog(out)
+}
+
+func (m *model) filteredCatalog() []state.CatalogEntry {
+	var out []state.CatalogEntry
+	for _, group := range m.filteredCatalogGroups() {
+		out = append(out, group.Apps...)
+	}
 	return out
 }
 

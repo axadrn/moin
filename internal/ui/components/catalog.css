@@ -1,0 +1,20 @@
+@layer moin-components {
+  @media (max-width: 63.99rem) {
+    .moin-catalog .moin-master-search {
+      height: var(--press);
+      font-size: 1rem;
+    }
+    .moin-catalog .moin-sidebar-list {
+      flex-direction: row;
+      gap: var(--space-1);
+      margin: -3px;
+      padding: 3px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .moin-catalog .moin-sidebar-link {
+      flex: none;
+      width: auto;
+    }
+  }
+}

@@ -355,9 +355,10 @@ type ServerAccess struct {
 }
 
 type CatalogEntry struct {
-	Name    string `json:"name"`
-	Title   string `json:"title"`
-	Pitch   string `json:"pitch"`
-	Website string `json:"website"`
-	Login   string `json:"login,omitempty"`
+	Name     string `json:"name"`
+	Title    string `json:"title"`
+	Pitch    string `json:"pitch"`
+	Category string `json:"category"`
+	Website  string `json:"website"`
+	Login    string `json:"login,omitempty"`
 }

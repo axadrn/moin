@@ -1,0 +1,11 @@
+services:
+  web:
+    image: stirlingtools/stirling-pdf:${VERSION:-latest}
+    expose: ["8080"]
+    environment:
+      SECURITY_ENABLELOGIN: "${SECURITY_ENABLELOGIN:-true}"
+      SECURITY_INITIALLOGIN_USERNAME: admin
+      SECURITY_INITIALLOGIN_PASSWORD: ${ADMIN_PASSWORD}
+    volumes:
+      - ./data/configs:/configs
+      - ./data/storage:/storage

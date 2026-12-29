@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	catalogfiles "github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/protocol"
 	"github.com/axadrn/moin/site/internal/model"
 )
@@ -77,14 +78,27 @@ func validateEntry(e model.CatalogEntry) error {
 	switch {
 	case e.Name == "" || e.Pitch == "":
 		return errors.New("name and pitch are required")
+	case !slices.Contains(catalogfiles.Categories, e.Category):
+		return fmt.Errorf("category %q is none of %s", e.Category, strings.Join(catalogfiles.Categories, ", "))
 	case !imagePattern.MatchString(e.Image):
 		return fmt.Errorf("image %q is not an image without a tag", e.Image)
-	case !strings.Contains(string(e.Compose), e.Image+":${VERSION:-latest}"):
-		return fmt.Errorf("compose.yml must run %s:${VERSION:-latest}", e.Image)
+	case !runsImage(e.Compose, e.Image):
+		return fmt.Errorf("compose.yml must run %s:${VERSION:-<tag>} with a default tag", e.Image)
 	case e.Database != "" && e.DatabaseName() == "":
 		return errors.New("database is postgres, sqlite, mysql, mongodb, clickhouse or empty")
 	case !strings.HasPrefix(e.Website, "https://"):
 		return errors.New("website must be an https:// link")
 	}
 	return nil
+}
+
+func runsImage(compose []byte, image string) bool {
+	return regexp.MustCompile(regexp.QuoteMeta(image) + `:\$\{VERSION:-[A-Za-z0-9_][A-Za-z0-9_.-]*\}`).Match(compose)
+}
+
+func SimilarEntries(entries []model.CatalogEntry, e model.CatalogEntry, limit int) []model.CatalogEntry {
+	similar := slices.DeleteFunc(slices.Clone(entries), func(other model.CatalogEntry) bool {
+		return other.Category != e.Category || other.Slug == e.Slug
+	})
+	return similar[:min(len(similar), limit)]
 }

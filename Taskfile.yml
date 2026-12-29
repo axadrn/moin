@@ -94,3 +94,8 @@ tasks:
     desc: Run moin cloud E2E on 2 throwaway servers (or SERVERS="ip1 ip2")
     cmds:
       - scripts/e2e/cloud.sh
+
+  e2e:catalog:
+    desc: Deploy every catalog app on 2 throwaway servers (or name some, like task e2e:catalog -- umami n8n)
+    cmds:
+      - scripts/e2e/catalog.sh {{.CLI_ARGS}}

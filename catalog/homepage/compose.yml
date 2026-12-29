@@ -1,0 +1,12 @@
+services:
+  web:
+    image: ghcr.io/gethomepage/homepage:${VERSION:-latest}
+    expose: ["3000"]
+    environment:
+      HOMEPAGE_ALLOWED_HOSTS: "*"
+      HOMEPAGE_EXTERNAL_URL: ${APP_URL}
+      HOMEPAGE_AUTH_ENABLED: "true"
+      HOMEPAGE_AUTH_SECRET: ${AUTH_SECRET}
+      HOMEPAGE_AUTH_PASSWORD: ${ADMIN_PASSWORD}
+    volumes:
+      - ./data:/app/config

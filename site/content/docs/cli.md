@@ -146,7 +146,7 @@ Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `C
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `moin catalog` | List the 8 curated developer apps (`umami`, `plausible`, `glitchtip`, `uptime-kuma`, `listmonk`, `n8n`, `ghost`, `infisical`) in a flat list ([Catalog](/docs/catalog); `--json`). Scaffold one with `moin init --catalog <name>`. | `moin catalog --json` |
+| `moin catalog` | List the 51 ready apps with their category ([Catalog](/docs/catalog); `--json`). Scaffold one with `moin init --catalog <name>`. | `moin catalog --json` |
 
 ## server
 

@@ -15,7 +15,7 @@ What moin does today, and what comes later. No dates.
 - **Live metrics and audit log**: `moin top` for live CPU, load, memory, and disk, and `moin history` for who changed what on every server. [CLI](/docs/cli)
 - **Terminal UI, local web UI, and `--json`**: 5-tab TUI (`moin`), local `127.0.0.1` web UI (`moin web`), and `--json` on every reading command for scripts and AI coding agents, with declarative settings displayed read-only from `moin.yml`. [CLI](/docs/cli#the-terminal-ui)
 - **Security and transparency**: Add any 64-bit Linux VPS over SSH (`moin server add`), close public SSH behind Tailscale, enable the nftables firewall and optional Cloudflare Tunnel (`moin server secure`), run `traefik:v3.8.3` with no Docker socket, manage named team SSH keys (`moin key`), and inspect every native command in [What moin runs](/docs/what-moin-runs). [Security](/docs/security)
-- **Curated developer catalog**: 8 ready developer apps (Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, and Infisical) scaffolded with `moin init --catalog <name>` into plain `compose.yml` and `moin.yml` files. [Catalog](/docs/catalog)
+- **Catalog**: 51 open-source apps like Umami, n8n, Nextcloud, and Vaultwarden. `moin init --catalog <name>` writes plain `compose.yml` and `moin.yml` files. [Catalog](/docs/catalog)
 - **Updates you run**: No update ever runs automatically. Every release is signed and applied only when you run `moin update`. [Security](/docs/security#updates)
 
 ## Later

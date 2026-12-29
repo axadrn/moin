@@ -1,27 +1,33 @@
 ---
 title: "Catalog"
 nav: "Catalog"
-description: "8 curated open-source developer apps (Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, Infisical) scaffolded as plain compose.yml and moin.yml with moin init --catalog."
+description: "51 open-source apps like Umami, n8n, Nextcloud, and Vaultwarden on your own Linux VPS. moin init --catalog writes a plain compose.yml and moin.yml."
 group: "Docs"
 order: 7
 ---
 
-moin ships 8 curated open-source developer apps embedded directly inside the signed binary. `moin init --catalog <name>` writes a normal `compose.yml` and `moin.yml` into your folder. From then on it is your app like any other.
+51 open-source apps, ready to run. `moin init --catalog <name>` writes a normal `compose.yml` and `moin.yml` into your folder. From then on it is your app like any other.
 
 ## Available apps
 
-| Slug | App | What it does | Database |
-| --- | --- | --- | --- |
-| `umami` | **Umami** | Cookie-free website analytics | PostgreSQL |
-| `plausible` | **Plausible** | Privacy-friendly web analytics (give it 4 GB RAM) | PostgreSQL + ClickHouse |
-| `glitchtip` | **GlitchTip** | Sentry-compatible error tracking and uptime checks | PostgreSQL |
-| `uptime-kuma` | **Uptime Kuma** | Self-hosted status pages and monitors | SQLite |
-| `listmonk` | **listmonk** | High-throughput newsletters and mailing lists | PostgreSQL |
-| `n8n` | **n8n** | Workflow automation with 400+ integrations | PostgreSQL |
-| `ghost` | **Ghost** | Publishing, newsletters, and paid memberships | MySQL |
-| `infisical` | **Infisical** | Team secrets management and audit log | PostgreSQL |
+| Category | Apps |
+| --- | --- |
+| AI | [Ollama](/catalog/ollama), [Open WebUI](/catalog/open-webui) |
+| Analytics | [Grafana](/catalog/grafana), [Metabase](/catalog/metabase), [Plausible](/catalog/plausible), [Umami](/catalog/umami) |
+| Automation | [Activepieces](/catalog/activepieces), [n8n](/catalog/n8n) |
+| Communication | [Chatwoot](/catalog/chatwoot), [Gotify](/catalog/gotify), [ntfy](/catalog/ntfy), [Rocket.Chat](/catalog/rocketchat) |
+| Developer tools | [Appsmith](/catalog/appsmith), [Directus](/catalog/directus), [Gitea](/catalog/gitea), [GlitchTip](/catalog/glitchtip), [IT Tools](/catalog/it-tools) |
+| Documents | [Docmost](/catalog/docmost), [DocuSeal](/catalog/docuseal), [Nextcloud](/catalog/nextcloud), [Outline](/catalog/outline), [Paperless-ngx](/catalog/paperless-ngx), [Stirling-PDF](/catalog/stirling-pdf), [Wiki.js](/catalog/wikijs) |
+| Finance | [Actual Budget](/catalog/actual) |
+| Marketing | [listmonk](/catalog/listmonk), [Postiz](/catalog/postiz), [Twenty](/catalog/twenty) |
+| Media | [Audiobookshelf](/catalog/audiobookshelf), [Jellyfin](/catalog/jellyfin), [Navidrome](/catalog/navidrome) |
+| Monitoring | [Gatus](/catalog/gatus), [Healthchecks](/catalog/healthchecks), [Uptime Kuma](/catalog/uptime-kuma) |
+| Productivity | [Homepage](/catalog/homepage), [Kanboard](/catalog/kanboard), [linkding](/catalog/linkding), [Mealie](/catalog/mealie), [Memos](/catalog/memos), [NocoDB](/catalog/nocodb), [Rallly](/catalog/rallly), [Seafile](/catalog/seafile), [Trilium](/catalog/trilium), [Vikunja](/catalog/vikunja) |
+| Reading | [FreshRSS](/catalog/freshrss), [Miniflux](/catalog/miniflux) |
+| Security | [Infisical](/catalog/infisical), [PrivateBin](/catalog/privatebin), [Vaultwarden](/catalog/vaultwarden) |
+| Websites | [Ghost](/catalog/ghost), [WordPress](/catalog/wordpress) |
 
-Inspect the list from your terminal or browse [/catalog](/catalog):
+See them in your terminal, in the **Catalog** tab of `moin` and `moin web`, or on [/catalog](/catalog):
 
 ```bash
 moin catalog
@@ -47,7 +53,7 @@ moin app deploy --app umami
 
 You can put all your apps into one repo this way. See [Many apps in one repo](/docs/deploy#many-apps-in-one-repo).
 
-When you change the first domain of an app later, also change its address in `compose.yml` (`${APP_URL:-https://...}`), so the links the app makes point to the new domain.
+When you change the first domain of an app later, also change its address in `compose.yml` (`${APP_URL:-https://...}` and, where it is there, `${APP_DOMAIN:-...}`), so the links the app makes point to the new domain.
 
 Because the scaffolded `compose.yml` uses standard official database images (or SQLite under `./data`), moin automatically detects every database and backs it up on your `moin.yml` schedule with daily restore checks.
 

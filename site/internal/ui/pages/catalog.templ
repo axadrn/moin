@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/model"
@@ -13,35 +14,18 @@ import (
 
 templ Catalog(entries []model.CatalogEntry) {
 	@layouts.Home(layouts.SEOProps{
-		Title:       "Self-host open-source developer apps",
-		Description: "Umami, Plausible, GlitchTip, Uptime Kuma, listmonk, n8n, Ghost, and Infisical on your own Linux VPS. Scaffold plain compose.yml + " + build.Name + ".yml with one command.",
+		Title:       "Self-host open-source apps on your own server",
+		Description: fmt.Sprintf("%d open-source apps like Umami, n8n, Nextcloud, and Vaultwarden on your own Linux VPS. One command writes a plain compose.yml and %s.yml.", len(entries), build.Name),
 		Path:        "/catalog",
 	}) {
 		<main class="moin-page">
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{
 					Page:  true,
-					Title: "Open-source apps for developers.",
-					Line:  fmt.Sprintf("%d curated open-source apps for developers. Scaffold plain compose.yml + %s.yml with one command.", len(entries), build.Name),
+					Title: "Open-source apps for your own server.",
+					Line:  fmt.Sprintf("%d apps. One command writes a plain compose.yml and %s.yml into your repo.", len(entries), build.Name),
 				})
-				<div class="moin-narrow">
-					@components.Card(components.CardProps{}) {
-						@components.List() {
-							for _, app := range entries {
-								@components.Item(components.ItemProps{
-									Href: "/catalog/" + app.Slug,
-									Lead: catalogIcon(app, false),
-									Name: app.Name,
-									Note: app.Pitch,
-								}) {
-									if app.DatabaseName() != "" {
-										<span class="moin-small moin-muted moin-mono moin-hidden-phone">{ app.DatabaseName() }</span>
-									}
-								}
-							}
-						}
-					}
-				</div>
+				@components.Catalog(components.CatalogProps{Groups: catalogGroups(entries)})
 				@components.More(components.MoreProps{Href: "/docs/catalog", Text: "How the catalog works"})
 			</section>
 			@HomeEnd()
@@ -49,7 +33,7 @@ templ Catalog(entries []model.CatalogEntry) {
 	}
 }
 
-templ CatalogApp(entry model.CatalogEntry, appURL string) {
+templ CatalogApp(entry model.CatalogEntry, similar []model.CatalogEntry, appURL string) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Self-host " + entry.Name + " with Docker Compose",
 		Description: catalogDescription(entry),
@@ -88,10 +72,35 @@ templ CatalogApp(entry model.CatalogEntry, appURL string) {
 						}
 					}
 				</div>
-				@components.More(components.MoreProps{Href: "/catalog", Text: "All catalog apps"})
+				if len(similar) == 0 {
+					@components.More(components.MoreProps{Href: "/catalog", Text: "All catalog apps"})
+				}
 			</section>
+			if len(similar) > 0 {
+				<section class="moin-band">
+					@components.BandHead(components.BandHeadProps{Title: "More in " + entry.Category + "."})
+					<div class="moin-narrow">
+						@components.Card(components.CardProps{}) {
+							@components.List() {
+								for _, app := range similar {
+									@components.Item(catalogItem(app)) {
+										@catalogDatabase(app)
+									}
+								}
+							}
+						}
+					</div>
+					@components.More(components.MoreProps{Href: "/catalog", Text: "All catalog apps"})
+				</section>
+			}
 			@HomeEnd()
 		</main>
+	}
+}
+
+templ catalogDatabase(app model.CatalogEntry) {
+	if app.DatabaseName() != "" {
+		<span class="moin-small moin-muted moin-mono moin-hidden-phone">{ app.DatabaseName() }</span>
 	}
 }
 
@@ -100,6 +109,22 @@ templ catalogLink(label, value, href string, mono bool) {
 		<span class="moin-strong">{ label }</span>
 		<span class={ "moin-item-value moin-end", templ.KV("moin-mono", mono) }>{ value }</span>
 	}
+}
+
+func catalogItem(app model.CatalogEntry) components.ItemProps {
+	return components.ItemProps{Href: "/catalog/" + app.Slug, Lead: catalogIcon(app, false), Name: app.Name, Note: app.Pitch}
+}
+
+func catalogGroups(entries []model.CatalogEntry) []components.CatalogGroup {
+	var groups []components.CatalogGroup
+	for _, group := range catalog.GroupByCategory(entries, func(e model.CatalogEntry) string { return e.Category }) {
+		var items []components.CatalogItem
+		for _, app := range group.Apps {
+			items = append(items, components.CatalogItem{ItemProps: catalogItem(app), Search: app.Slug, End: catalogDatabase(app)})
+		}
+		groups = append(groups, components.CatalogGroup{Category: group.Category, Items: items})
+	}
+	return groups
 }
 
 func catalogIcon(entry model.CatalogEntry, large bool) templ.Component {

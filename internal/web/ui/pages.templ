@@ -3,7 +3,6 @@ package ui
 import (
 	"encoding/json"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1678,34 +1677,7 @@ templ CatalogPage(p CatalogPageProps) {
 		if p.Error != "" {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Error})
 		} else {
-			<div class="moin-stack" data-gap="4">
-				<div class="moin-toolbar">
-					@components.Input(components.InputProps{Type: "search", Placeholder: "Filter " + strconv.Itoa(len(p.Entries)) + " apps…", Icon: "search", Attrs: templ.Attributes{"data-catalog-search": "", "autocomplete": "off"}})
-				</div>
-				<div data-catalog-list>
-					@components.Card(components.CardProps{}) {
-						@components.List() {
-							for _, entry := range catalogSorted(p.Entries) {
-								@components.Item(components.ItemProps{
-									Lead:  components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Name + "/logo"}),
-									Name:  catalogTitle(entry),
-									Note:  entry.Pitch,
-									Attrs: catalogItemAttrs(entry),
-								}) {
-									@runButton("Set up", []string{"init", "--catalog", entry.Name})
-								}
-							}
-						}
-					}
-				</div>
-				<div data-catalog-empty hidden>
-					@components.Card(components.CardProps{}) {
-						@components.Empty() {
-							No matching apps.
-						}
-					}
-				</div>
-			</div>
+			@components.Catalog(components.CatalogProps{Groups: catalogGroups(p.Entries)})
 		}
 	}
 }
@@ -2149,28 +2121,24 @@ func tunnelModal(server string, tunnel *bool) actionModal {
 	}
 }
 
-func catalogTitle(entry model.CatalogEntry) string {
-	if entry.Title != "" {
-		return entry.Title
+func catalogGroups(entries []model.CatalogEntry) []components.CatalogGroup {
+	var groups []components.CatalogGroup
+	for _, group := range model.GroupCatalog(entries) {
+		var items []components.CatalogItem
+		for _, entry := range group.Apps {
+			items = append(items, components.CatalogItem{
+				ItemProps: components.ItemProps{
+					Lead: components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Name + "/logo"}),
+					Name: entry.Label(),
+					Note: entry.Pitch,
+				},
+				Search: entry.Name,
+				End:    runButton("Set up", []string{"init", "--catalog", entry.Name}),
+			})
+		}
+		groups = append(groups, components.CatalogGroup{Category: group.Category, Items: items})
 	}
-	return entry.Name
-}
-
-func catalogSorted(entries []model.CatalogEntry) []model.CatalogEntry {
-	out := slices.Clone(entries)
-	slices.SortFunc(out, func(a, b model.CatalogEntry) int {
-		return strings.Compare(strings.ToLower(catalogTitle(a)), strings.ToLower(catalogTitle(b)))
-	})
-	return out
-}
-
-func catalogItemAttrs(entry model.CatalogEntry) templ.Attributes {
-	title := catalogTitle(entry)
-	return templ.Attributes{
-		"data-catalog-item": "",
-		"data-name":         strings.ToLower(title),
-		"data-search":       strings.ToLower(entry.Name + " " + title + " " + entry.Pitch),
-	}
+	return groups
 }
 
 func setEnvModal(server, app string) actionModal {

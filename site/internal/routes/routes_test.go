@@ -229,7 +229,14 @@ func TestPublicRoutes(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	catalogBody := rec.Body.String()
 	for _, want := range []string{
-		`8 curated open-source apps for developers. Scaffold plain compose.yml + moin.yml with one command.`,
+		`Open-source apps for your own server.`,
+		`One command writes a plain compose.yml and moin.yml into your repo.`,
+		`data-catalog-search`,
+		`data-catalog-cat=""`,
+		`data-catalog-cat="Analytics"`,
+		`data-catalog-group="Analytics"`,
+		`data-catalog-item`,
+		`data-catalog-empty`,
 		`Umami`,
 		`Plausible`,
 		`GlitchTip`,
@@ -243,10 +250,8 @@ func TestPublicRoutes(t *testing.T) {
 			t.Errorf("GET /catalog missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{`moin-catalog-split`, `data-site-catalog-cat`, `data-site-catalog-section`, `More in `} {
-		if strings.Contains(catalogBody, unwanted) {
-			t.Errorf("GET /catalog rendered removed category UI %q", unwanted)
-		}
+	if strings.Contains(catalogBody, `app deploy --catalog`) {
+		t.Errorf("GET /catalog names `app deploy --catalog`, which does not exist")
 	}
 
 	rec = httptest.NewRecorder()
@@ -256,8 +261,8 @@ func TestPublicRoutes(t *testing.T) {
 	if !strings.Contains(umamiBody, `moin init --catalog umami`) {
 		t.Errorf("GET /catalog/umami missing `moin init --catalog umami`")
 	}
-	if strings.Contains(umamiBody, `More in `) {
-		t.Errorf("GET /catalog/umami rendered removed `More in` category section")
+	if !strings.Contains(umamiBody, `More in Analytics.`) || !strings.Contains(umamiBody, `href="/catalog/plausible"`) {
+		t.Errorf("GET /catalog/umami does not show the other Analytics apps")
 	}
 
 	rec = httptest.NewRecorder()

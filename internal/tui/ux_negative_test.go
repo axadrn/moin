@@ -17,7 +17,7 @@ func populatedRenderModel() *model {
 	now := time.Now().Add(-5 * time.Minute)
 	m.catalogLoaded = true
 	m.catalog = []state.CatalogEntry{
-		{Name: "umami", Title: "Umami", Pitch: "Simple analytics", Website: "https://umami.is"},
+		{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics", Website: "https://umami.is"},
 	}
 	m.appEnv[m.selected] = &subCache[[]string]{
 		loaded: true,

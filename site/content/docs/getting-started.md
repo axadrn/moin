@@ -59,6 +59,8 @@ Not sure what to pick, or do you need a database? See [Which build](/docs/deploy
 
 No app at hand? `moin init --catalog umami` writes the files for a ready one. See [Catalog](/docs/catalog).
 
+Does your app run on Coolify, Dokploy, Kamal, CapRover, or Dokku today? See [Switch to moin](/docs/switch).
+
 With `railpack`, your app must listen on `$PORT`, and your repo must say its language version. If the version is missing, moin shows the lines to add.
 
 ## 4. Deploy

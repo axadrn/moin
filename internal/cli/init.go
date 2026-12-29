@@ -47,7 +47,7 @@ var initThing = Thing{
 				{"branch", "<branch>", "deploy each push to this branch"},
 				{"tag", "<pattern>", "deploy each new version tag, like v*"},
 				{"file", "<name>", "file to write, like " + environmentFile("staging")},
-				{"catalog", "<name>", "ready dev app from the catalog, like umami"},
+				{"catalog", "<name>", "open-source app from the catalog, like umami"},
 				{"dir", "<path>", "target directory (defaults to .)"},
 				{"force", "", "overwrite compose.yml and " + manifestFileName() + " when using --catalog"},
 				flagYes,
@@ -665,12 +665,16 @@ func sanitizeAppName(raw string) string {
 
 func renderCatalogCompose(compose []byte, domains []string) ([]byte, []string) {
 	secrets := catalog.Secrets(compose)
-	url := []byte("${" + catalog.URLVar + "}")
-	if len(domains) > 0 {
-		return bytes.ReplaceAll(compose, url, []byte("${"+catalog.URLVar+":-https://"+domains[0]+"}")), secrets
-	}
-	if bytes.Contains(compose, url) {
-		secrets = append(secrets, catalog.URLVar)
+	for _, address := range []struct{ name, before string }{{catalog.URLVar, "https://"}, {catalog.DomainVar, ""}} {
+		place := []byte("${" + address.name + "}")
+		if !bytes.Contains(compose, place) {
+			continue
+		}
+		if len(domains) == 0 {
+			secrets = append(secrets, address.name)
+			continue
+		}
+		compose = bytes.ReplaceAll(compose, place, []byte("${"+address.name+":-"+address.before+domains[0]+"}"))
 	}
 	return compose, secrets
 }
@@ -678,7 +682,7 @@ func renderCatalogCompose(compose []byte, domains []string) ([]byte, []string) {
 func secretLine(name, app, server string) string {
 	set := build.Name + " env set " + name + " --app " + app + " --server " + server
 	switch {
-	case name == catalog.URLVar || name == "ADMIN_PASSWORD":
+	case name == catalog.URLVar || name == catalog.DomainVar || name == "ADMIN_PASSWORD":
 		return set
 	case strings.HasSuffix(name, "_HEX16"):
 		return "openssl rand -hex 16 | " + set

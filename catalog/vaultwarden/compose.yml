@@ -1,0 +1,9 @@
+services:
+  web:
+    image: ghcr.io/dani-garcia/vaultwarden:${VERSION:-latest}
+    expose: ["80"]
+    environment:
+      DOMAIN: ${APP_URL}
+      SIGNUPS_ALLOWED: "${SIGNUPS_ALLOWED:-true}"
+    volumes:
+      - ./data:/data

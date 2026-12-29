@@ -513,22 +513,33 @@ func (m *model) catalogRows(width int) []listRow {
 	case !m.catalogLoaded:
 		return []listRow{{text: terminal.Spinner(m.frame) + " Loading catalog…"}}
 	}
-	entries := m.filteredCatalog()
-	if len(entries) == 0 {
+	groups := m.filteredCatalogGroups()
+	if len(groups) == 0 {
 		return []listRow{{text: terminal.Muted.Render("No matching apps.")}}
 	}
 	selected, _ := m.selectedCatalogEntry()
 	rowW := max(width-2, 10)
-	rows := make([]listRow, 0, len(entries))
-	for _, entry := range entries {
-		title := catalogTitle(entry)
-		label := title
-		if entry.Name != "" && !strings.EqualFold(title, entry.Name) {
-			label = terminal.Spread(title, terminal.Muted.Render(entry.Name), rowW)
+	var rows []listRow
+	for _, group := range groups {
+		if len(rows) > 0 {
+			rows = append(rows, listRow{})
 		}
-		rows = append(rows, m.rowTarget(entry.Name == selected.Name, label, width, rowTarget{kind: rowCatalog, catalog: entry.Name}))
+		head := terminal.Spread(terminal.Muted.Bold(true).Render(group.Category), terminal.Dim.Render(strconv.Itoa(len(group.Apps))), rowW)
+		rows = append(rows, listRow{text: head})
+		for _, entry := range group.Apps {
+			label := catalogRowLabel(entry, rowW)
+			rows = append(rows, m.rowTarget(entry.Name == selected.Name, label, width, rowTarget{kind: rowCatalog, catalog: entry.Name}))
+		}
 	}
 	return rows
+}
+
+func catalogRowLabel(entry state.CatalogEntry, width int) string {
+	title := entry.Label()
+	if strings.EqualFold(title, entry.Name) {
+		return title
+	}
+	return terminal.Spread(title, terminal.Muted.Render(entry.Name), width)
 }
 
 func (m *model) cloudRows(width int) []listRow {
@@ -1390,7 +1401,7 @@ func (m *model) catalogFacts(width int) []string {
 	if !ok {
 		return append(head, terminal.Muted.Render("No matching apps."))
 	}
-	title := catalogTitle(entry)
+	title := entry.Label()
 	lines := []string{
 		terminal.Spread(terminal.Bold.Render(title), terminal.Muted.Render(entry.Name), width),
 		rule(width),
@@ -1401,7 +1412,7 @@ func (m *model) catalogFacts(width int) []string {
 		lines = append(lines, "")
 	}
 	cmd := build.Name + " init --catalog " + entry.Name
-	lines = append(lines, fact("Command", terminal.Accent.Render(cmd)))
+	lines = append(lines, fact("Command", terminal.Accent.Render(cmd)), fact("Category", entry.Category))
 	if entry.Website != "" {
 		lines = append(lines, fact("Website", lipgloss.NewStyle().Hyperlink(entry.Website).Render(entry.Website)))
 	}

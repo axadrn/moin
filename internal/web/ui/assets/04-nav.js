@@ -412,28 +412,6 @@ document.addEventListener("input", (event) => {
   }
 });
 
-const catalogSearch = document.querySelector("[data-catalog-search]");
-const catalogList = document.querySelector("[data-catalog-list]");
-const catalogEmpty = document.querySelector("[data-catalog-empty]");
-
-function updateCatalog() {
-  if (!catalogList) return;
-  const q = (catalogSearch?.value || "").trim().toLowerCase();
-  let visible = 0;
-
-  for (const item of catalogList.querySelectorAll("[data-catalog-item]")) {
-    const show = !q || (item.dataset.search || "").includes(q);
-    item.hidden = !show;
-    if (show) visible++;
-  }
-
-  const empty = visible === 0;
-  catalogList.hidden = empty;
-  if (catalogEmpty) catalogEmpty.hidden = !empty;
-}
-
-catalogSearch?.addEventListener("input", updateCatalog);
-
 function applySnapshotFilter(pill) {
   const filter = pill.dataset.snapFilter || "all";
   for (const el of document.querySelectorAll("[data-snap-filter]")) {

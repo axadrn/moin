@@ -1,0 +1,77 @@
+package components
+
+import "strconv"
+
+type CatalogItem struct {
+	ItemProps
+	Search string
+	End    templ.Component
+}
+
+type CatalogGroup struct {
+	Category string
+	Items    []CatalogItem
+}
+
+type CatalogProps struct {
+	Groups []CatalogGroup
+}
+
+func (p CatalogProps) count() int {
+	total := 0
+	for _, group := range p.Groups {
+		total += len(group.Items)
+	}
+	return total
+}
+
+templ Catalog(p CatalogProps) {
+	<div class="moin-split moin-catalog" data-catalog>
+		@Sidebar(SidebarProps{Label: "Catalog categories", Card: true, Class: "moin-master"}) {
+			<input type="search" class="moin-master-search" placeholder={ "Filter " + strconv.Itoa(p.count()) + " apps…" } aria-label="Filter apps" autocomplete="off" data-catalog-search/>
+			@SidebarGroup(SidebarGroupProps{}) {
+				@catalogCategory("", "All", p.count())
+				for _, group := range p.Groups {
+					@catalogCategory(group.Category, group.Category, len(group.Items))
+				}
+			}
+		}
+		<div class="moin-detail">
+			for _, group := range p.Groups {
+				<div data-catalog-group={ group.Category }>
+					@Card(CardProps{Title: group.Category}) {
+						@List() {
+							for _, item := range group.Items {
+								@Item(item.props(group.Category)) {
+									@item.End
+								}
+							}
+						}
+					}
+				</div>
+			}
+			<div data-catalog-empty hidden>
+				@Card(CardProps{}) {
+					@Empty() {
+						No matching apps.
+					}
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ catalogCategory(category, label string, count int) {
+	@SidebarLink(SidebarLinkProps{
+		Meta:  strconv.Itoa(count),
+		Attrs: templ.Attributes{"aria-pressed": strconv.FormatBool(category == ""), "data-master-item": "", "data-catalog-cat": category},
+	}) {
+		{ label }
+	}
+}
+
+func (i CatalogItem) props(category string) ItemProps {
+	props := i.ItemProps
+	props.Attrs = templ.Attributes{"data-catalog-item": "", "data-search": i.Name + " " + i.Search + " " + category + " " + i.Note}
+	return props
+}
