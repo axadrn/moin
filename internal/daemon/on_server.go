@@ -180,7 +180,7 @@ func (a *apps) receiveSource(source io.Reader) (string, error) {
 	written, err := io.Copy(file, io.LimitReader(source, maxSourceSize+1))
 	file.Close()
 	if err == nil && written > maxSourceSize {
-		err = fmt.Errorf("larger than %d MB", maxSourceSize>>20)
+		err = fmt.Errorf("larger than %d MB: keep files the server does not need out of it with export-ignore in .gitattributes", maxSourceSize>>20)
 	}
 	if err != nil {
 		os.Remove(file.Name())

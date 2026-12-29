@@ -411,13 +411,13 @@ func checkFollowed(ctx context.Context, p project, log io.Writer) error {
 }
 
 func finishDeploy(ctx context.Context, server string, result daemon.Result, stdin io.Reader, stdout io.Writer) error {
-	bucketReady := true
+	backedUp := true
 	if len(result.Databases) > 0 {
-		var bucket *daemon.Bucket
-		err := sshJSON(ctx, server, []string{"bucket"}, nil, &bucket)
-		bucketReady = err != nil || bucket != nil
+		var backups daemon.BucketCheck
+		err := sshJSON(ctx, server, []string{"bucket", "check"}, nil, &backups)
+		backedUp = err != nil || backups.Bucket != nil || backups.Cloud
 	}
-	printLive(stdout, result, server, bucketReady)
+	printLive(stdout, result, server, backedUp)
 	for _, port := range result.Published {
 		fmt.Fprintln(stdout, terminal.Warn(port.Text()+"."))
 	}
@@ -528,7 +528,7 @@ func streamDeploy(ctx context.Context, server string, args []string, stdin io.Re
 	return result, readAnswer(server, out, &result)
 }
 
-func printLive(stdout io.Writer, result daemon.Result, server string, bucket bool) {
+func printLive(stdout io.Writer, result daemon.Result, server string, backedUp bool) {
 	fmt.Fprintln(stdout)
 	if len(result.Addresses) == 0 {
 		done(stdout, "%s v%d runs. It has no domain yet: add domains in %s and run `%s app deploy`", result.App, result.Deploy, manifestFileName(), build.Name)
@@ -543,7 +543,7 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	}
 	switch {
 	case len(result.Databases) == 0:
-	case !bucket:
+	case !backedUp:
 		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" backup set --server "+server+" --bucket <name>")
 	default:
 		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backup --app "+result.App+" --server "+server)

@@ -641,3 +641,21 @@ func TestInstallScript(t *testing.T) {
 		})
 	}
 }
+
+func TestDeployNamesNoMissingBackupWhenMoinCloudTakesThem(t *testing.T) {
+	for _, test := range []struct{ answer, want, never string }{
+		{`{"cloud":true}`, "See its backups", "No backup yet"},
+		{`{"cloud":false}`, "No backup yet", "See its backups"},
+		{`{"cloud":false,"name":"shop","bucket":"shop-backups"}`, "See its backups", "No backup yet"},
+	} {
+		fakeSSH(t, test.answer)
+		var out bytes.Buffer
+		result := daemon.Result{App: "shop", Deploy: 2, Addresses: []string{"https://shop.example.com"}, Databases: []string{"Postgres"}}
+		if err := finishDeploy(context.Background(), "prod", result, strings.NewReader(""), &out); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), test.want) || strings.Contains(out.String(), test.never) {
+			t.Errorf("%s says %q, want %q and never %q", test.answer, out.String(), test.want, test.never)
+		}
+	}
+}
