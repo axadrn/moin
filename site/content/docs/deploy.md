@@ -12,7 +12,7 @@ Every deploy gets a number: `v1`, `v2`, `v3`. If the build or the health check f
 
 ## moin.yml
 
-`moin init` writes this file for you. Every app needs one, and it must be committed: `moin app deploy` refuses uncommitted changes to it. Only `app` and `server` are required. This is every field:
+`moin init` writes this file for you. Every app needs one, and it must be committed: `moin app deploy` refuses uncommitted changes to it and to `compose.yml`. Only `app` and `server` are required. This is every field:
 
 ```yaml
 app: shop
@@ -228,7 +228,7 @@ moin registry rm ghcr.io --server prod-1
 
 Your server pulls updates itself over SSH or HTTPS. Your CI pipeline never holds an SSH key to your server.
 
-Add a `follow:` block to `moin.yml` and deploy once:
+Add a `follow:` block to `moin.yml`, commit and push it, then deploy once:
 
 ```yaml
 app: shop
@@ -239,7 +239,7 @@ follow:
   path: apps/web   # optional monorepo subfolder
 ```
 
-On deploy, the server generates a read-only Ed25519 deploy key (`/var/lib/moin/apps/<app>/deploy.key`), adds it on GitHub via `gh` when logged in (or prints it to add manually), and polls `git ls-remote` every minute.
+`moin app deploy` stops when the branch does not have your commit yet: the server deploys what is on the branch, not what is on your computer. On deploy, the server generates a read-only Ed25519 deploy key (`/var/lib/moin/apps/<app>/deploy.key`), adds it on GitHub via `gh` when logged in (or prints it to add manually), and polls `git ls-remote` every minute.
 
 To deploy only after CI builds and passes tests, follow a registry image tag instead:
 

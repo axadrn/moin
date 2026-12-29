@@ -59,7 +59,7 @@ Removing an SSH key blocks future logins immediately, but does not revoke secret
 
 ## Deploy via Git
 
-Because deploying runs arbitrary container code on the server, a "deploy-only" SSH role is false security. Give contributors protected Git branch access instead of SSH keys by configuring `follow:` in `moin.yml` and deploying once:
+Because deploying runs arbitrary container code on the server, a "deploy-only" SSH role is false security. Give contributors protected Git branch access instead of SSH keys by adding `follow:` to `moin.yml`, pushing the commit, and deploying once:
 
 ```yaml
 app: shop

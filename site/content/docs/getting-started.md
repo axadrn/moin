@@ -55,6 +55,14 @@ No app at hand? `moin init --catalog umami` writes both files for a ready one. S
 
 ## 4. Deploy
 
+If your app needs secrets, set them first. `moin env set` asks for the value without showing it:
+
+```bash
+moin env set DATABASE_URL --app my-app --server my-server
+```
+
+Then deploy:
+
 ```bash
 moin app deploy
 ```
@@ -64,12 +72,7 @@ moin sends your last commit to the server, builds it there, and prints the HTTPS
 - **With a domain:** point its `A` record at your server's IP. The certificate comes by itself.
 - **Without a domain:** you get `https://my-app.<ip>.sslip.io`. Behind NAT, like on AWS, GCP, or Azure, use a real domain.
 
-If your app needs secrets, set them and restart:
-
-```bash
-moin env set DATABASE_URL --app my-app --server my-server
-moin app restart --app my-app --server my-server
-```
+To change a secret later, run `moin env set` again and then `moin app restart --app my-app --server my-server`.
 
 ## 5. Turn on backups
 

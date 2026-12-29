@@ -70,7 +70,7 @@ Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `C
 
 ### The local web UI
 
-`moin web` opens the matching 5-tab UI on `127.0.0.1` (random free port, one-time URL token, `cmd+k`/`ctrl+k` command palette, live CLI preview, streaming console). Declarative settings are shown read-only from `moin.yml`. Simple actions ask for a Confirm click; risky actions ask you to type the name first. Stop with `ctrl+c` or **Stop** and it disappears. See [The local web UI](/docs/security#the-local-web-ui).
+`moin web` opens the matching 5-tab UI on `127.0.0.1` (random free port, one-time URL token, `cmd+k`/`ctrl+k` command palette, live CLI preview, streaming console). Declarative settings are shown read-only from `moin.yml`. Simple actions ask for a Confirm click; risky actions ask you to type the name first. Stop with `ctrl+c` or **Quit** and it disappears. See [The local web UI](/docs/security#the-local-web-ui).
 
 ## app
 

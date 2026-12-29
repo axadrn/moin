@@ -46,6 +46,8 @@ git add compose.yml moin.yml && git commit -m "add umami"
 moin app deploy
 ```
 
+When you change the first domain of an app later, also change its address in `compose.yml` (`${APP_URL:-https://...}`), so the links the app makes point to the new domain.
+
 Because the scaffolded `compose.yml` uses standard official database images (or SQLite under `./data`), moin automatically detects every database and backs it up on your `moin.yml` schedule with daily restore checks.
 
 ## Update an app

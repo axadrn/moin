@@ -49,3 +49,13 @@ func TestEveryAppHasMonochromeSVG(t *testing.T) {
 		t.Fatal("no catalog apps found")
 	}
 }
+
+func TestGlitchTipUploadsBelongToTheUserOfTheImage(t *testing.T) {
+	compose, ok := Compose("glitchtip")
+	if !ok {
+		t.Fatal("no glitchtip in the catalog")
+	}
+	if !strings.Contains(string(compose), "- uploads:/code/uploads") {
+		t.Fatal("glitchtip runs as its own user and cannot write to a bind mount that root owns: keep /code/uploads in a named volume")
+	}
+}

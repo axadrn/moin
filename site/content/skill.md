@@ -24,7 +24,7 @@ moin is one Go binary that commands Linux servers strictly over SSH. No MCP serv
 - Scaffold a curated catalog app: `moin init --catalog <slug> --app <app> --server <server> [--domain <d1,d2>] --yes --json`
 - Apps, servers & catalog: `moin app --json`, `moin server --json`, `moin catalog --json`
 - Live metrics & audit log: `moin top --json` (never with `--watch`), `moin history --limit 50 --json`
-- Deploy from git repo (requires committed `moin.yml`): `moin app deploy --json` (optional `--file <path>`, `--image <image>`, `--no-backup`, `--server <server>`)
+- Deploy from git repo (requires committed `moin.yml` and `compose.yml`; with `follow.repo`, push the commit first): `moin app deploy --json` (optional `--file <path>`, `--image <image>`, `--no-backup`, `--server <server>`)
 - Logs & exec (including DB clients like `psql` or `sqlite3`): `moin app logs --app <app> --server <server> --tail 100`, `moin app exec --app <app> --server <server> [--service <svc>] -- <cmd>`
 - Rollback & restart: `moin app rollback --app <app> --server <server>`, `moin app restart --app <app> --server <server>`
 - Env & read-only manifest state: `moin env --app <app> --server <server> --json`, `moin domain --app <app> --server <server> --json`, `moin network --server <server> --json`, `moin follow --app <app> --server <server> --json`

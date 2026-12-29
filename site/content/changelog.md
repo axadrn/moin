@@ -24,6 +24,17 @@ December 28, 2026
 - **Networks before the first start**: An app that needs another app over a private network now joins it before it starts, so its first deploy can go live.
 - **`backups: off` is shown as off**: `moin backup`, the TUI, and `moin web` no longer show a schedule for an app whose backups are off.
 - **Follow keeps your manifest file**: An app deployed with `--file moin.staging.yml` keeps using that file on every push.
+- **No deploy without your volumes**: `moin app deploy` stops when `compose.yml` has uncommitted changes, so an app never goes live without the volumes you just added.
+- **No surprise with `follow:`**: `moin app deploy` stops when the branch in `follow:` does not have your commit yet. An app with `follow.image` now deploys that image, not a build of your source.
+- **`moin.yml` survives a crash**: Domains, networks, and `follow` are saved together with the new version, and the backup schedule is applied even when the server restarts in the middle of a deploy.
+- **A domain belongs to one app**: When two apps deploy the same domain at the same time, the second deploy fails and its old version keeps running.
+- **Your own Docker networks stay**: A failed deploy no longer removes a network that moin did not create.
+- **Rollback to a version with fewer services**: `moin app rollback` skips domains of a service the old version does not have, instead of refusing.
+- **Cloud copies stay on schedule**: A backup before a deploy no longer delays the scheduled copy in `moin cloud`, and old backups are still cleaned up.
+- **`backups: off` means off**: It closes open backup alerts and also skips the backup before a deploy.
+- **Fewer false backup alerts**: An app stopped with `moin app stop`, a bucket lock longer than `keep`, and `backups: 15m` without your own bucket no longer raise alerts.
+- **`moin history` with `--file`**: Deploys with another manifest file show up under the right app.
+- **GlitchTip uploads**: GlitchTip from the catalog can now write its uploads.
 - **Pinned Traefik to `traefik:v3.8.3`**: Servers now pull `traefik:v3.8.3` on `moin update` so they receive security patches instead of staying stuck on an end-of-life `v3.6` image.
 
 ### Removed
@@ -37,9 +48,9 @@ December 28, 2026
 - **`docs/basics` and `docs/guides`**: Removed the extra Basics and Guides doc tabs and folded essential reference material into the main Docs section.
 
 ### Upgrade
-1. Run `moin init` inside each app repository to generate `moin.yml`, review any custom `domains`, `networks`, `follow`, `backups`, `keep`, or `files` settings, and commit `moin.yml` to git.
-2. Run `moin update` on your computer to upgrade the CLI and every server (including the `traefik:v3.8.3` proxy update).
-3. Run `moin app deploy` in each app repository so each server syncs with your committed `moin.yml`. A deploy without `moin.yml` in the commit stops with an error.
+1. Run `moin update` on your computer to upgrade the CLI and every server (including the `traefik:v3.8.3` proxy update).
+2. Run `moin init` inside each app repository to generate `moin.yml`, review any custom `domains`, `networks`, `follow`, `backups`, `keep`, or `files` settings, and commit `moin.yml` to git.
+3. Run `moin app deploy` in each app repository so each server syncs with your committed `moin.yml`. For an app that follows a git branch, push the commit instead and the server deploys it. A deploy without `moin.yml` in the commit stops with an error.
 4. Did you install an app from the old catalog? It has no repository yet. Make a folder, run `moin init --catalog <name> --app <app> --server <server>`, compare `compose.yml` with `moin app compose --app <app> --server <server>`, keep the volumes and image version it has now, commit, and run `moin app deploy --force`.
 
 ## v1.0.0

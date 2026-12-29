@@ -63,6 +63,8 @@ keep: 30d      # retention >= 1d (e.g. 7d, 30d)
 files: true    # opt-in app files & volumes to your S3 bucket
 ```
 
+`backups: off` stops scheduled backups and the backup before each deploy. Backups already in the bucket stay.
+
 ## Databases
 
 A database must be on a [volume](/docs/deploy#volumes) first. The volume keeps it through a deploy. The backup keeps it when the server is gone.
@@ -147,6 +149,8 @@ moin backup restore --app shop --server prod-2 --from prod-1 --to <backup>
 ```
 
 moin prompts for your private `age` backup key (or pass `--key-file key.txt` / `--key-file -` in scripts).
+
+If you added more databases to the same PostgreSQL service by hand, create them empty on the new server first. moin lists only databases that exist there.
 
 ## Lock your bucket
 

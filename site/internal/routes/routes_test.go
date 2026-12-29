@@ -101,7 +101,7 @@ func TestPublicRoutes(t *testing.T) {
 		`Deploy your app`,
 		`Turn on verified backups`,
 		`$ moin server add root@203.0.113.7`,
-		`$ moin init &amp;&amp; moin app deploy`,
+		`$ moin app deploy`,
 		`$ moin backup set --server prod-01 --bucket my-s3-bucket`,
 		`Every layer, zero black boxes.`,
 		`Everything your app needs. One command away.`,

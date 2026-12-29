@@ -69,7 +69,7 @@ Nothing from outside can send commands to your server. The sole response `moin-d
 
 ## Deploy flow
 
-1. Your computer verifies `moin.yml` has no uncommitted changes and streams `git archive HEAD` over SSH.
+1. Your computer verifies `moin.yml` and `compose.yml` have no uncommitted changes and, with `follow.repo`, that the branch has this commit. Then it streams `git archive HEAD` over SSH.
 2. The server unpacks into `deploys/<n>/src`, resolves `compose.yml` (or generates a stateless Compose file for `Dockerfile`, `--image`, or `Railpack`), and declaratively syncs `domains`, `service_domains`, `networks`, `backups`/`keep`/`files`, and `follow` from `moin.yml`.
 3. When an S3 bucket is configured, the server backs up existing detected databases before switching containers (`--no-backup` skips).
 4. For a live web app, moin starts the new container alongside the old one, waits for healthcheck or TCP stability, updates `/var/lib/moin/routes/<app>.yml`, waits until `traefik:v3.8.3` confirms the route and active connections drain (up to 10 seconds), then stops and removes the old container.

@@ -7,7 +7,7 @@ source: github.com/knadh/listmonk
 license: AGPL-3.0
 image: listmonk/listmonk
 database: postgres
-login: "Sign in as admin with the password in ADMIN_PASSWORD, shown once when you install."
+login: "Sign in as admin with the password you set as ADMIN_PASSWORD."
 logo: https://github.com/knadh/listmonk/blob/HEAD/static/public/static/logo.svg
 ---
 
