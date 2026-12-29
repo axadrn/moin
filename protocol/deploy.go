@@ -10,6 +10,7 @@ type DeployStart struct {
 	Number     int      `json:"number"`
 	SourceFile string   `json:"-"`
 	Folder     string   `json:"-"`
+	Tree       string   `json:"-"`
 	Manifest   string   `json:"-"`
 	Message    string   `json:"-"`
 	FromNumber int      `json:"from_number,omitempty"`

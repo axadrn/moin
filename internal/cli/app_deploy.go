@@ -491,6 +491,9 @@ func folderName(folder string) string {
 
 func sendSource(ctx context.Context, p project, folder string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
 	args := []string{"deploy", p.manifest.App, "--folder", folder}
+	if tree, err := p.git(ctx, "rev-parse", "HEAD:./"); err == nil {
+		args = append(args, "--tree", tree)
+	}
 	if p.file != manifestFileName() {
 		args = append(args, "--manifest", p.file)
 	}

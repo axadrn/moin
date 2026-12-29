@@ -454,3 +454,14 @@ func sourceFile(t *testing.T, files map[string]string) string {
 	}
 	return file
 }
+
+func TestFollowStartsWithTheFolderThatIsLive(t *testing.T) {
+	inFolder := &preparedManifest{follow: &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main", Path: "apps/web"}}
+	if next := inFolder.followFrom(nil, "one", "tree"); next.Commit != "one" || next.Tree != "tree" {
+		t.Fatalf("follow = %+v, want the commit and the tree of the folder", next)
+	}
+	atRoot := &preparedManifest{follow: &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main"}}
+	if next := atRoot.followFrom(nil, "one", "tree"); next.Tree != "" {
+		t.Fatalf("follow = %+v, want every commit of the root deployed", next)
+	}
+}

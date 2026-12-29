@@ -440,7 +440,7 @@ func (fw *follower) bring(ctx context.Context, f Follow, target followTarget, no
 	}
 	start := fw.apps.newStart(f.App)
 	start.SourceFile, start.Message, start.Manifest, start.Folder = source.archive, source.message, f.Manifest, cmp.Or(f.Path, ".")
-	start.Source, start.NoBackup = "follow", noBackup
+	start.Source, start.Tree, start.NoBackup = "follow", source.tree, noBackup
 	if err == nil {
 		if waiting := fw.missingImage(ctx, f, start, source.commit); waiting.Image != "" {
 			f.Waiting = waiting

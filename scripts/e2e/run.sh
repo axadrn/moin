@@ -876,6 +876,7 @@ git push -q origin :v1.1.0 || fail "delete the tag"
 expect "moin app deploy on a followed app deploys its newest commit again" "$git_app v[0-9]+ is live" moin app deploy --file moin.yml
 expect "a deleted tag changes nothing" "^1 1\\.10\\.3$" image_of "$staging"
 write_yml "$git_app" && commit "stop following" && git push -q origin main
+push_tag "$(git rev-parse HEAD)" v1.10.3 >/dev/null || fail "the CI pushes the image of the last commit"
 eventually 120 "follow: off arrives with a push and stops following" "Follows nothing" moin follow --app "$git_app" --server prod
 eventually 60 "the app still answers" "Hostname:" get "$git_url/"
 expect "moin registry rm $registry --server prod" "prod is logged out of $registry" moin registry rm "$registry" --server prod --yes

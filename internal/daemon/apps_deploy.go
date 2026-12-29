@@ -547,7 +547,7 @@ func (a *apps) markDeployLive(d *deployRun, containers map[string][]string) erro
 		}
 		state.Domains = d.manifest.domains
 		state.Networks = d.networks
-		state.Follow = d.manifest.followFrom(state.Follow, d.record.Commit)
+		state.Follow = d.manifest.followFrom(state.Follow, d.record.Commit, d.start.Tree)
 		return nil
 	})
 }

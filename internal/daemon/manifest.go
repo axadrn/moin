@@ -65,7 +65,7 @@ func readManifest(src, rel string) (protocol.Manifest, string, error) {
 	return manifest, name, nil
 }
 
-func (p *preparedManifest) followFrom(old *Follow, commit string) *Follow {
+func (p *preparedManifest) followFrom(old *Follow, commit, tree string) *Follow {
 	if p.follow == nil {
 		return nil
 	}
@@ -74,6 +74,9 @@ func (p *preparedManifest) followFrom(old *Follow, commit string) *Follow {
 		next = *old
 	}
 	next.Commit, next.Tree, next.Waiting = commit, "", Waiting{}
+	if next.Path != "" {
+		next.Tree = tree
+	}
 	return &next
 }
 

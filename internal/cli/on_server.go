@@ -210,6 +210,7 @@ func onServerDeploy(ctx context.Context, dir string, args []string, stdin io.Rea
 	flags := newOnServerFlags("on-server deploy", "on-server deploy <app> [--folder <folder>] [--manifest <file>] [--no-backup] [--message <message>] [--followed]")
 	noBackup := flags.Bool("no-backup", false, "no backup of the databases before it")
 	folder := flags.String("folder", "", "the folder of the repo the source comes from")
+	tree := flags.String("tree", "", "the git tree of that folder")
 	manifest := flags.String("manifest", "", "relative path to the manifest file inside the deployed folder")
 	message := flags.String("message", "", "the first line of the commit's message")
 	followed := flags.Bool("followed", false, "take the commit from the branch or tag the app follows")
@@ -221,7 +222,7 @@ func onServerDeploy(ctx context.Context, dir string, args []string, stdin io.Rea
 		value, err := daemon.DeployFollowedOnServer(ctx, dir, app, *noBackup, os.Stderr)
 		return respond(stdout, value, err)
 	}
-	deploy := daemon.Deploy{App: app, Folder: *folder, Manifest: *manifest, Message: *message, NoBackup: *noBackup, Source: stdin}
+	deploy := daemon.Deploy{App: app, Folder: *folder, Tree: *tree, Manifest: *manifest, Message: *message, NoBackup: *noBackup, Source: stdin}
 	value, err := daemon.DeployOnServer(ctx, dir, deploy, os.Stderr)
 	return respond(stdout, value, err)
 }
