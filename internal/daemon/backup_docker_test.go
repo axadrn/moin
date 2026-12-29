@@ -377,7 +377,7 @@ func TestBackupBeforeDeploy(t *testing.T) {
 	}
 
 	start := test.a.newStart(app)
-	start.Number = 2
+	start.Number, start.SourceFile = 2, "source.tar.gz"
 	record, err := test.a.startRecord(start, func(string, ...any) {})
 	if err != nil {
 		t.Fatal(err)
