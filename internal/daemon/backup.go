@@ -1475,11 +1475,15 @@ func (a *apps) removeOldTemp() {
 	}
 }
 
-func fileLock(name string) (unlock func(), err error) {
+func openLock(name string) (*os.File, error) {
 	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
+	return os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
+}
+
+func fileLock(name string) (unlock func(), err error) {
+	file, err := openLock(name)
 	if err != nil {
 		return nil, err
 	}
@@ -1495,10 +1499,7 @@ func tryFileLock(name string) (unlock func(), ok bool) {
 }
 
 func tryLock(name string, how int) (unlock func(), ok bool) {
-	if os.MkdirAll(filepath.Dir(name), 0o700) != nil {
-		return nil, false
-	}
-	file, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
+	file, err := openLock(name)
 	if err != nil {
 		return nil, false
 	}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/axadrn/moin/protocol"
@@ -74,24 +75,26 @@ func (a *apps) takeTurn(ctx context.Context, app string, logf func(string, ...an
 }
 
 func waitForLock(ctx context.Context, name string) (unlock func(), err error) {
-	type held struct {
-		unlock func()
-		err    error
+	file, err := openLock(name)
+	if err != nil {
+		return nil, err
 	}
-	got := make(chan held)
+	got := make(chan error)
 	go func() {
-		unlock, err := fileLock(name)
+		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
 		select {
-		case got <- held{unlock, err}:
+		case got <- err:
 		case <-ctx.Done():
-			if err == nil {
-				unlock()
-			}
+			file.Close()
 		}
 	}()
 	select {
-	case lock := <-got:
-		return lock.unlock, lock.err
+	case err := <-got:
+		if err != nil {
+			file.Close()
+			return nil, err
+		}
+		return func() { file.Close() }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
