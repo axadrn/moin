@@ -211,7 +211,7 @@ December 14, 2026
 **In short:** Your server keeps every restore check, a watcher saves no secrets anymore, and every question in the CLI and the terminal UI looks the same.
 
 ### New
-- **Check history**: `moin backups --app <app> --server <server>` shows the last 10 restore checks of each database, and which copy each proved. The terminal UI and the watcher's pages show them too. [Backups](/docs/backups#see-your-backups) (#348)
+- **Check history**: `moin backups --app <app> --server <server>` shows the last 10 restore checks of each database, and which copy each proved. The terminal UI and the watcher's pages show them too. [Backups](/docs/backups) (#348)
 
 ### Changed
 - **One look for every question**: The CLI and the terminal UI ask the same way. Every yes or no is one key. A secret takes a paste. The alert kind, the database of `moin sql` and the deploy of `moin rollback` are picked from a list.
@@ -232,15 +232,15 @@ December 5, 2026
 
 ### New
 - **Pick the server and the app**: Leave out `--server` or `--app` on a terminal, and moin asks. Then it shows the full command for next time. `moin deploy` offers `+ New app`. `moin config set --picker off` turns it off. [CLI](/docs/cli#when-you-leave-out---server-or---app)
-- **Networks**: `moin networks add shop --app shop-api --server web-1` connects apps on one server. It works right away, with no restart. There each app answers to its name, like `shop-api`. [Several apps on one server](/docs/deploy#several-apps-on-one-server) (#299)
+- **Networks**: `moin networks add shop --app shop-api --server web-1` connects apps on one server. It works right away, with no restart. There each app answers to its name, like `shop-api`. [Several apps on one server](/docs/apps#private-networks) (#299)
 - **Post-quantum backups**: Every new copy is encrypted with a post-quantum key, ML-KEM-768 with X25519. A copy taken today stays closed, even for a quantum computer later. [Encryption](/docs/backups#encryption)
 - **Rename a server**: `moin servers rename web-2 --server web-1` renames it for your whole team. On the server, in Tailscale, at its watchers and in moin cloud. Copies from before stay where they are and still restore.
-- **A deploy only moves forward**: `moin deploy` stops when your folder lacks the commit that runs live, or would replace a catalog app or an image. So another app's code never replaces an app by mistake. `--force` deploys anyway. [Deploy](/docs/deploy#a-deploy-only-moves-forward)
+- **A deploy only moves forward**: `moin deploy` stops when your folder lacks the commit that runs live, or would replace a catalog app or an image. So another app's code never replaces an app by mistake. `--force` deploys anyway. [Deploy](/docs/apps#how-a-deploy-works)
 - **Outdated servers**: `moin`, `moin servers`, the terminal UI and the watcher's pages mark a server that runs an older moin. They show the command that updates it.
 - **Every command as JSON**: `moin help --json` lists every command with its flags, for scripts and AI agents.
 - **Change a catalog app's settings**: A catalog app's fixed settings are only defaults now. `moin env set` changes one. [Catalog](/docs/catalog)
 - **Guides**: moin.run/guides has the steps for one job each, like a VPS with no open ports.
-- **Proxy page**: A Basics page on the proxy in front of your apps. What it does, and why moin runs Traefik. [Proxy](/docs/basics/proxy)
+- **Proxy page**: A Basics page on the proxy in front of your apps. What it does, and why moin runs Traefik. [Proxy](/docs/how-it-works)
 
 ### Changed
 - **`--app` and `--server`**: Every command for one app names it with `--app` and its server with `--server`, like `moin logs --app shop --server web-1`. Commands for a server take `--server` too, like `moin secure --server web-1`. moin never guesses them from your folder.
@@ -254,10 +254,10 @@ December 5, 2026
 - **Password and follow use set and rm**: `moin password` and `moin follow` only show now. `moin password set` and `moin follow set` change it. `rm` removes it, and asks first.
 - **Every SSH key has a name**: `moin keys add anna.pub --name anna --server web-1` needs the person it is for. A key from before keeps its comment as its name. `moin keys rename` gives a key another name. `moin keys --json` has `name` where it had `comment`. [Teams](/docs/teams)
 - **Old spellings get no hints**: An old command or flag gets the same stop as any unknown one. Removed says what replaced each.
-- **Docker 28 or newer**: moin needs Docker 28 on the server. `moin servers add` and `moin update --server` stop on an older one, and change nothing. [FAQ](/docs/faq#do-i-need-docker)
+- **Docker 28 or newer**: moin needs Docker 28 on the server. `moin servers add` and `moin update --server` stop on an older one, and change nothing. [FAQ](/docs/faq#do-i-need-docker-on-my-computer)
 - **No shared network**: Apps no longer share the proxy's network. Apps that talked over it stop. Connect them with `moin networks add`. `moin update --server` moves your running apps by itself.
-- **Env per service**: Each service of your `compose.yml` gets only the env vars it names, like `STRIPE_KEY: ${STRIPE_KEY}` or `- STRIPE_KEY`. As in plain Docker Compose. An app without its own `compose.yml`, and a catalog app's main service, still get them all. [Env vars](/docs/deploy#env-vars)
-- **Every image pinned**: Each deploy keeps the image of every service, not only the main one. A rollback or a restart runs exactly what ran, even when a tag like `:main` or `postgres:17` moved. A new deploy takes each tag as it is on the server. [Roll back](/docs/deploy#roll-back)
+- **Env per service**: Each service of your `compose.yml` gets only the env vars it names, like `STRIPE_KEY: ${STRIPE_KEY}` or `- STRIPE_KEY`. As in plain Docker Compose. An app without its own `compose.yml`, and a catalog app's main service, still get them all. [Env vars](/docs/apps#env-vars)
+- **Every image pinned**: Each deploy keeps the image of every service, not only the main one. A rollback or a restart runs exactly what ran, even when a tag like `:main` or `postgres:17` moved. A new deploy takes each tag as it is on the server. [Roll back](/docs/apps#rollbacks)
 - **New backup keys**: Your backup key and the server's key are post-quantum now: `AGE-SECRET-KEY-PQ-1…` and `age1pq1…`. `moin update --server` makes your new key with you once, on a terminal. A script gives one with `--public-key age1pq1…`.
 - **Copies from before open only by hand**: moin no longer opens them. Open one with `age -d -i <your old key file> <copy>`, with age 1.3 or newer. Keep your old key until those copies expire.
 - **Traefik labels do nothing**: The proxy reads only the routes moin writes. A `traefik.` label in your `compose.yml` did something by chance before. Now it does nothing.

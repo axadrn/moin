@@ -37,7 +37,7 @@ Tests cover what protects user data: real database backups and restores, secrets
 
 - **Local:** `go build ./... && go vet ./... && go test` on modified packages.
 - **CI (`test.yml`):** `verify` with `-race` on every PR; `databases` against real Docker database containers whenever backup code changes and before every release.
-- **Pre-release E2E (from your computer against throwaway Hetzner VPS nodes via `scripts/test-servers.sh`, never in CI; delete every server you create):** `go-task e2e` (~11 min) and `go-task e2e:cloud` (~12 min). Verify `site/` layout changes in Chromium and WebKit at mobile and desktop viewports.
+- **Pre-release E2E (from your computer against throwaway Hetzner VPS nodes via `scripts/test-servers.sh`, never in CI; delete every server you create):** `go-task e2e` (~20 min) and `go-task e2e:cloud` (~12 min). Verify `site/` layout changes in Chromium and WebKit at mobile and desktop viewports.
 
 ## Workflows
 
