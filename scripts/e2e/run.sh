@@ -862,7 +862,7 @@ staging=$git_app-staging
 repo_url=https://$git_host/e2e.git
 push_url=git@$second_ip:e2e.git
 update_git_info() { ssh second 'sudo -u git git --git-dir=/home/git/e2e.git update-server-info'; }
-ssh second 'useradd -m -s /bin/bash git && mkdir -p /home/git/.ssh && cp /root/.ssh/authorized_keys /home/git/.ssh/ && sudo -u git git init -q --bare -b main /home/git/e2e.git && chown -R git: /home/git/.ssh /home/git/e2e.git' || fail "put a git repo on second"
+ssh second 'useradd -m -s /bin/bash git && mkdir -p /home/git/.ssh && cp /root/.ssh/authorized_keys /home/git/.ssh/ && chown -R git: /home/git && sudo -u git git init -q --bare -b main /home/git/e2e.git' || fail "put a git repo on second"
 new_folder "$git_app"
 cat >compose.yml <<EOF
 services:
