@@ -1,0 +1,9 @@
+app: shop
+server: web-1
+from: railpack
+volumes: []
+domains: []
+backups: hourly
+keep: 7d
+files: false
+follow: off

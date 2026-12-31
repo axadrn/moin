@@ -39,7 +39,7 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"password", "set", "--app", "shop", "--user", secret},
 		{"password", "--app", "shop", "--user", secret},
 		{"follow", "--app", "shop", "--image", secret},
-		{"init", secret, "--app", secret, "--server", secret, "--dir", t.TempDir(), "--yes"},
+		{"init", secret, "--app", secret, "--server", secret, "--yes"},
 		{"env", "set", "--app", "shop", "--", "-FOO=" + secret},
 		{"env", "set", "--app", "shop", "--server", "prod", "--", "-FOO=" + secret},
 		{"env", "set", "API_KEY", secret, "--file", "-", "--app", "shop", "--server", "prod"},

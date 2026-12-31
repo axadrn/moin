@@ -37,7 +37,7 @@ Without a terminal (scripts, pipes, or `CI=1`), moin never prompts: it stops and
 | `moin` | Open the 5-tab terminal UI, or print a table of every server, app, and `!` warning (`--json`). | `moin --json` |
 | `moin init` | Ask for everything and write `moin.yml`, or edit it. [Every field](/docs/deploy#every-field) | `moin init` |
 | `moin init --file <name>` | Add an environment, like staging. [Environments](/docs/deploy#environments) | `moin init --file moin.staging.yml` |
-| `moin init --catalog <name>` | Write `moin.yml` and `compose.yml` for a [catalog app](/docs/catalog) (`--force` overwrites `compose.yml`). | `moin init --catalog umami --dir umami` |
+| `moin init --catalog <name>` | Write `moin.yml` and `compose.yml` for a [catalog app](/docs/catalog) in this folder (`--force` overwrites `compose.yml`). | `moin init --catalog umami` |
 | `moin top` | Live CPU, load, memory, and disk (`--watch` every 2s, `--app`, `--server`, `--json` snapshot without `--watch`). | `moin top --watch --server web-1` |
 | `moin history` | See who changed what on your servers (`--limit <n>`, default 50, max 500; `--app`, `--server`, `--json`). | `moin history --limit 20 --server web-1` |
 | `moin web` | Open the local `127.0.0.1` web UI (`--no-open` prints the one-time URL without opening a browser). | `moin web --no-open` |

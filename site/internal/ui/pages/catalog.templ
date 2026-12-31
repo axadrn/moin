@@ -44,7 +44,7 @@ templ CatalogApp(entry model.CatalogEntry, similar []model.CatalogEntry, appURL 
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Icon: catalogIcon(entry, true), Title: entry.Name, Line: entry.Pitch})
 				<div class="moin-row" data-center>
-					@components.Command(components.CommandProps{Text: build.Name + " init --catalog " + entry.Slug, Terminal: true})
+					@components.Command(components.CommandProps{Text: "mkdir -p " + entry.Slug + " && cd " + entry.Slug + " && " + build.Name + " init --catalog " + entry.Slug, Terminal: true})
 				</div>
 				if entry.Body != "" {
 					<article class="moin-narrow">

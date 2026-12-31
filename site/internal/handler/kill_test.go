@@ -58,7 +58,7 @@ func TestKillSwapsCloudCommands(t *testing.T) {
 func TestKillSwapsGiveEveryAppItsOwnFolder(t *testing.T) {
 	prices := []model.Price{{Tool: "Sentry", App: "glitchtip"}, {Tool: "Zapier", App: "n8n"}}
 	for _, swap := range KillSwaps(prices, []model.CatalogEntry{{Slug: "glitchtip"}, {Slug: "n8n"}}) {
-		if want := "moin init --catalog " + swap.App + " --dir " + swap.App; swap.Command != want {
+		if want := "mkdir -p " + swap.App + " && cd " + swap.App + " && moin init --catalog " + swap.App; swap.Command != want {
 			t.Errorf("command = %q, want %q", swap.Command, want)
 		}
 	}
@@ -96,7 +96,7 @@ func TestKillPageRedesign(t *testing.T) {
 		`First time?`,
 		`curl -fsSL https://moin.run/cli.sh | sh`,
 		`moin server add root@&lt;ip&gt;`,
-		`moin init --catalog glitchtip --dir glitchtip`,
+		`mkdir -p glitchtip &amp;&amp; cd glitchtip &amp;&amp; moin init --catalog glitchtip`,
 		`Copy all commands`,
 		`Get the commands`,
 		`data-kill-connect="moin cloud connect --server my-server"`,
@@ -130,7 +130,7 @@ func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 			Price:   model.Price{Tool: "Doppler", USD: 21, PerSeat: true, Checked: "2026-11-28", App: "infisical", Ticked: true},
 			ID:      "doppler",
 			Name:    "Infisical",
-			Command: "moin init --catalog infisical --dir infisical",
+			Command: "mkdir -p infisical && cd infisical && moin init --catalog infisical",
 		},
 		{
 			Price:   model.Price{Tool: "UptimeRobot", USD: 12, Checked: "2026-12-25", Ticked: false},
@@ -158,7 +158,7 @@ func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 	}
 	wantCopy := strings.Join([]string{
 		"moin cloud connect --server my-server",
-		"moin init --catalog infisical --dir infisical",
+		"mkdir -p infisical && cd infisical && moin init --catalog infisical",
 		"moin backup set --server my-server --new-key",
 	}, " && \\\n")
 	wantAttr := `data-copy="` + html.EscapeString(wantCopy) + `"`
