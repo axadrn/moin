@@ -21,7 +21,7 @@ Where a step says "Go code", moin performs the file, S3, TLS, or `age` operation
 | --- | --- | --- |
 | `moin` | Opens the 5-tab TUI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`) | Computer: reads `~/.config/moin/servers`, runs `ssh root@server-1 /usr/local/bin/moin on-server apps` per server |
 | `moin init` | Creates or edits `moin.yml` or `moin.<environment>.yml` (`--catalog <name>` also writes `compose.yml`) | Computer only: reads `git remote get-url origin` for `follow`, validates and writes the files; nothing remote |
-| `moin stats` | Live CPU, load, memory, and disk stats (one snapshot with `--json`) | Computer: `ssh … on-server stats --stream` and reads one JSON line per second. Server: reads `/proc/*`, disk usage (app disk every 5 minutes), `docker stats --no-stream` |
+| `moin stats` | Live CPU, load, memory, and disk stats (one snapshot with `--json`) | Computer: `ssh … on-server stats --stream` and reads one JSON line per sample, about once per second. Server: reads `/proc/*`, disk usage (app disk every 5 minutes), `docker stats --no-stream` |
 | `moin history` | Audit log of SSH and deploy changes | Computer: `ssh … on-server history`. Server: reads `history` table in `/var/lib/moin/state.db` (Go code) |
 | `moin web` | Opens local web UI on `127.0.0.1` | Computer: starts `127.0.0.1` HTTP server on a random port with a one-time URL token; spawns local `moin` CLI for actions |
 | `moin help` / `version` | Lists commands / prints version | Computer only; nothing remote |

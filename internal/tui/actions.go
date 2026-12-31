@@ -347,6 +347,10 @@ func (m *model) serverAccessActions() []detailAction {
 		hint := cmp.Or(r.User, "registry rm")
 		actions = append(actions, confirmAction("Remove registry: "+r.Registry, hint, true, []string{"registry", "rm", r.Registry}, r.Registry))
 	}
+	actions = append(actions, action("Add git host", "git add", "git add", false))
+	for _, host := range access.GitHosts {
+		actions = append(actions, confirmAction("Remove git host: "+host, "git rm", true, []string{"git", "rm", host}, host))
+	}
 	return actions
 }
 

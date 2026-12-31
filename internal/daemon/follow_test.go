@@ -160,7 +160,7 @@ func TestFollowTagDeploysOnlyHigherVersions(t *testing.T) {
 	}
 }
 
-func TestFollowTagTakesTheFirstDeployByHandAsItsVersion(t *testing.T) {
+func TestFollowTagDeploysEvenWhenTheCommitIsAlreadyLive(t *testing.T) {
 	ft := newFollowTest(t, Follow{Tag: "v*"})
 	ft.repo.write("a", "1")
 	one := ft.repo.commit("one")
@@ -171,7 +171,7 @@ func TestFollowTagTakesTheFirstDeployByHandAsItsVersion(t *testing.T) {
 	if f := ft.next(t); f.Version != "v1.0.0" {
 		t.Fatalf("version = %q, want v1.0.0", f.Version)
 	}
-	ft.wantDeployed(t)
+	ft.wantDeployed(t, one)
 }
 
 func TestFollowWaitsForTheImageOfTheCommit(t *testing.T) {
@@ -257,7 +257,7 @@ func TestFollowRecordsTheTagOfTheCommitThatIsLive(t *testing.T) {
 	if f := ft.next(t); f.Version != "v1.1.0" {
 		t.Fatalf("version = %q, want v1.1.0", f.Version)
 	}
-	ft.wantDeployed(t)
+	ft.wantDeployed(t, one)
 }
 
 func TestFollowDoesNotSwitchByItself(t *testing.T) {

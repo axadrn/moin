@@ -43,7 +43,7 @@ func TestFormatManifestWritesEveryLineAsRead(t *testing.T) {
 		smallManifest,
 		composeManifest,
 		strings.Replace(smallManifest, "from: railpack", "from:\n  dockerfile: apps/web/Dockerfile", 1),
-		strings.Replace(smallManifest, "build: railpack\nvolumes:\n  - ./data:/app/data", "image: ghcr.io/you/shop:${MOIN_COMMIT}\nvolumes: []", 1),
+		strings.Replace(smallManifest, "from: railpack\nvolumes:\n  - ./data:/app/data", "from:\n  image: ghcr.io/you/shop:${MOIN_COMMIT}\nvolumes: []", 1),
 		strings.Replace(smallManifest, "backups: daily\nkeep: 7d\nfiles: false\n", "backups: off\n", 1),
 	} {
 		manifest, err := ParseManifest([]byte(input))
@@ -72,8 +72,6 @@ func TestParseManifestCleansValues(t *testing.T) {
 }
 
 func TestParseManifestNamesEachMissingLine(t *testing.T) {
-	dockerfileManifest := strings.Replace(smallManifest, "from: railpack", "from:\n  dockerfile: apps/web/Dockerfile", 1)
-	imageManifest := strings.Replace(smallManifest, "from: railpack", "from:\n  image: ghcr.io/you/shop:${MOIN_COMMIT}", 1)
 	for _, tc := range []struct{ manifest, line, want string }{
 		{smallManifest, "app: my-app\n", "app:"},
 		{smallManifest, "server: prod-01\n", "server:"},
@@ -84,13 +82,7 @@ func TestParseManifestNamesEachMissingLine(t *testing.T) {
 		{smallManifest, "keep: 7d\n", "keep:"},
 		{smallManifest, "files: false\n", "files:"},
 		{smallManifest, "follow: off\n", "follow:"},
-		{dockerfileManifest, "", ""},
-		{imageManifest, "", ""},
-		{composeManifest, "", ""},
 	} {
-		if tc.line == "" {
-			continue
-		}
 		_, err := ParseManifest([]byte(strings.Replace(tc.manifest, tc.line, "", 1)))
 		if err == nil || !strings.HasPrefix(err.Error(), tc.want+" is missing. Write `"+strings.TrimSuffix(tc.want, ":")) {
 			t.Errorf("without %q: err = %v, want %q named", tc.line, err, tc.want)

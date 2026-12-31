@@ -2,12 +2,12 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -100,18 +100,7 @@ func watchTop(ctx context.Context, c *Call, servers []string) error {
 	var wait sync.WaitGroup
 	for _, server := range servers {
 		wait.Go(func() {
-			err := streamTop(ctx, server, func(top daemon.ServerTop) {
-				select {
-				case updates <- topRow{server: server, top: top}:
-				case <-ctx.Done():
-				}
-			})
-			if err != nil && ctx.Err() == nil {
-				select {
-				case updates <- topRow{server: server, err: err}:
-				case <-ctx.Done():
-				}
-			}
+			streamForever(ctx, server, updates)
 		})
 	}
 	rows := map[string]topRow{}
@@ -163,6 +152,34 @@ func watchTop(ctx context.Context, c *Call, servers []string) error {
 	}
 }
 
+func streamForever(ctx context.Context, server string, updates chan<- topRow) {
+	for {
+		err := streamTop(ctx, server, func(top daemon.ServerTop) {
+			select {
+			case updates <- topRow{server: server, top: top}:
+			case <-ctx.Done():
+			}
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			select {
+			case updates <- topRow{server: server, err: err}:
+			case <-ctx.Done():
+				return
+			}
+		}
+		timer := time.NewTimer(statsEvery)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
 func nextUpdate(ctx context.Context, updates <-chan topRow) (topRow, bool) {
 	select {
 	case <-ctx.Done():
@@ -189,7 +206,8 @@ func sparkline(values []float64) string {
 func streamServerStats(ctx context.Context, server string, onTop func(daemon.ServerTop)) error {
 	line := onServerLine("stats", "--stream")
 	command := sshCommand(ctx, server, asRoot(line), false)
-	command.Stderr = os.Stderr
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
 	pipe, err := command.StdoutPipe()
 	if err != nil {
 		return err
@@ -205,7 +223,15 @@ func streamServerStats(ctx context.Context, server string, onTop func(daemon.Ser
 			onTop(top)
 		}
 	}
-	return sshError(server, line, command.Wait())
+	_, _ = io.Copy(io.Discard, pipe)
+	if err := command.Wait(); err != nil {
+		mapped := sshError(server, line, err)
+		if text := strings.TrimSpace(stderr.String()); text != "" {
+			return fmt.Errorf("%w: %s", mapped, text)
+		}
+		return mapped
+	}
+	return nil
 }
 
 func askTopServers(ctx context.Context, servers []string) []topRow {

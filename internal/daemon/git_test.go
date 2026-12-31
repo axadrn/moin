@@ -63,6 +63,9 @@ func TestGitRepoNormalizationAndAuth(t *testing.T) {
 	if got := RepoHost("git@github.com:you/shop.git"); got != "github.com" {
 		t.Errorf("RepoHost = %q", got)
 	}
+	if !SameRepo("git@github.com:you/shop.git", "https://GitHub.com/you/shop") {
+		t.Error("the same repo in different forms did not match")
+	}
 	env := gitAuthEnv("https://github.com/you/shop", "secret")
 	joined := strings.Join(env, "\n")
 	if !strings.Contains(joined, "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader") || !strings.Contains(joined, "Authorization: Basic ") {
@@ -73,5 +76,8 @@ func TestGitRepoNormalizationAndAuth(t *testing.T) {
 	}
 	if len(gitAuthEnv("https://github.com/you/shop", "")) != 0 {
 		t.Fatal("empty token added auth")
+	}
+	if len(gitAuthEnv("http://github.com/you/shop", "secret")) != 0 {
+		t.Fatal("plaintext http got the token")
 	}
 }

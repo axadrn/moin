@@ -174,7 +174,7 @@ Every line that applies must be there, even when the answer is no.
 | `service_domains` | optional | Domains for another service of `compose.yml` |
 | `networks` | optional | [Private networks](/docs/apps#private-networks) with other apps |
 
-`from` is `railpack`, `dockerfile`, `image`, or `compose`. All paths start at the folder of `moin.yml`. Secrets never go in here: use [`moin env set`](/docs/apps#env-vars).
+`from` is `railpack`, or a block with one of `dockerfile`, `image`, or `compose`. All paths start at the folder of `moin.yml`. Secrets never go in here: use [`moin env set`](/docs/apps#env-vars).
 
 ## Auto-deploy
 
@@ -232,7 +232,7 @@ my-server/
 └── umami/    moin.yml  compose.yml    ← moin init --catalog umami
 ```
 
-Do two apps share code? Put `moin.web.yml` and `moin.api.yml` at the root of the repo, with `from:` and `dockerfile: apps/web/Dockerfile` and `from:` with `dockerfile: apps/api/Dockerfile`.
+Do two apps share code? Put `moin.web.yml` and `moin.api.yml` at the root of the repo, both with `from:` and one `dockerfile:` line, like `apps/web/Dockerfile` and `apps/api/Dockerfile`.
 
 Now your whole server is in Git. To build it again on a new one:
 

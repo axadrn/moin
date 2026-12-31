@@ -49,7 +49,7 @@ Nothing from outside can send commands to your server. The sole response `moin-d
 | `cmd/moin/` | Entry point for the `moin` binary (CLI, TUI, `moin web`, daemon) |
 | `protocol/` | Shared wire types, name/domain validators, and `moin.yml` manifest parser (`manifest.go`) |
 | `internal/cli/` | Command table (`table.go`), `moin init`, SSH transport, and CLI subcommands |
-| `internal/daemon/` | On-server deploy engine, `moin.yml` sync, `traefik:v3.8.3` proxy, backups, daily restore tests, `nftables`/Tailscale, `follow`, `top`, `history` |
+| `internal/daemon/` | On-server deploy engine, `moin.yml` sync, `traefik:v3.8.3` proxy, backups, daily restore tests, `nftables`/Tailscale, `follow`, `stats`, `history` |
 | `internal/alert/` | Alert senders (Telegram, Slack, Discord, TLS/STARTTLS email, HMAC-signed webhooks) |
 | `internal/build/` | Binary metadata, version checks, Ed25519 release verification, default `moin cloud` URL |
 | `internal/report/` | Daemon-to-`moin cloud` report schema and HTTP client |

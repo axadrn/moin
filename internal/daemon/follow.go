@@ -66,12 +66,15 @@ func (f Follow) from() string {
 }
 
 func (f Follow) sameTarget(other *Follow) bool {
-	return other != nil && HTTPSRepo(other.Repo) == HTTPSRepo(f.Repo) && other.Branch == f.Branch && other.Tag == f.Tag && other.Path == f.Path && other.Manifest == f.Manifest
+	return other != nil && SameRepo(other.Repo, f.Repo) && other.Branch == f.Branch && other.Tag == f.Tag && other.Path == f.Path && other.Manifest == f.Manifest
 }
 
 func (f Follow) reached(target followTarget) bool {
-	if f.Tag == "" || f.Version == "" {
+	if f.Tag == "" {
 		return target.commit == f.Commit
+	}
+	if f.Version == "" {
+		return false
 	}
 	return !protocol.TagIsNewer(f.Tag, target.tag, f.Version)
 }
@@ -126,7 +129,7 @@ var (
 	repoUserForm = regexp.MustCompile(`^` + repoUser + `$`)
 	repoHost     = `([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])`
 	repoPath     = `([A-Za-z0-9._~][A-Za-z0-9._~/-]*)`
-	httpsRepo    = regexp.MustCompile(`^https?://` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`)
+	httpsRepo    = regexp.MustCompile(`^https://` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`)
 	repoForms    = []*regexp.Regexp{
 		httpsRepo,
 		regexp.MustCompile(`^ssh://(?:` + repoUser + `@)?` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`),
@@ -174,14 +177,6 @@ func cutHTTPPrefix(lower string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-func SSHRepo(repo string) string {
-	match := httpsRepo.FindStringSubmatch(repo)
-	if match == nil {
-		return repo
-	}
-	return "git@" + match[1] + ":" + strings.TrimSuffix(strings.TrimRight(match[2], "/"), ".git") + ".git"
 }
 
 func CheckBranch(name string) error {
@@ -233,7 +228,7 @@ func (fw *follower) remoteHead(ctx context.Context, f Follow) (followTarget, err
 	if f.Tag != "" {
 		return fw.newestTag(ctx, f)
 	}
-	out, err := fw.git(ctx, f, "ls-remote", "--", f.Repo, "refs/heads/"+f.Branch)
+	out, err := fw.git(ctx, f, "ls-remote", "--", HTTPSRepo(f.Repo), "refs/heads/"+f.Branch)
 	if err != nil {
 		return followTarget{}, err
 	}
@@ -245,7 +240,7 @@ func (fw *follower) remoteHead(ctx context.Context, f Follow) (followTarget, err
 }
 
 func (fw *follower) newestTag(ctx context.Context, f Follow) (followTarget, error) {
-	out, err := fw.git(ctx, f, "ls-remote", "--tags", "--", f.Repo)
+	out, err := fw.git(ctx, f, "ls-remote", "--tags", "--", HTTPSRepo(f.Repo))
 	if err != nil {
 		return followTarget{}, err
 	}
@@ -337,9 +332,6 @@ func (fw *follower) look(ctx context.Context, f Follow) Follow {
 	f.Unread = 0
 	if f.Problem == cannotRead {
 		f = fw.over(ctx, f)
-	}
-	if f.Tag != "" && target.commit == f.Commit && protocol.TagIsNewer(f.Tag, target.tag, f.Version) {
-		f.Version = target.tag
 	}
 	if f.reached(target) {
 		f.Waiting = Waiting{}
@@ -444,7 +436,7 @@ var errSameTree = errors.New("the commit does not change the app's folder")
 func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, work string) (fetched, error) {
 	clone := filepath.Join(work, "src")
 	source := fetched{folder: filepath.Join(clone, f.Path), archive: filepath.Join(work, "source.tar.gz"), tag: target.tag}
-	_, err := fw.git(ctx, f, "clone", "--quiet", "--depth=1", "--single-branch", "--branch="+cmp.Or(target.tag, f.Branch), "--", f.Repo, clone)
+	_, err := fw.git(ctx, f, "clone", "--quiet", "--depth=1", "--single-branch", "--branch="+cmp.Or(target.tag, f.Branch), "--", HTTPSRepo(f.Repo), clone)
 	if err != nil {
 		return source, err
 	}
@@ -457,7 +449,7 @@ func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, wo
 	if err != nil {
 		return source, err
 	}
-	if source.tree != "" && source.tree == f.Tree {
+	if f.Tag == "" && source.tree != "" && source.tree == f.Tree {
 		return source, errSameTree
 	}
 	if source.message, err = fw.git(ctx, f, "-C", clone, "log", "-1", "--format=%s"); err != nil {
@@ -571,10 +563,6 @@ func (fw *follower) git(ctx context.Context, f Follow, args ...string) (string, 
 		return "", fmt.Errorf("git: %s", strings.Join(strings.Fields(cmp.Or(stderr.String(), err.Error())), " "))
 	}
 	return strings.TrimSpace(string(out)), nil
-}
-
-func shellQuote(word string) string {
-	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }
 
 func short(commit string) string { return commit[:min(len(commit), 7)] }

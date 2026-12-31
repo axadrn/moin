@@ -220,6 +220,7 @@ func cloneServerAccess(in ServerAccess) ServerAccess {
 	out.Keys = slices.Clone(in.Keys)
 	out.Alerts = slices.Clone(in.Alerts)
 	out.Registries = slices.Clone(in.Registries)
+	out.GitHosts = slices.Clone(in.GitHosts)
 	out.Networks = slices.Clone(in.Networks)
 	out.Errors = slices.Clone(in.Errors)
 	return out
@@ -968,6 +969,20 @@ func (s *Store) ServerAccess(ctx context.Context, server string, force bool) (Se
 			for _, entry := range list {
 				for _, r := range entry.Registries {
 					access.Registries = append(access.Registries, RegistryView{Registry: r.Registry, User: r.User})
+				}
+			}
+		})
+		wg.Go(func() {
+			var list []struct {
+				Hosts []daemon.GitHost `json:"hosts"`
+			}
+			if err := s.readJSON(ctx, &list, "git", "--server", server); err != nil {
+				addErr("git", err)
+				return
+			}
+			for _, entry := range list {
+				for _, host := range entry.Hosts {
+					access.GitHosts = append(access.GitHosts, host.Host)
 				}
 			}
 		})

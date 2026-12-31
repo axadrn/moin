@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/axadrn/moin/protocol"
 	"gopkg.in/yaml.v3"
 )
 
@@ -116,6 +117,9 @@ func (a *apps) checkVariables(from appSource, name string, config map[string]any
 		return nil
 	}
 	names := slices.Sorted(maps.Keys(missing))
+	if slices.Contains(names, protocol.TagVar) {
+		return fmt.Errorf("%s uses %s, which is set only when follow: uses a tag, like tag: v*", name, protocol.TagVar)
+	}
 	return fmt.Errorf("%s needs %s, which the server does not have. Set it with `%s`, then try again", name, strings.Join(names, ", "), appCommand(from.app, append([]string{"env", "set"}, names...)...))
 }
 

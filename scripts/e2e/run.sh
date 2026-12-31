@@ -292,7 +292,7 @@ new_folder empty
 out=$(moin app deploy 2>&1) && fail "a folder without moin.yml does not deploy" "$out"
 said "a folder without moin.yml does not deploy, and names moin init" "no moin.yml in this folder or below.*moin init"
 git_app shop "$shop"
-expect "moin init found compose.yml and wrote every line" "^app: $shop server: prod build: compose build_file: compose.yml domains: \\[\\] backups: hourly keep: 7d files: false follow: off $" sh -c "tr '\\n' ' ' <moin.yml"
+expect "moin init found compose.yml and wrote every line" "^app: $shop server: prod from: compose: compose.yml domains: \\[\\] backups: hourly keep: 7d files: false follow: off $" sh -c "tr '\\n' ' ' <moin.yml"
 out=$(moin app deploy 2>&1) && fail "moin app deploy to a server this computer does not know stops" "$out"
 said "moin app deploy to a server this computer does not know says how to add it" "server add <user@host>"
 out=$(moin server add "root@$prod_ip" 2>&1) && fail "moin server add without a terminal and without --name stops" "$out"
@@ -743,7 +743,7 @@ static=static-$run
 new_folder "$static"
 echo '<h1>static e2e</h1>' >index.html
 write_yml "$static"
-expect "moin init writes railpack for a folder with only HTML" "^build: railpack$" cat moin.yml
+expect "moin init writes railpack for a folder with only HTML" "^from: railpack$" cat moin.yml
 first_commit || fail "commit $static"
 expect "Railpack deploys a static site" "$static v[0-9]+ is live" moin app deploy
 eventually 120 "the static site answers over HTTPS" "static e2e" get "https://$static.$(dashed "$prod_ip").sslip.io/"
@@ -768,7 +768,7 @@ whoami_url=https://$whoami.$(dashed "$prod_ip").sslip.io
 new_folder "$whoami"
 write_yml "$whoami" --image traefik/whoami:v1.10.2 --build image
 first_commit || fail "commit $whoami"
-expect "build: image deploys traefik/whoami:v1.10.2" "$whoami v[0-9]+ is live" moin app deploy
+expect "image: deploys traefik/whoami:v1.10.2" "$whoami v[0-9]+ is live" moin app deploy
 eventually 120 "the image answers over HTTPS" "Hostname:" get "$whoami_url/"
 image_of() { ssh prod "docker inspect --format '{{index .Config.Labels \"org.opencontainers.image.version\"}}' \$(docker ps -q --filter label=com.docker.compose.project=$1)" | sort | uniq -c | xargs; }
 expect "it runs 1.10.2" "1\\.10\\.2" image_of "$whoami"

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"net/url"
 	"regexp"
 	"slices"
@@ -87,7 +88,7 @@ func (a *apps) gitToken(host string) (string, error) {
 func HTTPSRepo(repo string) string {
 	trimmed := strings.TrimSpace(repo)
 	clean := func(base, rest string) string {
-		return base + "/" + strings.TrimSuffix(strings.TrimRight(rest, "/"), ".git")
+		return base + "/" + strings.TrimRight(rest, "/")
 	}
 	if rest, ok := strings.CutPrefix(trimmed, "https://"); ok {
 		return clean("https://"+hostPart(rest), pathPart(rest))
@@ -104,9 +105,17 @@ func HTTPSRepo(repo string) string {
 		if !found {
 			host = authority
 		}
+		if name, _, err := net.SplitHostPort(host); err == nil {
+			host = name
+		}
 		return clean("https://"+host, path)
 	}
-	if before, after, ok := strings.Cut(trimmed, ":"); ok && strings.Contains(before, "@") {
+	if rest, ok := strings.CutPrefix(trimmed, "git@"); ok && strings.HasPrefix(rest, "[") {
+		host, path, found := strings.Cut(rest, "]:")
+		if found {
+			return clean("https://"+host+"]", path)
+		}
+	} else if before, after, ok := strings.Cut(trimmed, ":"); ok && strings.Contains(before, "@") && !strings.Contains(before, "[") {
 		_, host, _ := strings.Cut(before, "@")
 		return clean("https://"+host, after)
 	}
@@ -123,6 +132,17 @@ func pathPart(rest string) string {
 	return path
 }
 
+func repoKey(repo string) string {
+	parsed, err := url.Parse(HTTPSRepo(repo))
+	if err != nil {
+		return HTTPSRepo(repo)
+	}
+	path := strings.TrimSuffix(strings.TrimRight(parsed.Path, "/"), ".git")
+	return strings.ToLower(parsed.Scheme + "://" + parsed.Host + path)
+}
+
+func SameRepo(a, b string) bool { return repoKey(a) == repoKey(b) }
+
 func RepoHost(repo string) string {
 	parsed, err := url.Parse(HTTPSRepo(repo))
 	if err != nil {
@@ -133,11 +153,15 @@ func RepoHost(repo string) string {
 
 func gitAuthEnv(repo, token string) []string {
 	parsed, err := url.Parse(HTTPSRepo(repo))
-	if err != nil || token == "" {
+	if err != nil || token == "" || parsed.Scheme != "https" {
 		return nil
 	}
 	origin := parsed.Scheme + "://" + parsed.Host + "/"
-	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token))
+	user, secret := "x-access-token", token
+	if name, value, ok := strings.Cut(token, ":"); ok && name != "" && value != "" {
+		user, secret = name, value
+	}
+	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+secret))
 	return []string{
 		"GIT_CONFIG_COUNT=1",
 		"GIT_CONFIG_KEY_0=http." + origin + ".extraheader",

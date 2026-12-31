@@ -155,7 +155,7 @@ function shellLine(args) {
 
 function isOutputHeavy(args) {
   const list = args || [];
-  return list[0] === "top" || list[0] === "init" || heavyCommands.has(list.slice(0, 2).join(" "));
+  return list[0] === "stats" || list[0] === "init" || heavyCommands.has(list.slice(0, 2).join(" "));
 }
 
 function isStructuralMutation(args) {

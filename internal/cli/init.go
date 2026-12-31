@@ -125,6 +125,9 @@ func initManifest(ctx context.Context, c *Call) error {
 			r.dir = r.catalog
 		}
 	}
+	if err := checkFolderPath(r.dir); err != nil {
+		return err
+	}
 	if r.compose, err = r.prepareCatalog(); err != nil {
 		return err
 	}
@@ -277,7 +280,7 @@ func (r *initRun) takeFlags(ctx context.Context) error {
 		if repo == "" && m.Follow != nil {
 			repo = m.Follow.Repo
 		}
-		m.Follow = &protocol.ManifestFollow{Repo: cmp.Or(repo, originRepo(ctx, r.dir)), Branch: r.Flag("branch"), Tag: r.Flag("tag")}
+		m.Follow = &protocol.ManifestFollow{Repo: cmp.Or(repo, originRepo(ctx, repoSourceDir(r.dir))), Branch: r.Flag("branch"), Tag: r.Flag("tag")}
 	} else if r.given("repo") {
 		return errors.New("--repo goes with --branch or --tag")
 	}
@@ -301,6 +304,34 @@ func (r *initRun) fit() {
 	if m.Files == nil {
 		m.Files = new(bool)
 	}
+}
+
+func repoSourceDir(dir string) string {
+	if _, err := os.Stat(dir); err != nil {
+		return "."
+	}
+	return dir
+}
+
+func checkFolderPath(dir string) error {
+	if dir == "." {
+		return nil
+	}
+	part := ""
+	for _, name := range strings.Split(filepath.Clean(dir), string(filepath.Separator)) {
+		part = filepath.Join(part, name)
+		info, err := os.Lstat(part)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("--dir %s goes through the symlink %s", dir, part)
+		}
+	}
+	return nil
 }
 
 func originRepo(ctx context.Context, dir string) string {
@@ -501,13 +532,13 @@ func (r *initRun) askFollow(ctx context.Context, on tty) error {
 	if index == 0 {
 		return nil
 	}
-	repo, err := askChecked(ctx, on, "Which repo?", cmp.Or(follow.Repo, originRepo(ctx, r.dir)), daemon.CheckRepo)
+	repo, err := askChecked(ctx, on, "Which repo?", cmp.Or(follow.Repo, originRepo(ctx, repoSourceDir(r.dir))), daemon.CheckRepo)
 	if err != nil {
 		return err
 	}
 	next := &protocol.ManifestFollow{Repo: repo}
 	if index == 1 {
-		branch, _ := gitOutput(ctx, "-C", r.dir, "branch", "--show-current")
+		branch, _ := gitOutput(ctx, "-C", repoSourceDir(r.dir), "branch", "--show-current")
 		next.Branch, err = askChecked(ctx, on, "Which branch?", cmp.Or(follow.Branch, branch, "main"), daemon.CheckBranch)
 	} else {
 		next.Tag, err = askChecked(ctx, on, "Which tags? * is the version number:", cmp.Or(follow.Tag, "v*"), protocol.CheckTag)

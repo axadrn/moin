@@ -86,7 +86,7 @@ func TestAuditReadVerbsNeverMutate(t *testing.T) {
 		{"compose", "compose", []string{"shop"}},
 		{"logs", "logs", []string{"shop", "--tail", "100"}},
 		{"logs follow", "logs", []string{"shop", "--follow"}},
-		{"top", "top", nil},
+		{"stats", "stats", nil},
 		{"history", "history", nil},
 		{"history with flags", "history", []string{"--app", "shop", "--limit", "20"}},
 		{"env list", "env", []string{"shop"}},

@@ -350,6 +350,7 @@ type ServerAccess struct {
 	Keys       []KeyView
 	Alerts     []string
 	Registries []RegistryView
+	GitHosts   []string
 	Networks   []NetworkView
 	Errors     []string
 }

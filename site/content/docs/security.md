@@ -191,9 +191,8 @@ All secret files on your server are root-only (`0600`) and travel exclusively ov
 | File | Contents |
 | --- | --- |
 | `/var/lib/moin/apps/<app>/app.env` | App environment variables |
-| `/etc/moin/config.yml` | S3 bucket secret key, alert tokens/SMTP password, cloud token, tunnel token |
+| `/etc/moin/config.yml` | S3 bucket secret key, alert tokens/SMTP password, cloud token, tunnel token, read-only git host tokens for private `follow:` repos |
 | `/etc/moin/backup.key` | Server's private `age` backup key |
-| `/etc/moin/config.yml` (`git`) | Read-only git host tokens for private `follow:` repos |
 | `/root/.docker/config.json` | Private Docker registry credentials |
 
 Full filesystem layout: [Server files](/docs/how-it-works#server-files).

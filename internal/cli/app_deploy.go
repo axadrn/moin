@@ -41,7 +41,7 @@ func (p project) git(ctx context.Context, args ...string) (string, error) {
 
 func (p project) follows(live daemon.AppStatus, folder string) bool {
 	want := p.manifest.Follow
-	return !want.Off() && daemon.HTTPSRepo(want.Repo) == daemon.HTTPSRepo(live.Repo) && want.Branch == live.Branch && want.Tag == live.Tag &&
+	return !want.Off() && daemon.SameRepo(want.Repo, live.Repo) && want.Branch == live.Branch && want.Tag == live.Tag &&
 		live.Folder == folder && live.Manifest == p.file
 }
 
@@ -538,7 +538,7 @@ func (p project) headTag(ctx context.Context) (string, error) {
 		return "", err
 	}
 	tag := protocol.NewestTag(follow.Tag, strings.Fields(out))
-	if tag == "" {
+	if tag == "" && p.manifest.ImageUsesTag() {
 		return "", fmt.Errorf("%s: HEAD has no tag like %s, and image: uses ${%s}. Tag this commit and push the tag, then deploy again", p.manifest.App, follow.Tag, protocol.TagVar)
 	}
 	return tag, nil

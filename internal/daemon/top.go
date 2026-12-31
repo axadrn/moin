@@ -220,14 +220,14 @@ type diskCacheEntry struct {
 
 func appDiskUsedCached(appDir, app string) int64 {
 	diskCacheMu.Lock()
-	entry, ok := diskCache[app]
+	entry, ok := diskCache[appDir]
 	diskCacheMu.Unlock()
 	if ok && time.Since(entry.at) < diskCacheEvery {
 		return entry.used
 	}
 	used := appDiskUsed(appDir, app)
 	diskCacheMu.Lock()
-	diskCache[app] = diskCacheEntry{used: used, at: time.Now()}
+	diskCache[appDir] = diskCacheEntry{used: used, at: time.Now()}
 	diskCacheMu.Unlock()
 	return used
 }
