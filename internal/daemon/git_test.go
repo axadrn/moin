@@ -51,10 +51,12 @@ func TestGitHostsAreSavedOnTheServer(t *testing.T) {
 
 func TestGitRepoNormalizationAndAuth(t *testing.T) {
 	for input, want := range map[string]string{
-		"git@github.com:you/shop.git":       "https://github.com/you/shop",
-		"ssh://git@github.com/you/shop.git": "https://github.com/you/shop",
-		"https://github.com/you/shop.git":   "https://github.com/you/shop",
-		"https://GitLab.com/you/shop":       "https://GitLab.com/you/shop",
+		"git@github.com:you/shop.git":            "https://github.com/you/shop.git",
+		"ssh://git@github.com/you/shop.git":      "https://github.com/you/shop.git",
+		"https://github.com/you/shop.git":        "https://github.com/you/shop.git",
+		"https://GitLab.com/you/shop":            "https://GitLab.com/you/shop",
+		"ssh://git@github.com:2222/you/shop.git": "https://github.com/you/shop.git",
+		"git@[2001:db8::1]:you/shop.git":         "https://[2001:db8::1]/you/shop.git",
 	} {
 		if got := HTTPSRepo(input); got != want {
 			t.Errorf("HTTPSRepo(%q) = %q, want %q", input, got, want)
