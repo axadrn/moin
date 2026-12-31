@@ -70,7 +70,7 @@ Nothing from outside can send commands to your server. The sole response `moin-d
 ## Deploy flow
 
 1. Your computer checks that `moin.yml` and its `dockerfile:` or `compose:` file are committed, and with `follow`, that the branch or tag has this commit. Then it streams `git archive HEAD` over SSH. After that first deploy, `moin-daemon` fetches new commits from the repo itself.
-2. The server unpacks into `deploys/<n>/src` and reads `moin.yml`. With `compose:` it uses that file. With `build: railpack`, `dockerfile:`, or `image:` it writes a Compose file with one service and your `volumes`. Then it applies `domains`, `networks`, `backups`, and `follow`.
+2. The server unpacks into `deploys/<n>/src` and reads `moin.yml`. With `from:` and `compose:` it uses that file. With `railpack`, `dockerfile:`, or `image:` it writes a Compose file with one service and your `volumes`. Then it applies `domains`, `networks`, `backups`, and `follow`.
 3. When an S3 bucket is configured, the server backs up existing detected databases before switching containers (`--no-backup` skips).
 4. For a live web app, moin starts the new container alongside the old one, waits for healthcheck or TCP stability, updates `/var/lib/moin/routes/<app>.yml`, waits until `traefik:v3.8.3` confirms the route and active connections drain (up to 10 seconds), then stops and removes the old container.
 5. On build or startup failure, moin removes the broken container and leaves the previous version live.

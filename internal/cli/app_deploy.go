@@ -322,11 +322,8 @@ func checkCommitted(ctx context.Context, p project) error {
 }
 
 func manifestSourceLine(m protocol.Manifest) string {
-	switch m.Kind() {
-	case protocol.BuildCompose:
-		return "compose: " + m.Compose
-	case protocol.BuildDockerfile:
-		return "dockerfile: " + m.Dockerfile
+	if file := m.SourceFile(); file != "" {
+		return m.From.Kind + ": " + file
 	}
 	return m.Kind()
 }

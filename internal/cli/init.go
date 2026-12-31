@@ -125,8 +125,7 @@ func initManifest(ctx context.Context, c *Call) error {
 		return err
 	}
 	if r.catalog != "" {
-		setManifestSource(&r.manifest, protocol.BuildCompose)
-		r.manifest.Compose = catalogComposeFile
+		r.manifest.From = protocol.Source{Kind: protocol.BuildCompose, Value: catalogComposeFile}
 	}
 	if err := r.takeFlags(ctx); err != nil {
 		return err
@@ -181,32 +180,28 @@ func (r *initRun) prefill(ctx context.Context) error {
 	}
 	r.manifest = protocol.Manifest{
 		App:     sanitizeAppName(cmp.Or(r.catalog, folderBase(r.dir)) + "-" + environment),
-		Build:   protocol.BuildRailpack,
+		From:    protocol.Source{Kind: protocol.BuildRailpack},
 		Domains: []string{},
 		Backups: "hourly",
 		Follow:  &protocol.ManifestFollow{},
 	}
 	switch file := firstFile(r.dir, "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"); {
 	case file != "":
-		setManifestSource(&r.manifest, protocol.BuildCompose)
-		r.manifest.Compose = file
+		r.manifest.From = protocol.Source{Kind: protocol.BuildCompose, Value: file}
 	case firstFile(r.dir, "Dockerfile") != "":
-		setManifestSource(&r.manifest, protocol.BuildDockerfile)
+		r.manifest.From = protocol.Source{Kind: protocol.BuildDockerfile, Value: "Dockerfile"}
 	}
 	return nil
 }
 
 func setManifestSource(m *protocol.Manifest, kind string) {
-	m.Build, m.Dockerfile, m.Image, m.Compose = "", "", "", ""
 	switch kind {
-	case protocol.BuildRailpack:
-		m.Build = protocol.BuildRailpack
 	case protocol.BuildDockerfile:
-		m.Dockerfile = "Dockerfile"
-	case protocol.BuildImage:
-		m.Image = ""
+		m.From = protocol.Source{Kind: kind, Value: "Dockerfile"}
 	case protocol.BuildCompose:
-		m.Compose = "compose.yml"
+		m.From = protocol.Source{Kind: kind, Value: "compose.yml"}
+	default:
+		m.From = protocol.Source{Kind: kind}
 	}
 }
 
@@ -237,16 +232,14 @@ func (r *initRun) takeFlags(ctx context.Context) error {
 	}
 	if r.given("build-file") {
 		switch m.Kind() {
-		case protocol.BuildDockerfile:
-			m.Dockerfile = r.Flag("build-file")
-		case protocol.BuildCompose:
-			m.Compose = r.Flag("build-file")
+		case protocol.BuildDockerfile, protocol.BuildCompose:
+			m.From.Value = r.Flag("build-file")
 		default:
 			return errors.New("--build-file goes with --build dockerfile or --build compose")
 		}
 	}
 	if r.given("image") {
-		m.Image = r.Flag("image")
+		m.From = protocol.Source{Kind: protocol.BuildImage, Value: r.Flag("image")}
 	}
 	if r.given("volume") && m.Kind() == protocol.BuildCompose {
 		return errors.New("--volume does not go with compose:. Write the volumes in the compose file")
@@ -393,17 +386,17 @@ func (r *initRun) askBuild(ctx context.Context, on tty) error {
 		if r.given("image") {
 			return nil
 		}
-		m.Image, err = askChecked(ctx, on, "Which image? ${"+protocol.CommitVar+"} is this commit, ${"+protocol.TagVar+"} the release tag:", cmp.Or(m.Image, "ghcr.io/you/"+m.App+":${"+protocol.CommitVar+"}"), protocol.CheckImage)
+		m.From.Value, err = askChecked(ctx, on, "Which image? ${"+protocol.CommitVar+"} is this commit, ${"+protocol.TagVar+"} the release tag:", cmp.Or(m.From.Value, "ghcr.io/you/"+m.App+":${"+protocol.CommitVar+"}"), protocol.CheckImage)
 	case protocol.BuildDockerfile:
 		if r.given("build-file") {
 			return nil
 		}
-		m.Dockerfile, err = askChecked(ctx, on, "Which Dockerfile?", cmp.Or(m.Dockerfile, "Dockerfile"), checkSubpath)
+		m.From.Value, err = askChecked(ctx, on, "Which Dockerfile?", cmp.Or(m.From.Value, "Dockerfile"), checkSubpath)
 	case protocol.BuildCompose:
 		if r.given("build-file") {
 			return nil
 		}
-		m.Compose, err = askChecked(ctx, on, "Which compose file?", cmp.Or(m.Compose, "compose.yml"), checkSubpath)
+		m.From.Value, err = askChecked(ctx, on, "Which compose file?", cmp.Or(m.From.Value, "compose.yml"), checkSubpath)
 	}
 	return err
 }

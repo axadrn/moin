@@ -38,7 +38,7 @@ func initTestGitRepo(t *testing.T, dir string) func(args ...string) string {
 
 func completeManifest(m protocol.Manifest) protocol.Manifest {
 	if m.Kind() == "" {
-		m.Build = protocol.BuildRailpack
+		m.From = protocol.Source{Kind: protocol.BuildRailpack}
 	}
 	if m.Kind() != protocol.BuildCompose && m.Volumes == nil {
 		m.Volumes = protocol.Volumes{}
@@ -277,7 +277,7 @@ func TestDeployManifestGuards(t *testing.T) {
 		os.Remove(runs)
 		dir := t.TempDir()
 		git := initTestGitRepo(t, dir)
-		writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{App: "shop", Server: "web-1", Compose: "compose.yml"})
+		writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{App: "shop", Server: "web-1", From: protocol.Source{Kind: protocol.BuildCompose, Value: "compose.yml"}})
 		git("add", ".")
 		git("commit", "-q", "--no-verify", "-m", "add manifest")
 		t.Chdir(dir)
@@ -665,12 +665,12 @@ func TestDeployNamesNoMissingBackupWhenMoinCloudTakesThem(t *testing.T) {
 func TestDeployPicksTheTagForMoinTagImage(t *testing.T) {
 	dir := t.TempDir()
 	git := initTestGitRepo(t, dir)
-	if err := os.WriteFile(filepath.Join(dir, "moin.yml"), []byte("app: shop\nserver: web-1\nimage: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "moin.yml"), []byte("app: shop\nserver: web-1\nfrom:\n  image: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	git("add", ".")
 	git("commit", "-q", "-m", "init")
-	manifest, err := protocol.ParseManifest([]byte("app: shop\nserver: web-1\nimage: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"))
+	manifest, err := protocol.ParseManifest([]byte("app: shop\nserver: web-1\nfrom:\n  image: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

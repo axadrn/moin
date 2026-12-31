@@ -12,7 +12,7 @@ curl -fsSL https://moin.run/cli.sh | sh
 # moin.yml
 app: shop
 server: prod-1
-build: railpack
+from: railpack
 volumes: [./data:/app/data]
 domains: [shop.example.com]
 backups: hourly

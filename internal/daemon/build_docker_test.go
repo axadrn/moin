@@ -49,7 +49,7 @@ func resolvedService(t *testing.T, config map[string]any, name string) map[strin
 }
 
 func TestResolveDockerfileIgnoresTheComposeOfTheComputer(t *testing.T) {
-	manifest := protocol.Manifest{Dockerfile: "apps/web/Dockerfile", Volumes: protocol.Volumes{"./data:/app/data", "cache:/cache"}}
+	manifest := protocol.Manifest{From: protocol.Source{Kind: protocol.BuildDockerfile, Value: "apps/web/Dockerfile"}, Volumes: protocol.Volumes{"./data:/app/data", "cache:/cache"}}
 	a, src, config, detected, err := resolveFiles(t, manifest, map[string]string{
 		"apps/web/Dockerfile": "FROM busybox\nEXPOSE 3000\n",
 		"compose.yml":         "services:\n  only-local:\n    image: busybox\n    privileged: true\n",
@@ -79,11 +79,11 @@ func TestResolveDockerfileIgnoresTheComposeOfTheComputer(t *testing.T) {
 
 func TestResolveNeverFallsBackToAnotherBuild(t *testing.T) {
 	for name, manifest := range map[string]protocol.Manifest{
-		"dockerfile": {Dockerfile: "Dockerfile", Volumes: protocol.Volumes{}},
-		"compose":    {Compose: "deploy/compose.yml"},
+		"dockerfile": {From: protocol.Source{Kind: protocol.BuildDockerfile, Value: "Dockerfile"}, Volumes: protocol.Volumes{}},
+		"compose":    {From: protocol.Source{Kind: protocol.BuildCompose, Value: "deploy/compose.yml"}},
 	} {
 		_, _, _, _, err := resolveFiles(t, manifest, map[string]string{"index.html": "hi", "compose.yml": "services: {}\n", "web/Dockerfile": "FROM busybox\n"}, nil)
-		if err == nil || !strings.Contains(err.Error(), manifest.Dockerfile+" is not in the deployed commit") {
+		if err == nil || !strings.Contains(err.Error(), manifest.From.Value+" is not in the deployed commit") {
 			t.Errorf("%s: err = %v, want the missing file named", name, err)
 		}
 	}
@@ -103,7 +103,7 @@ func TestResolveComposeInASubfolderWithTheServerEnv(t *testing.T) {
     image: ghcr.io/you/shop:${MOIN_COMMIT}
     env_file: [.env, worker.env]
 `
-	manifest := protocol.Manifest{Compose: "deploy/compose.prod.yml"}
+	manifest := protocol.Manifest{From: protocol.Source{Kind: protocol.BuildCompose, Value: "deploy/compose.prod.yml"}}
 	a, src, config, _, err := resolveFiles(t, manifest, map[string]string{"deploy/compose.prod.yml": compose, "deploy/worker.env": "Q=1\n"}, map[string]string{"DB_PASSWORD": "s3cret-value"})
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestResolveComposeInASubfolderWithTheServerEnv(t *testing.T) {
 
 func TestResolveNamesEveryVariableTheServerLacks(t *testing.T) {
 	compose := "services:\n  web:\n    image: busybox\n    environment:\n      A: ${STRIPE_KEY}\n      B: ${DB_PASSWORD}\n      C: ${WITH_DEFAULT:-x}\n      D: $${SHELL_ONLY}\n      E: ${FROM_COMMIT}\n"
-	manifest := protocol.Manifest{Compose: "compose.yml"}
+	manifest := protocol.Manifest{From: protocol.Source{Kind: protocol.BuildCompose, Value: "compose.yml"}}
 	files := map[string]string{"compose.yml": compose, ".env": "FROM_COMMIT=1\n"}
 	_, _, _, _, err := resolveFiles(t, manifest, files, nil)
 	if err == nil || !strings.Contains(err.Error(), "compose.yml needs DB_PASSWORD, STRIPE_KEY, which") {
@@ -162,7 +162,7 @@ func TestResolveRailpackBuildsThePlan(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(src, "source"), []byte(source), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return a.resolve(t.Context(), appSource{app: "shop", src: src, manifest: protocol.Manifest{Build: protocol.BuildRailpack, Volumes: protocol.Volumes{}}, commit: testCommit})
+		return a.resolve(t.Context(), appSource{app: "shop", src: src, manifest: protocol.Manifest{From: protocol.Source{Kind: protocol.BuildRailpack}, Volumes: protocol.Volumes{}}, commit: testCommit})
 	}
 	config, detected, err := resolve("package.json")
 	if err != nil {
@@ -179,19 +179,19 @@ func TestResolveRailpackBuildsThePlan(t *testing.T) {
 }
 
 func TestResolveImageTakesItsPort(t *testing.T) {
-	manifest := protocol.Manifest{Image: "traefik/whoami:v1.10", Volumes: protocol.Volumes{"./data:/data"}}
+	manifest := protocol.Manifest{From: protocol.Source{Kind: protocol.BuildImage, Value: "traefik/whoami:v1.10"}, Volumes: protocol.Volumes{"./data:/data"}}
 	_, _, config, detected, err := resolveFiles(t, manifest, map[string]string{"Dockerfile": "FROM scratch\nEXPOSE 9999\n"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	web := resolvedService(t, config, "web")
-	if web["image"] != manifest.Image || web["build"] != nil || detected.Port != 80 || detected.Image != manifest.Image {
+	if web["image"] != manifest.ImageRef() || web["build"] != nil || detected.Port != 80 || detected.Image != manifest.ImageRef() {
 		t.Fatalf("web = %v, detected = %+v", web, detected)
 	}
 }
 
 func TestCommitImagesAreTheOnesTheDeployPulls(t *testing.T) {
-	manifest := "app: shop\nserver: prod\ncompose: compose.yml\ndomains: []\nbackups: off\nfollow: off\n"
+	manifest := "app: shop\nserver: prod\nfrom:\n  compose: compose.yml\ndomains: []\nbackups: off\nfollow: off\n"
 	tests := map[string]struct {
 		compose string
 		want    []string

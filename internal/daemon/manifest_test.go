@@ -29,7 +29,8 @@ service_domains:
 backups: 15m
 keep: 30d
 files: true
-compose: compose.yml
+from:
+  compose: compose.yml
 follow:
   repo: git@github.com:me/shop.git
   branch: main
@@ -82,7 +83,7 @@ follow:
 
 	manifest2 := `app: shop
 server: prod-01
-build: railpack
+from: railpack
 volumes: []
 domains: []
 backups: off
@@ -114,11 +115,11 @@ follow: off
 func TestPrepareManifestCustomFileAndPathGuard(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := t.TempDir()
-	staging := "app: shop-staging\nserver: staging\ndomains:\n  - staging.example.com\nbuild: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
+	staging := "app: shop-staging\nserver: staging\ndomains:\n  - staging.example.com\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
 	if err := os.WriteFile(filepath.Join(src, "staging.yml"), []byte(staging), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte("app: shop\nserver: prod\ndomains: []\nbuild: railpack\nvolumes: []\nbackups: off\nfollow: off\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte("app: shop\nserver: prod\ndomains: []\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	d := &deployRun{
@@ -142,7 +143,7 @@ func TestPrepareManifestCustomFileAndPathGuard(t *testing.T) {
 func TestPrepareManifestFollowDefaultsToMonorepoFolder(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := t.TempDir()
-	manifest := "app: web\nserver: prod\ndomains: []\nbuild: railpack\nvolumes: []\nbackups: off\nfollow:\n  repo: git@github.com:me/mono.git\n  branch: main\n"
+	manifest := "app: web\nserver: prod\ndomains: []\nfrom: railpack\nvolumes: []\nbackups: off\nfollow:\n  repo: git@github.com:me/mono.git\n  branch: main\n"
 	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func TestPrepareManifestRejectsDomainOwnedByAnotherApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
-	manifest := "app: shop\nserver: prod-01\ndomains:\n  - taken.example.com\nbuild: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
+	manifest := "app: shop\nserver: prod-01\ndomains:\n  - taken.example.com\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
 	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +183,7 @@ func TestPrepareManifestRejectsDomainOwnedByAnotherApp(t *testing.T) {
 }
 
 func TestFetchSourceRefusesTheManifestOfAnotherAppAndAMissingOne(t *testing.T) {
-	other := "app: other\nserver: prod-01\ndomains: []\nbuild: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
+	other := "app: other\nserver: prod-01\ndomains: []\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
 	for name, tc := range map[string]struct {
 		files map[string]string
 		want  string
@@ -201,7 +202,7 @@ func TestFetchSourceRefusesTheManifestOfAnotherAppAndAMissingOne(t *testing.T) {
 func TestPrepareManifestKnowsNetworksBeforeTheFirstStart(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := t.TempDir()
-	manifest := "app: shop\nserver: prod\ndomains: []\nnetworks:\n  - shared\nbuild: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
+	manifest := "app: shop\nserver: prod\ndomains: []\nnetworks:\n  - shared\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
 	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}

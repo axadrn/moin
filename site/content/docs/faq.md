@@ -14,7 +14,7 @@ A single open-source Go binary that deploys Docker, Docker Compose, and Railpack
 
 ### Does moin support my stack?
 
-If it runs in Docker, it runs on moin. With `build: railpack` you need no Dockerfile for Node.js, Bun, Deno, Python, PHP, Go, Ruby, Java, Rust, .NET, Elixir, or a static site. For everything else, bring a `Dockerfile`, a `compose.yml`, or a finished image. See [Which build](/docs/deploy#which-build).
+If it runs in Docker, it runs on moin. With `from: railpack` you need no Dockerfile for Node.js, Bun, Deno, Python, PHP, Go, Ruby, Java, Rust, .NET, Elixir, or a static site. For everything else, bring a `Dockerfile`, a `compose.yml`, or a finished image. See [Which build](/docs/deploy#which-build).
 
 ### Can I have staging, dev, and test?
 

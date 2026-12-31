@@ -97,8 +97,8 @@ func (a *apps) generateCompose(ctx context.Context, from appSource) (builder str
 		}
 		service["build"] = railpackBuild(from.app)
 	case protocol.BuildDockerfile:
-		port = cmp.Or(exposedPort(filepath.Join(from.src, manifest.Dockerfile)), defaultPort)
-		service["build"] = map[string]any{"context": ".", "dockerfile": manifest.Dockerfile}
+		port = cmp.Or(exposedPort(filepath.Join(from.src, manifest.From.Value)), defaultPort)
+		service["build"] = map[string]any{"context": ".", "dockerfile": manifest.From.Value}
 	case protocol.BuildImage:
 		image := manifest.ImageOf(from.commit, from.tag)
 		if _, err := pullImage(ctx, image); err != nil {
@@ -118,7 +118,7 @@ func (a *apps) generateCompose(ctx context.Context, from appSource) (builder str
 }
 
 func (a *apps) readComposeConfig(ctx context.Context, from appSource) (config, filled map[string]any, err error) {
-	name := cmp.Or(from.manifest.Compose, manifestFileName())
+	name := cmp.Or(from.manifest.SourceFile(), manifestFileName())
 	if err := refuseIncludes(from.file, name); err != nil {
 		return nil, nil, err
 	}

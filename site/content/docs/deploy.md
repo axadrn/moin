@@ -6,7 +6,7 @@ group: "Docs"
 order: 3
 ---
 
-Every app has one file: `moin.yml`. It says where and when the app runs, and exactly one line says how it runs.
+Every app has one file: `moin.yml`. It says where and when the app runs, and one `from:` says where it comes from.
 
 ```bash
 moin init              # asks for everything
@@ -18,14 +18,14 @@ If something fails, the old version stays live.
 
 ## Which build
 
-If it runs in Docker, it runs on moin. Write exactly one of these lines:
+If it runs in Docker, it runs on moin. Write one `from:`:
 
 | Your app | Write |
 | --- | --- |
-| needs a database, a worker, or another service | `compose: compose.yml` |
-| is built by your CI | `image: ghcr.io/you/shop:${MOIN_COMMIT}` |
-| has a `Dockerfile` | `dockerfile: Dockerfile` |
-| is anything else: Node.js, Bun, Deno, Python, PHP, Go, Ruby, Java, Rust, .NET, Elixir, Vite, React, static HTML | `build: railpack` |
+| needs a database, a worker, or another service | `from:` with `compose: compose.yml` |
+| is built by your CI | `from:` with `image: ghcr.io/you/shop:${MOIN_COMMIT}` |
+| has a `Dockerfile` | `from:` with `dockerfile: Dockerfile` |
+| is anything else: Node.js, Bun, Deno, Python, PHP, Go, Ruby, Java, Rust, .NET, Elixir, Vite, React, static HTML | `from: railpack` |
 
 moin never guesses and never falls back to another one. If a file or a line is missing, the deploy stops and names it.
 
@@ -38,7 +38,7 @@ No Dockerfile needed. [Railpack](https://railpack.com) finds the language and bu
 ```yaml
 app: notes
 server: prod-1
-build: railpack
+from: railpack
 volumes:
   - ./data:/app/data   # this folder survives every deploy
 domains:
@@ -56,7 +56,8 @@ Keep the language version in your repo, so every build uses the same one. If it 
 ```yaml
 app: api
 server: prod-1
-dockerfile: Dockerfile
+from:
+  dockerfile: Dockerfile
 volumes: []            # stores nothing
 domains:
   - api.example.com
@@ -94,7 +95,8 @@ volumes:
 ```yaml
 app: shop
 server: prod-1
-compose: compose.yml
+from:
+  compose: compose.yml
 domains:
   - shop.example.com
 backups: hourly
@@ -118,7 +120,8 @@ Your CI tests, builds, and pushes the image. Your server pulls it:
 ```yaml
 app: shop
 server: prod-1
-image: ghcr.io/you/shop:${MOIN_COMMIT}
+from:
+  image: ghcr.io/you/shop:${MOIN_COMMIT}
 volumes: []
 domains:
   - shop.example.com
@@ -135,7 +138,8 @@ When your CI builds the image only on a release tag and names it after the tag, 
 ```yaml
 app: shop
 server: prod-1
-image: ghcr.io/you/shop:${MOIN_TAG}
+from:
+  image: ghcr.io/you/shop:${MOIN_TAG}
 volumes: []
 domains:
   - shop.example.com
@@ -157,10 +161,10 @@ Every line that applies must be there, even when the answer is no.
 | --- | --- | --- |
 | `app` | always | The name on the server: `a-z`, `0-9`, `-` |
 | `server` | always | A server from `moin server` |
-| `build` | choice | `railpack`, no Dockerfile needed |
-| `dockerfile` | choice | The Dockerfile to build, like `Dockerfile` |
-| `image` | choice | The image to run, like `ghcr.io/you/shop:${MOIN_COMMIT}` |
-| `compose` | choice | The Compose file to start, like `compose.yml` |
+| `from` | always | `railpack`, or a block with one of the three below |
+| `from.dockerfile` | choice | The Dockerfile to build, like `Dockerfile` |
+| `from.image` | choice | The image to run, like `ghcr.io/you/shop:${MOIN_COMMIT}` |
+| `from.compose` | choice | The Compose file to start, like `compose.yml` |
 | `volumes` | not with `compose` | Folders that survive a deploy, or `[]`. [Volumes](/docs/apps#volumes) |
 | `domains` | always | Your domains, or `[]` for a free address. [Domains](/docs/apps#domains) |
 | `backups` | always | `hourly`, `daily`, a span like `15m`, or `off` |
@@ -170,7 +174,7 @@ Every line that applies must be there, even when the answer is no.
 | `service_domains` | optional | Domains for another service of `compose.yml` |
 | `networks` | optional | [Private networks](/docs/apps#private-networks) with other apps |
 
-Write one of `build`, `dockerfile`, `image`, or `compose`. All paths start at the folder of `moin.yml`. Secrets never go in here: use [`moin env set`](/docs/apps#env-vars).
+`from` is `railpack`, `dockerfile`, `image`, or `compose`. All paths start at the folder of `moin.yml`. Secrets never go in here: use [`moin env set`](/docs/apps#env-vars).
 
 ## Auto-deploy
 
@@ -228,7 +232,7 @@ my-server/
 └── umami/    moin.yml  compose.yml    ← moin init --catalog umami
 ```
 
-Do two apps share code? Put `moin.web.yml` and `moin.api.yml` at the root of the repo, with `dockerfile: apps/web/Dockerfile` and `dockerfile: apps/api/Dockerfile`.
+Do two apps share code? Put `moin.web.yml` and `moin.api.yml` at the root of the repo, with `from:` and `dockerfile: apps/web/Dockerfile` and `from:` with `dockerfile: apps/api/Dockerfile`.
 
 Now your whole server is in Git. To build it again on a new one:
 
@@ -243,7 +247,7 @@ Your app runs with `railpack` and now needs Postgres:
 
 1. Add a `Dockerfile`. Your framework's docs have one.
 2. Add a `compose.yml` like [the one above](#compose-with-postgres). Copy the lines under `volumes` from `moin.yml` into the `web` service. Add `env_file: .env` there, so it keeps every value from `moin env`, and `PORT: 8080` under `environment`.
-3. In `moin.yml`, delete `volumes` and `build: railpack`, and write `compose: compose.yml`.
+3. In `moin.yml`, delete `volumes` and replace `from: railpack` with `from:` and `compose: compose.yml`.
 4. Set the password with `moin env set`, commit, and deploy.
 
 Your files stay: the same line in `volumes` is the same folder on the server.

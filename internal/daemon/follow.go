@@ -525,13 +525,13 @@ func (a *apps) commitImages(ctx context.Context, start protocol.DeployStart, com
 		return nil
 	}
 	kind := from.manifest.Kind()
-	if kind == protocol.BuildImage && from.manifest.Image != from.manifest.ImageOf("", "") {
+	if kind == protocol.BuildImage && from.manifest.ImageRef() != from.manifest.ImageOf("", "") {
 		return []string{from.manifest.ImageOf(commit, start.Tag)}
 	}
-	if kind != protocol.BuildCompose || checkBuildFile(from.src, from.manifest.Compose) != nil {
+	if kind != protocol.BuildCompose || checkBuildFile(from.src, from.manifest.From.Value) != nil {
 		return nil
 	}
-	from.file = filepath.Join(from.src, from.manifest.Compose)
+	from.file = filepath.Join(from.src, from.manifest.From.Value)
 	from.folder = filepath.Dir(from.file)
 	_, filled, err := a.readComposeConfig(ctx, from)
 	if err != nil {

@@ -366,7 +366,7 @@ func openSource(start protocol.DeployStart, dir, commit string) (appSource, stri
 	}
 	project := src
 	if manifest.Kind() == protocol.BuildCompose {
-		project = filepath.Dir(filepath.Join(src, manifest.Compose))
+		project = filepath.Dir(filepath.Join(src, manifest.From.Value))
 	}
 	err = writeDeployEnv(filepath.Join(project, ".env"), filepath.Join(dir, ".env"), commit, start.Tag)
 	return appSource{app: start.App, src: src, manifest: manifest, commit: commit, tag: start.Tag}, name, err

@@ -45,7 +45,7 @@ Where a step says "Go code", moin performs the file, S3, TLS, or `age` operation
 ### Deploy steps
 
 1. Waits until no other deploy runs on the server (`flock` on `/var/lib/moin/locks/_deploys.lock`), then unpacks `git archive HEAD` to `/var/lib/moin/apps/my-app/deploys/<n>/src`.
-2. Reads `moin.yml` and writes `deploys/<n>/compose.json`: your `compose:` file runs as it is, else a Compose file with one service and your `volumes`. `build: railpack` runs `railpack prepare`, `dockerfile:` builds that Dockerfile, and `image:` runs `docker pull`. `docker compose config` fills in `${NAME}` from `app.env`.
+2. Reads `moin.yml` and writes `deploys/<n>/compose.json`: your `from:` `compose:` file runs as it is, else a Compose file with one service and your `volumes`. `from: railpack` runs `railpack prepare`, `dockerfile:` builds that Dockerfile, and `image:` runs `docker pull`. `docker compose config` fills in `${NAME}` from `app.env`.
 3. Applies `domains`, `service_domains`, `networks` (`docker network create --label moin.network=true`), `backups`/`keep`/`files` (into `/etc/moin/config.yml`), and `follow` (creating or removing `deploy.key` as needed).
 4. Runs `docker compose -p my-app -f … build` (or pulls and pins images), then backs up detected databases when the server has a bucket (`--no-backup` skips).
 5. Starts `traefik:v3.8.3` if needed, runs zero-downtime swap (below) or `docker compose -p my-app -f … up -d --remove-orphans --wait --wait-timeout 120`.

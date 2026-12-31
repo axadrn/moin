@@ -84,7 +84,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 		Keep:           "30d",
 		Files:          new(true),
 		Networks:       []string{"backend"},
-		Compose:        "deploy/compose.yml",
+		From:           protocol.Source{Kind: protocol.BuildCompose, Value: "deploy/compose.yml"},
 		Follow:         &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"},
 	}
 	data, err := protocol.FormatManifest(initial)
@@ -115,7 +115,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !*got.Files || got.Compose != "deploy/compose.yml" {
+	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !*got.Files || got.From.Value != "deploy/compose.yml" {
 		t.Fatalf("preserved scalar fields broken: %+v", got)
 	}
 	if len(got.Domains) != 1 || got.Domains[0] != "new.example.com" {
@@ -280,7 +280,8 @@ func TestInitInteractiveWithServerPicker(t *testing.T) {
 	}
 	want := `app: my-shop
 server: web-1
-image: ghcr.io/you/shop:${MOIN_COMMIT}
+from:
+  image: ghcr.io/you/shop:${MOIN_COMMIT}
 volumes:
   - ./data:/app/data
   - cache:/cache
@@ -428,9 +429,9 @@ func TestSecretLineMatchesTheSecretKind(t *testing.T) {
 func TestInitSuggestsWhatTheFolderHolds(t *testing.T) {
 	testComputer(t)
 	for file, want := range map[string]string{
-		"package.json":        "build: railpack\nvolumes: []\n",
-		"Dockerfile":          "dockerfile: Dockerfile\nvolumes: []\n",
-		"docker-compose.yaml": "compose: docker-compose.yaml\ndomains: []\n",
+		"package.json":        "from: railpack\nvolumes: []\n",
+		"Dockerfile":          "from:\n  dockerfile: Dockerfile\nvolumes: []\n",
+		"docker-compose.yaml": "from:\n  compose: docker-compose.yaml\ndomains: []\n",
 	} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, file), []byte("{}\n"), 0o600); err != nil {
@@ -449,7 +450,7 @@ func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
 	testComputer(t)
 	dir := t.TempDir()
 	writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{
-		App: "shop", Server: "web-1", Compose: "compose.yml", Domains: []string{"shop.example.com"},
+		App: "shop", Server: "web-1", From: protocol.Source{Kind: protocol.BuildCompose, Value: "compose.yml"}, Domains: []string{"shop.example.com"},
 		ServiceDomains: map[string][]string{"api": {"api.example.com"}}, Backups: "hourly", Keep: "30d", Files: new(true),
 		Follow: &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Tag: "v*"},
 	})
@@ -459,7 +460,7 @@ func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(filepath.Join(dir, build.Name+".staging.yml"))
-	want := "app: shop-staging\nserver: web-1\ncompose: compose.yml\ndomains:\n  - staging.example.com\nbackups: hourly\nkeep: 30d\nfiles: true\nfollow:\n  repo: git@github.com:you/shop.git\n  branch: main\n"
+	want := "app: shop-staging\nserver: web-1\nfrom:\n  compose: compose.yml\ndomains:\n  - staging.example.com\nbackups: hourly\nkeep: 30d\nfiles: true\nfollow:\n  repo: git@github.com:you/shop.git\n  branch: main\n"
 	if string(body) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", body, want)
 	}
@@ -474,7 +475,7 @@ func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
 func TestInitRefusesWhatItWouldDropOrShare(t *testing.T) {
 	testComputer(t)
 	dir := t.TempDir()
-	base := protocol.Manifest{App: "shop", Server: "web-1", Build: protocol.BuildRailpack, Volumes: protocol.Volumes{"/srv/shop:/data"}}
+	base := protocol.Manifest{App: "shop", Server: "web-1", From: protocol.Source{Kind: protocol.BuildRailpack}, Volumes: protocol.Volumes{"/srv/shop:/data"}}
 	writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), base)
 	for want, args := range map[string][]string{
 		"/srv/shop":     {"--file", build.Name + ".staging.yml"},
@@ -500,7 +501,7 @@ func TestInitNamesTheLinesThatAreGone(t *testing.T) {
 	testComputer(t)
 	dir := t.TempDir()
 	file := filepath.Join(dir, build.Name+".yml")
-	writeTestManifest(t, file, protocol.Manifest{App: "shop", Server: "web-1", Build: protocol.BuildRailpack, Volumes: protocol.Volumes{"./data:/data"}})
+	writeTestManifest(t, file, protocol.Manifest{App: "shop", Server: "web-1", From: protocol.Source{Kind: protocol.BuildRailpack}, Volumes: protocol.Volumes{"./data:/data"}})
 	body, _ := os.ReadFile(file)
 	if err := os.WriteFile(file, append([]byte("# ours\n"), body...), 0o600); err != nil {
 		t.Fatal(err)

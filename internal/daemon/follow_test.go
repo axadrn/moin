@@ -72,7 +72,8 @@ func (ft *followTest) wantDeployed(t *testing.T, want ...string) {
 
 const imageManifest = `app: shop
 server: prod
-image: ghcr.io/you/shop:${MOIN_COMMIT}
+from:
+  image: ghcr.io/you/shop:${MOIN_COMMIT}
 volumes: []
 domains: []
 backups: off
@@ -465,7 +466,8 @@ func TestFollowNeedsGit(t *testing.T) {
 
 const tagImageManifest = `app: shop
 server: prod
-image: ghcr.io/you/shop:${MOIN_TAG}
+from:
+  image: ghcr.io/you/shop:${MOIN_TAG}
 volumes: []
 domains: []
 backups: off

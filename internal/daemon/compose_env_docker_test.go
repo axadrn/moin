@@ -32,7 +32,7 @@ func TestEnvNeverReachesDocker(t *testing.T) {
 	if _, err := a.saveEnv("web", func(e map[string]string) { maps.Copy(e, env) }); err != nil {
 		t.Fatal(err)
 	}
-	_, filled, err := a.readComposeConfig(context.Background(), appSource{app: "web", src: src, folder: src, file: filepath.Join(src, "compose.yml"), manifest: protocol.Manifest{Compose: "compose.yml"}})
+	_, filled, err := a.readComposeConfig(context.Background(), appSource{app: "web", src: src, folder: src, file: filepath.Join(src, "compose.yml"), manifest: protocol.Manifest{From: protocol.Source{Kind: protocol.BuildCompose, Value: "compose.yml"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
