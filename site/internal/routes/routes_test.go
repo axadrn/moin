@@ -104,7 +104,10 @@ func TestPublicRoutes(t *testing.T) {
 		`$ moin app deploy`,
 		`$ moin backup set --server prod-01 --bucket my-s3-bucket`,
 		`Every layer, zero black boxes.`,
-		`Everything your app needs. One command away.`,
+		`Everything your app needs.`,
+		`One command away.`,
+		`Firewall &amp; Private Access`,
+		`No open ports with Tailscale and Cloudflare Tunnel.`,
 		`Deploys &amp; Rollbacks`,
 		`Backups &amp; Restores`,
 		`Domains &amp; HTTPS`,
@@ -388,5 +391,31 @@ func TestAssetDirectoryPathsReturnNotFound(t *testing.T) {
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/"+tag+"/js/site.js", nil))
 	if rec.Code != http.StatusOK {
 		t.Errorf("GET site.js = %d, want 200", rec.Code)
+	}
+}
+
+func TestHomeSectionsFollowOnePattern(t *testing.T) {
+	handler, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://moin.run"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer := httptest.NewRecorder()
+	handler.ServeHTTP(answer, httptest.NewRequest(http.MethodGet, "/", nil))
+	surfaces := strings.Split(answer.Body.String(), `<div class="moin-surface">`)[1:]
+	if len(surfaces) < 9 {
+		t.Fatalf("the home page has %d sections, want at least 9", len(surfaces))
+	}
+	for i, surface := range surfaces {
+		if sections := strings.Count(surface, `class="moin-band"`); sections != 1 {
+			t.Errorf("surface %d holds %d sections, want one each so the spacing stays the same", i+1, sections)
+		}
+		_, head, found := strings.Cut(surface, `moin-band-head" data-gap="3"`)
+		if !found {
+			continue
+		}
+		head, _, _ = strings.Cut(head, "</div>")
+		if !strings.Contains(head, "moin-statement") || !strings.Contains(head, "moin-lead") {
+			t.Errorf("surface %d needs a title and a subtitle: %s", i+1, head)
+		}
 	}
 }

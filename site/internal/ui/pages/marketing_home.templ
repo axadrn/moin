@@ -22,13 +22,17 @@ templ Home() {
 			<div class="moin-surface">
 				<div class="moin-page">
 					@HomeFeatures()
+				</div>
+			</div>
+			<div class="moin-surface">
+				<div class="moin-page">
 					@HomeStack()
 				</div>
 			</div>
 			<div class="moin-surface">
 				<div class="moin-page">
 					<section class="moin-band">
-						@components.BandHead(components.BandHeadProps{Title: "Three commands. Your app is live."})
+						@components.BandHead(components.BandHeadProps{Title: "Three commands.", Line: "Your app is live."})
 						<ul class="moin-steps-strip">
 							<li class="moin-steps-strip-item moin-text">@components.Icon("check")<span>Add your Linux VPS</span></li>
 							<li class="moin-steps-strip-item moin-text">@components.Icon("check")<span>Deploy your app</span></li>
@@ -151,7 +155,7 @@ var homeFeatures = []homeFeature{
 	{"Backups & Restores", "Encrypted every hour. Test-restored every day.", "/docs/backups"},
 	{"Domains & HTTPS", "Add a domain. The certificate comes by itself.", "/docs/apps#domains"},
 	{"Databases & Volumes", "Postgres, MySQL, SQLite, MongoDB and more.", "/docs/backups#databases"},
-	{"Firewall & Private SSH", "Close port 22. Get in over Tailscale.", "/docs/security#close-ssh"},
+	{"Firewall & Private Access", "No open ports with Tailscale and Cloudflare Tunnel.", "/docs/security"},
 	{"Alerts & Checks", "Telegram, Slack, Discord, email or webhook.", "/docs/cli#alert"},
 	{"Git Push & Auto-Deploy", "Push a branch or a tag. Your server deploys it.", "/docs/deploy#auto-deploy"},
 	{"Secrets & Env Vars", "Root-only on your server. Never in Git.", "/docs/apps#env-vars"},
@@ -160,7 +164,7 @@ var homeFeatures = []homeFeature{
 
 templ HomeFeatures() {
 	<section class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Everything your app needs. One command away."})
+		@components.BandHead(components.BandHeadProps{Title: "Everything your app needs.", Line: "One command away."})
 		@homeFeatureGrid(homeFeatures)
 	</section>
 }
