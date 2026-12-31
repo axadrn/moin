@@ -141,7 +141,7 @@ func CatalogApp(entry model.CatalogEntry, similar []model.CatalogEntry, appURL s
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.Command(components.CommandProps{Text: "mkdir -p " + entry.Slug + " && cd " + entry.Slug + " && " + build.Name + " init --catalog " + entry.Slug, Terminal: true}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.Command(components.CommandProps{Text: build.Name + " init --catalog " + entry.Slug, Terminal: true}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

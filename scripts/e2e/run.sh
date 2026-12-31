@@ -397,14 +397,14 @@ refuse "moin no longer asks for it" "backup key" moin
 
 step "5. An app of the catalog"
 new_folder "$tools"
-expect "moin init --catalog umami writes compose.yml and moin.yml" "Wrote compose.yml" moin init --catalog umami --app "$tools" --server prod --yes
+expect "moin init --catalog umami writes compose.yml and moin.yml" "Wrote compose.yml" moin init --catalog umami --dir . --app "$tools" --server prod --yes
 mapfile -t secrets < <(grep -oE 'openssl rand .*--server prod' <<<"$out")
 [ "${#secrets[@]}" -gt 0 ] || fail "moin init prints how to set the app's secrets" "$out"
 for line in "${secrets[@]}"; do
     eval "$line" >/dev/null || fail "set a secret of $tools before its first deploy" "$line"
 done
 pass "the printed commands set ${#secrets[@]} secrets before the first deploy"
-out=$(moin init --catalog umami --app "$tools" --server prod --yes 2>&1) && fail "moin init --catalog overwrites no compose.yml" "$out"
+out=$(moin init --catalog umami --dir . --app "$tools" --server prod --yes 2>&1) && fail "moin init --catalog overwrites no compose.yml" "$out"
 said "moin init --catalog overwrites no compose.yml" "pass --force to overwrite"
 first_commit || fail "commit $tools"
 expect "moin app deploy deploys the catalog app" "$tools v[0-9]+ is live" moin app deploy

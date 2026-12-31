@@ -48,6 +48,7 @@ var initThing = Thing{
 				{"tag", "<pattern>", "deploy each new version tag, like v*"},
 				{"file", "<name>", "file to write, like " + environmentFile("staging")},
 				{"catalog", "<name>", "open-source app from the catalog, like umami"},
+				{"dir", "<folder>", "folder for the catalog app (defaults to its name, . is here)"},
 				{"force", "", "overwrite compose.yml and " + manifestFileName() + " when using --catalog"},
 				flagYes,
 				flagJSON,
@@ -81,6 +82,7 @@ func environmentOf(file string) string {
 
 type initRun struct {
 	*Call
+	dir      string
 	file     string
 	existed  bool
 	catalog  string
@@ -89,7 +91,7 @@ type initRun struct {
 	before   []byte
 }
 
-func (r *initRun) path() string { return r.file }
+func (r *initRun) path() string { return filepath.Join(r.dir, r.file) }
 
 func initManifest(ctx context.Context, c *Call) error {
 	if len(c.Args) > 0 {
@@ -97,15 +99,32 @@ func initManifest(ctx context.Context, c *Call) error {
 	}
 	file := cmp.Or(c.Flag("file"), manifestFileName())
 	if filepath.Base(file) != file {
-		return fmt.Errorf("--file %s: name a file in this folder, like %s", file, environmentFile("staging"))
+		return fmt.Errorf("--file %s: run `%s init` in that folder, or name a file here like %s", file, build.Name, environmentFile("staging"))
 	}
-	r := &initRun{Call: c, file: file, catalog: strings.TrimSpace(c.Flag("catalog"))}
+	r := &initRun{Call: c, dir: ".", file: file, catalog: strings.TrimSpace(c.Flag("catalog"))}
 	if !protocol.IsManifestFile(r.file, manifestFileName()) {
 		return fmt.Errorf("--file %s: name it %s or like %s", r.file, manifestFileName(), environmentFile("staging"))
 	}
 	on, ok := onTerminal(ctx)
 	asks := ok && !c.Yes()
 	var err error
+	if r.catalog == "" && c.given("dir") {
+		return errors.New("--dir goes with --catalog. Run init in the app's folder")
+	}
+	if r.catalog != "" {
+		switch {
+		case c.given("dir"):
+			if r.dir = c.Flag("dir"); checkFolder(r.dir) != nil {
+				return fmt.Errorf("--dir %s: use a folder inside this one, or .", r.dir)
+			}
+		case asks:
+			if r.dir, err = askChecked(ctx, on, "Which folder? A dot is this one:", r.catalog, checkFolder); err != nil {
+				return err
+			}
+		default:
+			r.dir = r.catalog
+		}
+	}
 	if r.compose, err = r.prepareCatalog(); err != nil {
 		return err
 	}
@@ -157,7 +176,7 @@ func (r *initRun) prefill(ctx context.Context) error {
 		return nil
 	}
 	environment := environmentOf(r.file)
-	base, found, err := readExistingManifest(manifestFileName())
+	base, found, err := readExistingManifest(filepath.Join(r.dir, manifestFileName()))
 	if found && environment != "" {
 		if shared := slices.IndexFunc(base.Volumes, path.IsAbs); shared >= 0 && !r.given("volume") {
 			return fmt.Errorf("%s keeps its data in %s on the server, and %s would write there too. Pass --volume with folders of its own", manifestFileName(), base.Volumes[shared], environment)
@@ -172,16 +191,16 @@ func (r *initRun) prefill(ctx context.Context) error {
 		return err
 	}
 	r.manifest = protocol.Manifest{
-		App:     sanitizeAppName(cmp.Or(r.catalog, folderBase(".")) + "-" + environment),
+		App:     sanitizeAppName(cmp.Or(r.catalog, folderBase(r.dir)) + "-" + environment),
 		From:    protocol.Source{Kind: protocol.BuildRailpack},
 		Domains: []string{},
 		Backups: "hourly",
 		Follow:  &protocol.ManifestFollow{},
 	}
-	switch file := firstFile(".", "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"); {
+	switch file := firstFile(r.dir, "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"); {
 	case file != "":
 		r.manifest.From = protocol.Source{Kind: protocol.BuildCompose, Value: file}
-	case firstFile(".", "Dockerfile") != "":
+	case firstFile(r.dir, "Dockerfile") != "":
 		r.manifest.From = protocol.Source{Kind: protocol.BuildDockerfile, Value: "Dockerfile"}
 	}
 	return nil
@@ -258,7 +277,7 @@ func (r *initRun) takeFlags(ctx context.Context) error {
 		if repo == "" && m.Follow != nil {
 			repo = m.Follow.Repo
 		}
-		m.Follow = &protocol.ManifestFollow{Repo: cmp.Or(repo, originRepo(ctx, ".")), Branch: r.Flag("branch"), Tag: r.Flag("tag")}
+		m.Follow = &protocol.ManifestFollow{Repo: cmp.Or(repo, originRepo(ctx, r.dir)), Branch: r.Flag("branch"), Tag: r.Flag("tag")}
 	} else if r.given("repo") {
 		return errors.New("--repo goes with --branch or --tag")
 	}
@@ -394,6 +413,13 @@ func (r *initRun) askBuild(ctx context.Context, on tty) error {
 	return err
 }
 
+func checkFolder(name string) error {
+	if name == "." {
+		return nil
+	}
+	return checkSubpath(name)
+}
+
 func checkSubpath(name string) error {
 	_, err := protocol.CleanSubpath(name)
 	return err
@@ -475,13 +501,13 @@ func (r *initRun) askFollow(ctx context.Context, on tty) error {
 	if index == 0 {
 		return nil
 	}
-	repo, err := askChecked(ctx, on, "Which repo?", cmp.Or(follow.Repo, originRepo(ctx, ".")), daemon.CheckRepo)
+	repo, err := askChecked(ctx, on, "Which repo?", cmp.Or(follow.Repo, originRepo(ctx, r.dir)), daemon.CheckRepo)
 	if err != nil {
 		return err
 	}
 	next := &protocol.ManifestFollow{Repo: repo}
 	if index == 1 {
-		branch, _ := gitOutput(ctx, "-C", ".", "branch", "--show-current")
+		branch, _ := gitOutput(ctx, "-C", r.dir, "branch", "--show-current")
 		next.Branch, err = askChecked(ctx, on, "Which branch?", cmp.Or(follow.Branch, branch, "main"), daemon.CheckBranch)
 	} else {
 		next.Tag, err = askChecked(ctx, on, "Which tags? * is the version number:", cmp.Or(follow.Tag, "v*"), protocol.CheckTag)
@@ -501,11 +527,11 @@ func (r *initRun) prepareCatalog() ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("the catalog has no %s: see them with `%s catalog`", r.catalog, build.Name)
 	}
-	if err := checkRegularOrMissing(catalogComposeFile); err != nil {
+	if err := checkRegularOrMissing(filepath.Join(r.dir, catalogComposeFile)); err != nil {
 		return nil, err
 	}
-	if there := firstFile(".", catalogComposeFile, r.file); there != "" && !r.On("force") {
-		return nil, fmt.Errorf("%s already exists: pass --force to overwrite it", there)
+	if there := firstFile(r.dir, catalogComposeFile, r.file); there != "" && !r.On("force") {
+		return nil, fmt.Errorf("%s already exists: pass --force to overwrite it", filepath.Join(r.dir, there))
 	}
 	return compose, nil
 }
@@ -591,10 +617,13 @@ func (r *initRun) write(ctx context.Context, stdout io.Writer) error {
 	if r.manifest, err = protocol.ParseManifest(formatted); err != nil {
 		return err
 	}
+	if err := os.MkdirAll(r.dir, 0o755); err != nil {
+		return err
+	}
 	result := initResult{File: r.path(), Manifest: r.manifest, Catalog: r.catalog, Updated: r.existed}
 	if r.catalog != "" {
 		rendered, secrets := renderCatalogCompose(r.compose, r.manifest.Domains)
-		result.Compose, result.Secrets = catalogComposeFile, secrets
+		result.Compose, result.Secrets = filepath.Join(r.dir, catalogComposeFile), secrets
 		if err := os.WriteFile(result.Compose, rendered, 0o644); err != nil {
 			return err
 		}
@@ -621,7 +650,7 @@ func (r *initRun) printSummary(ctx context.Context, stdout io.Writer, result ini
 		fmt.Fprintln(stdout, terminal.Warn(gone+" of the old "+r.file+" are gone. `git diff` shows them."))
 	}
 	files := []string{r.file}
-	if name := r.manifest.SourceFile(); name != "" && firstFile(".", name) == "" {
+	if name := r.manifest.SourceFile(); name != "" && firstFile(r.dir, name) == "" {
 		fmt.Fprintln(stdout, terminal.Warn(name+" is not here yet. Write it before you deploy."))
 	} else if name != "" {
 		files = append(files, name)
@@ -634,10 +663,25 @@ func (r *initRun) printSummary(ctx context.Context, stdout io.Writer, result ini
 		}
 	}
 	changed, unstaged, steps, manifestPath := files, files, []string{}, r.path()
-	if _, err := gitOutput(ctx, "-C", ".", "rev-parse", "--git-dir"); err != nil {
+	inDir := r.dir != "." && r.dir != ""
+	if _, err := gitOutput(ctx, "-C", r.dir, "rev-parse", "--git-dir"); err != nil {
+		if inDir {
+			steps = append(steps, "cd "+runner.ShellWord(r.dir))
+		}
 		steps, manifestPath = append(steps, "git init"), r.file
-	} else if changed, unstaged, err = changedFiles(ctx, ".", files); err != nil {
+	} else if changed, unstaged, err = changedFiles(ctx, r.dir, files); err != nil {
 		return err
+	} else if inDir {
+		steps = append(steps, "cd "+runner.ShellWord(r.dir))
+		changed, err = relativeFiles(r.dir, changed)
+		if err != nil {
+			return err
+		}
+		unstaged, err = relativeFiles(r.dir, unstaged)
+		if err != nil {
+			return err
+		}
+		manifestPath = r.file
 	}
 	fmt.Fprintln(stdout)
 	if len(changed) > 0 {
@@ -650,6 +694,17 @@ func (r *initRun) printSummary(ctx context.Context, stdout io.Writer, result ini
 	}
 	hint(stdout, "Then deploy:", deploy)
 	return nil
+}
+
+func relativeFiles(dir string, files []string) ([]string, error) {
+	rel := make([]string, len(files))
+	for i, file := range files {
+		var err error
+		if rel[i], err = filepath.Rel(dir, file); err != nil {
+			return nil, err
+		}
+	}
+	return rel, nil
 }
 
 func lostLines(before []byte, now protocol.Manifest) string {

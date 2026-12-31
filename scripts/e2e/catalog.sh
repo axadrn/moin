@@ -68,7 +68,7 @@ deploy_app() {
     domain=$app.${ip//./-}.sslip.io
     git -C "$dir" init -q -b main
     cd "$dir" || return 1
-    moin init --catalog "$app" --app "$app" --server "$server" --domain "$domain" --backups off --yes --json >init.json || return 1
+    moin init --catalog "$app" --dir . --app "$app" --server "$server" --domain "$domain" --backups off --yes --json >init.json || return 1
     for name in $(python3 -c 'import json; print(*json.load(open("init.json")).get("secrets") or [])'); do
         size=32
         [[ $name == *_HEX16 ]] && size=16

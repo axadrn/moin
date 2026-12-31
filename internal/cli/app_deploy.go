@@ -285,6 +285,11 @@ func deployFollowed(ctx context.Context, c *Call, p project, log io.Writer) (dep
 }
 
 func handleMissingManifest(ctx context.Context, c *Call, file string) error {
+	dir, base := filepath.Split(file)
+	if dir != "" && filepath.Clean(dir) != "." {
+		folder := strings.TrimSuffix(filepath.Clean(dir), string(filepath.Separator))
+		return fmt.Errorf("no %s here: run `cd %s && %s init` first", file, folder, build.Name)
+	}
 	on, ok := onTerminal(ctx)
 	if !ok || c.JSON() {
 		return fmt.Errorf("no %s in this folder or below: run `%s init` first", file, build.Name)
@@ -296,7 +301,7 @@ func handleMissingManifest(ctx context.Context, c *Call, file string) error {
 	if !q.Yes {
 		return nil
 	}
-	return initManifest(ctx, &Call{Stdout: c.Stdout, flags: map[string]string{"file": file}})
+	return initManifest(ctx, &Call{Stdout: c.Stdout, flags: map[string]string{"file": base}})
 }
 
 func checkCommitted(ctx context.Context, p project) error {

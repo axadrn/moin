@@ -33,7 +33,7 @@ Fields and examples: `https://moin.run/docs/deploy.md`
 
 - Overview: `moin --json`
 - Write `moin.yml`: `moin init --app <app> --server <server> --build <railpack|dockerfile|compose|image> [--build-file <path>] [--image <image>] [--volume <folders>] [--domain <d1,d2>] [--backups <schedule>] [--keep <time>] [--files <yes|no>] [--branch <branch>|--tag <pattern>] [--file moin.staging.yml] --yes --json`
-- Scaffold a catalog app in the current folder: `moin init --catalog <slug> --app <app> --server <server> [--domain <d1,d2>] --yes --json`
+- Scaffold a catalog app in `<slug>/` (`--dir <folder>` picks another, `.` is here): `moin init --catalog <slug> --app <app> --server <server> [--dir <folder>] [--domain <d1,d2>] --yes --json`
 - Apps, servers & catalog: `moin app --json`, `moin server --json`, `moin catalog --json`
 - Live metrics & audit log: `moin top --json` (never with `--watch`), `moin history --limit 50 --json`
 - Deploy: `moin app deploy --json` (with `follow`, push the commit first; optional `--all`, `--file <path>`, `--no-backup`)
