@@ -179,7 +179,7 @@ func TestResolveRailpackBuildsThePlan(t *testing.T) {
 }
 
 func TestResolveImageTakesItsPort(t *testing.T) {
-	manifest := protocol.Manifest{Build: protocol.BuildImage, Image: "traefik/whoami:v1.10", Volumes: protocol.Volumes{"./data:/data"}}
+	manifest := protocol.Manifest{Image: "traefik/whoami:v1.10", Volumes: protocol.Volumes{"./data:/data"}}
 	_, _, config, detected, err := resolveFiles(t, manifest, map[string]string{"Dockerfile": "FROM scratch\nEXPOSE 9999\n"}, nil)
 	if err != nil {
 		t.Fatal(err)
