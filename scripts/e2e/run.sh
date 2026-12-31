@@ -292,7 +292,7 @@ new_folder empty
 out=$(moin app deploy 2>&1) && fail "a folder without moin.yml does not deploy" "$out"
 said "a folder without moin.yml does not deploy, and names moin init" "no moin.yml in this folder or below.*moin init"
 git_app shop "$shop"
-expect "moin init found compose.yml and wrote every line" "^app: $shop server: prod from: compose: compose.yml domains: \\[\\] backups: hourly keep: 7d files: false follow: off $" sh -c "tr '\\n' ' ' <moin.yml"
+expect "moin init found compose.yml and wrote every line" "^app: $shop server: prod from: +compose: compose.yml domains: \\[\\] backups: hourly keep: 7d files: false follow: off $" sh -c "tr '\\n' ' ' <moin.yml"
 out=$(moin app deploy 2>&1) && fail "moin app deploy to a server this computer does not know stops" "$out"
 said "moin app deploy to a server this computer does not know says how to add it" "server add <user@host>"
 out=$(moin server add "root@$prod_ip" 2>&1) && fail "moin server add without a terminal and without --name stops" "$out"
