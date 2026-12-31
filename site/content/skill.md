@@ -21,9 +21,9 @@ moin is one Go binary that commands Linux servers strictly over SSH. No MCP serv
 
 Every line that applies must be there, even when the answer is no. moin never guesses.
 
-- `build` is one of `railpack` (no Dockerfile needed), `dockerfile` + `build_file`, `compose` + `build_file` (databases, workers), or `image` + `image`.
-- Always: `app`, `server`, `build`, `domains` (`[]` is allowed), `backups` (`off` is allowed), `follow` (`off`, or `repo` with `branch` or `tag`).
-- `volumes` for every build but `compose` (`[]` stores nothing). With `compose`, volumes and databases are in the compose file.
+- Write exactly one of `build: railpack` (no Dockerfile needed), `dockerfile: <path>`, `compose: <path>` (databases, workers), or `image: <image>`.
+- Always: `app`, `server`, one source line, `domains` (`[]` is allowed), `backups` (`off` is allowed), `follow` (`off`, or `repo` with `branch` or `tag`).
+- `volumes` for every source line but `compose:`. With `compose:`, volumes and databases are in the compose file.
 - `keep` and `files` when backups are on. Optional: `networks`, `service_domains`.
 - An env var named in the compose file without a value stops the deploy: set it with `moin env set`.
 

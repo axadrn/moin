@@ -72,7 +72,6 @@ func (ft *followTest) wantDeployed(t *testing.T, want ...string) {
 
 const imageManifest = `app: shop
 server: prod
-build: image
 image: ghcr.io/you/shop:${MOIN_COMMIT}
 volumes: []
 domains: []
@@ -461,5 +460,33 @@ func TestFollowNeedsGit(t *testing.T) {
 	f := ft.next(t)
 	if f.Problem == "" || len(ft.alerts) != 1 || !strings.Contains(ft.alerts[0].Text, "git is not installed") {
 		t.Fatalf("problem = %q, alerts = %+v", f.Problem, ft.alerts)
+	}
+}
+
+const tagImageManifest = `app: shop
+server: prod
+image: ghcr.io/you/shop:${MOIN_TAG}
+volumes: []
+domains: []
+backups: off
+follow:
+  repo: git@github.com:you/shop.git
+  tag: v*
+`
+
+func TestFollowWaitsForTheImageNamedByTheTag(t *testing.T) {
+	ft := newFollowTest(t, Follow{Tag: "v*"})
+	ft.repo.write("moin.yml", tagImageManifest)
+	one := ft.repo.commit("one")
+	ft.repo.git("tag", "v1.2.0")
+	f := ft.next(t)
+	if want := "ghcr.io/you/shop:v1.2.0"; f.Waiting.Image != want {
+		t.Fatalf("waiting = %+v, want %s", f.Waiting, want)
+	}
+	ft.images["ghcr.io/you/shop:v1.2.0"] = true
+	f = ft.next(t)
+	ft.wantDeployed(t, one)
+	if f.Waiting != (Waiting{}) || f.Version != "v1.2.0" {
+		t.Fatalf("after the deploy: %+v", f)
 	}
 }

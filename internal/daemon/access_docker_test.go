@@ -27,7 +27,7 @@ func checkResolved(t *testing.T, compose string, env map[string]string) (string,
 	if _, err := a.saveEnv("web", func(e map[string]string) { maps.Copy(e, env) }); err != nil {
 		t.Fatal(err)
 	}
-	config, _, err := a.resolve(ctx, appSource{app: "web", src: src, manifest: protocol.Manifest{Build: protocol.BuildCompose, BuildFile: "compose.yml"}})
+	config, _, err := a.resolve(ctx, appSource{app: "web", src: src, manifest: protocol.Manifest{Compose: "compose.yml"}})
 	if err != nil {
 		return "", err
 	}

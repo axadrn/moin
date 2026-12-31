@@ -52,7 +52,7 @@ moin init --app shop --server web-1 --build compose --build-file compose.yml \
   --domain shop.example.com,www.shop.example.com --backups hourly --keep 30d --files yes \
   --repo git@github.com:you/shop.git --branch main --yes
 moin init --server web-1 --build railpack --volume /app/data --yes
-moin init --server web-1 --build image --image 'ghcr.io/you/shop:${MOIN_COMMIT}' --tag 'v*' --yes
+moin init --server web-1 --build image --image 'ghcr.io/you/shop:${MOIN_TAG}' --tag 'v*' --yes
 ```
 
 - `--repo` is `origin` when you leave it out. Without `--branch` or `--tag`, moin writes `follow: off`.
@@ -105,7 +105,7 @@ Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `C
 | `moin app compose` | Print standalone Docker Compose file without secret values (`--json`). [Stop, remove, or export](/docs/apps#stop-remove-or-export) | `moin app compose --app shop --server web-1` |
 | `moin app rm` | Remove containers, images, env, and domains; keeps the app's own volumes and backups (`--yes`). [Stop, remove, or export](/docs/apps#stop-remove-or-export) | `moin app rm --app shop --server web-1` |
 
-`moin.yml` and its `build_file` must be committed. `moin app deploy --json` prints one object, and a list for more than one app.
+`moin.yml` and its `dockerfile:` or `compose:` file must be committed. `moin app deploy --json` prints one object, and a list for more than one app.
 
 ### env
 

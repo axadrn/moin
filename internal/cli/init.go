@@ -125,7 +125,8 @@ func initManifest(ctx context.Context, c *Call) error {
 		return err
 	}
 	if r.catalog != "" {
-		r.manifest.Build, r.manifest.BuildFile, r.manifest.Image = protocol.BuildCompose, catalogComposeFile, ""
+		setManifestSource(&r.manifest, protocol.BuildCompose)
+		r.manifest.Compose = catalogComposeFile
 	}
 	if err := r.takeFlags(ctx); err != nil {
 		return err
@@ -187,11 +188,26 @@ func (r *initRun) prefill(ctx context.Context) error {
 	}
 	switch file := firstFile(r.dir, "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"); {
 	case file != "":
-		r.manifest.Build, r.manifest.BuildFile = protocol.BuildCompose, file
+		setManifestSource(&r.manifest, protocol.BuildCompose)
+		r.manifest.Compose = file
 	case firstFile(r.dir, "Dockerfile") != "":
-		r.manifest.Build, r.manifest.BuildFile = protocol.BuildDockerfile, "Dockerfile"
+		setManifestSource(&r.manifest, protocol.BuildDockerfile)
 	}
 	return nil
+}
+
+func setManifestSource(m *protocol.Manifest, kind string) {
+	m.Build, m.Dockerfile, m.Image, m.Compose = "", "", "", ""
+	switch kind {
+	case protocol.BuildRailpack:
+		m.Build = protocol.BuildRailpack
+	case protocol.BuildDockerfile:
+		m.Dockerfile = "Dockerfile"
+	case protocol.BuildImage:
+		m.Image = ""
+	case protocol.BuildCompose:
+		m.Compose = "compose.yml"
+	}
 }
 
 func folderBase(dir string) string {
@@ -215,12 +231,25 @@ func (r *initRun) takeFlags(ctx context.Context) error {
 	m := &r.manifest
 	m.App, m.Server = cmp.Or(r.App(), m.App), cmp.Or(r.Server(), m.Server)
 	m.Backups, m.Keep = cmp.Or(r.Flag("backups"), m.Backups), cmp.Or(r.Flag("keep"), m.Keep)
-	if r.given("build") && r.Flag("build") != m.Build {
-		m.Build, m.BuildFile, m.Image, m.ServiceDomains = r.Flag("build"), "", "", nil
+	if r.given("build") && r.Flag("build") != m.Kind() {
+		setManifestSource(m, r.Flag("build"))
+		m.ServiceDomains = nil
 	}
-	m.BuildFile, m.Image = cmp.Or(r.Flag("build-file"), m.BuildFile), cmp.Or(r.Flag("image"), m.Image)
-	if r.given("volume") && m.Build == protocol.BuildCompose {
-		return errors.New("--volume does not go with build: compose. Write the volumes in the compose file")
+	if r.given("build-file") {
+		switch m.Kind() {
+		case protocol.BuildDockerfile:
+			m.Dockerfile = r.Flag("build-file")
+		case protocol.BuildCompose:
+			m.Compose = r.Flag("build-file")
+		default:
+			return errors.New("--build-file goes with --build dockerfile or --build compose")
+		}
+	}
+	if r.given("image") {
+		m.Image = r.Flag("image")
+	}
+	if r.given("volume") && m.Kind() == protocol.BuildCompose {
+		return errors.New("--volume does not go with compose:. Write the volumes in the compose file")
 	}
 	if m.Backups == "off" && (r.given("keep") || r.given("files")) {
 		return errors.New("--keep and --files do not go with backups: off")
@@ -254,7 +283,7 @@ func (r *initRun) takeFlags(ctx context.Context) error {
 func (r *initRun) fit() {
 	m := &r.manifest
 	switch {
-	case m.Build == protocol.BuildCompose:
+	case m.Kind() == protocol.BuildCompose:
 		m.Volumes = nil
 	case m.Volumes == nil:
 		m.Volumes = protocol.Volumes{}
@@ -337,28 +366,44 @@ func (r *initRun) askBuild(ctx context.Context, on tty) error {
 	if r.catalog != "" {
 		return nil
 	}
+	kind := m.Kind()
 	if !r.given("build") {
-		before := m.Build
+		before := kind
 		choices := make([]terminal.Choice, len(buildChoices))
 		for i, choice := range buildChoices {
 			choices[i] = terminal.Choice{Name: choice.Name, Hint: terminal.Muted.Render(choice.Hint)}
 		}
-		index, err := on.pick(ctx, "How is it built?", choices, max(slices.Index(protocol.Builds, m.Build), 0))
+		index, err := on.pick(ctx, "How does it run?", choices, max(slices.Index(protocol.Builds, before), 0))
 		if err != nil {
 			return err
 		}
-		if m.Build = protocol.Builds[index]; m.Build != before {
-			m.BuildFile, m.Image, m.ServiceDomains = "", "", nil
+		picked := protocol.Builds[index]
+		if picked != before {
+			setManifestSource(m, picked)
+			m.ServiceDomains = nil
 		}
+		kind = picked
+	}
+	if kind == "" && r.given("build") {
+		kind = r.Flag("build")
 	}
 	var err error
-	switch {
-	case m.Build == protocol.BuildImage && !r.given("image"):
-		m.Image, err = askChecked(ctx, on, "Which image?", cmp.Or(m.Image, "ghcr.io/you/"+m.App+":${"+protocol.CommitVar+"}"), protocol.CheckImage)
-	case m.Build == protocol.BuildDockerfile && !r.given("build-file"):
-		m.BuildFile, err = askChecked(ctx, on, "Which Dockerfile?", cmp.Or(m.BuildFile, "Dockerfile"), checkSubpath)
-	case m.Build == protocol.BuildCompose && !r.given("build-file"):
-		m.BuildFile, err = askChecked(ctx, on, "Which compose file?", cmp.Or(m.BuildFile, "compose.yml"), checkSubpath)
+	switch kind {
+	case protocol.BuildImage:
+		if r.given("image") {
+			return nil
+		}
+		m.Image, err = askChecked(ctx, on, "Which image? ${"+protocol.CommitVar+"} is this commit, ${"+protocol.TagVar+"} the release tag:", cmp.Or(m.Image, "ghcr.io/you/"+m.App+":${"+protocol.CommitVar+"}"), protocol.CheckImage)
+	case protocol.BuildDockerfile:
+		if r.given("build-file") {
+			return nil
+		}
+		m.Dockerfile, err = askChecked(ctx, on, "Which Dockerfile?", cmp.Or(m.Dockerfile, "Dockerfile"), checkSubpath)
+	case protocol.BuildCompose:
+		if r.given("build-file") {
+			return nil
+		}
+		m.Compose, err = askChecked(ctx, on, "Which compose file?", cmp.Or(m.Compose, "compose.yml"), checkSubpath)
 	}
 	return err
 }
@@ -377,7 +422,7 @@ func checkSubpath(name string) error {
 
 func (r *initRun) askVolumes(ctx context.Context, on tty) error {
 	m := &r.manifest
-	if m.Build == protocol.BuildCompose || r.given("volume") {
+	if m.Kind() == protocol.BuildCompose || r.given("volume") {
 		return nil
 	}
 	answer, err := askChecked(ctx, on, "Folders to keep between deploys, like /app/data (comma-separated, empty for none):", strings.Join(m.Volumes, ", "), func(raw string) error {
@@ -600,7 +645,7 @@ func (r *initRun) printSummary(ctx context.Context, stdout io.Writer, result ini
 		fmt.Fprintln(stdout, terminal.Warn(gone+" of the old "+r.file+" are gone. `git diff` shows them."))
 	}
 	files := []string{r.file}
-	if name := r.manifest.BuildFile; name != "" && firstFile(r.dir, name) == "" {
+	if name := r.manifest.SourceFile(); name != "" && firstFile(r.dir, name) == "" {
 		fmt.Fprintln(stdout, terminal.Warn(name+" is not here yet. Write it before you deploy."))
 	} else if name != "" {
 		files = append(files, name)
@@ -613,13 +658,19 @@ func (r *initRun) printSummary(ctx context.Context, stdout io.Writer, result ini
 		}
 	}
 	changed, unstaged, steps, manifestPath := files, files, []string{}, r.path()
+	inDir := r.dir != "." && r.dir != ""
 	if _, err := gitOutput(ctx, "-C", r.dir, "rev-parse", "--git-dir"); err != nil {
-		if r.dir != "." {
+		if inDir {
 			steps = append(steps, "cd "+runner.ShellWord(r.dir))
 		}
 		steps, manifestPath = append(steps, "git init"), r.file
 	} else if changed, unstaged, err = changedFiles(ctx, r.dir, files); err != nil {
 		return err
+	} else if inDir {
+		steps = append(steps, "cd "+runner.ShellWord(r.dir))
+		changed = trimDirPrefix(r.dir, changed)
+		unstaged = trimDirPrefix(r.dir, unstaged)
+		manifestPath = r.file
 	}
 	fmt.Fprintln(stdout)
 	if len(changed) > 0 {
@@ -632,6 +683,15 @@ func (r *initRun) printSummary(ctx context.Context, stdout io.Writer, result ini
 	}
 	hint(stdout, "Then deploy:", deploy)
 	return nil
+}
+
+func trimDirPrefix(dir string, files []string) []string {
+	prefix := filepath.Clean(dir) + string(filepath.Separator)
+	trimmed := make([]string, len(files))
+	for i, file := range files {
+		trimmed[i] = strings.TrimPrefix(filepath.Clean(file), prefix)
+	}
+	return trimmed
 }
 
 func lostLines(before []byte, now protocol.Manifest) string {

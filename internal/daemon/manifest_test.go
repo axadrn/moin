@@ -29,8 +29,7 @@ service_domains:
 backups: 15m
 keep: 30d
 files: true
-build: compose
-build_file: compose.yml
+compose: compose.yml
 follow:
   repo: git@github.com:me/shop.git
   branch: main

@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	followEvery     = 15 * time.Second
+	followEvery     = 5 * time.Second
 	alertAfter      = 30 * time.Minute
 	unreadableAfter = 5 * time.Minute
 	parallelLooks   = 4
@@ -438,7 +438,7 @@ func (fw *follower) bring(ctx context.Context, f Follow, target followTarget, no
 		return f, Result{}, nil
 	}
 	start := fw.apps.newStart(f.App)
-	start.SourceFile, start.Message, start.Manifest, start.Folder = source.archive, source.message, f.Manifest, cmp.Or(f.Path, ".")
+	start.SourceFile, start.Message, start.Manifest, start.Folder, start.Tag = source.archive, source.message, f.Manifest, cmp.Or(f.Path, "."), target.tag
 	start.Source, start.Tree, start.NoBackup = "follow", source.tree, noBackup
 	if err == nil {
 		if waiting := fw.missingImage(ctx, f, start, source.commit); waiting.Image != "" {
@@ -472,6 +472,7 @@ type fetched struct {
 	archive string
 	message string
 	commit  string
+	tag     string
 	tree    string
 }
 
@@ -479,7 +480,7 @@ var errSameTree = errors.New("the commit does not change the app's folder")
 
 func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, work string) (fetched, error) {
 	clone := filepath.Join(work, "src")
-	source := fetched{folder: filepath.Join(clone, f.Path), archive: filepath.Join(work, "source.tar.gz")}
+	source := fetched{folder: filepath.Join(clone, f.Path), archive: filepath.Join(work, "source.tar.gz"), tag: target.tag}
 	_, err := fw.git(ctx, f, "clone", "--quiet", "--depth=1", "--single-branch", "--branch="+cmp.Or(target.tag, f.Branch), "--", f.Repo, clone)
 	if err != nil {
 		return source, err
@@ -523,13 +524,14 @@ func (a *apps) commitImages(ctx context.Context, start protocol.DeployStart, com
 	if err != nil {
 		return nil
 	}
-	if from.manifest.Build == protocol.BuildImage && from.manifest.Image != from.manifest.ImageOf("") {
-		return []string{from.manifest.ImageOf(commit)}
+	kind := from.manifest.Kind()
+	if kind == protocol.BuildImage && from.manifest.Image != from.manifest.ImageOf("", "") {
+		return []string{from.manifest.ImageOf(commit, start.Tag)}
 	}
-	if from.manifest.Build != protocol.BuildCompose || checkBuildFile(from.src, from.manifest.BuildFile) != nil {
+	if kind != protocol.BuildCompose || checkBuildFile(from.src, from.manifest.Compose) != nil {
 		return nil
 	}
-	from.file = filepath.Join(from.src, from.manifest.BuildFile)
+	from.file = filepath.Join(from.src, from.manifest.Compose)
 	from.folder = filepath.Dir(from.file)
 	_, filled, err := a.readComposeConfig(ctx, from)
 	if err != nil {
@@ -541,7 +543,10 @@ func (a *apps) commitImages(ctx context.Context, start protocol.DeployStart, com
 	for _, name := range sortedKeys(services) {
 		service, _ := services[name].(map[string]any)
 		image, _ := service["image"].(string)
-		if service["build"] == nil && strings.Contains(image, commit) {
+		if service["build"] != nil {
+			continue
+		}
+		if strings.Contains(image, commit) || start.Tag != "" && strings.Contains(image, start.Tag) {
 			images = append(images, image)
 		}
 	}

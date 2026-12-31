@@ -105,7 +105,7 @@ func ensureDeployKey(ctx context.Context, server, repo, pubKey string, stdout io
 }
 
 func retryDeployKeyHint(stdout io.Writer, server string) {
-	hint(stdout, server+" tries again every 15 seconds, and alerts once when it cannot read it for 5 minutes. To stop, set follow: off in "+manifestFileName()+", commit it and run", build.Name+" app deploy")
+	hint(stdout, server+" tries again every 5 seconds, and alerts once when it cannot read it for 5 minutes. To stop, set follow: off in "+manifestFileName()+", commit it and run", build.Name+" app deploy")
 }
 
 func addDeployKey(ctx context.Context, server, repo, key string, stdout io.Writer) bool {

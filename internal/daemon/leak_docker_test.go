@@ -51,7 +51,7 @@ func TestNoEnvValueLeaks(t *testing.T) {
     command: ["sleep", "3600"]
     env_file: [worker.env]
 `
-	manifest := "app: " + app + "\nserver: prod\ndomains:\n  - " + app + ".example.net\nbuild: compose\nbuild_file: compose.yml\nbackups: off\nfollow: off\n"
+	manifest := "app: " + app + "\nserver: prod\ndomains:\n  - " + app + ".example.net\ncompose: compose.yml\nbackups: off\nfollow: off\n"
 	source := sourceFile(t, map[string]string{
 		"moin.yml":    manifest,
 		"compose.yml": compose,

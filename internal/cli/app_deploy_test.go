@@ -37,8 +37,10 @@ func initTestGitRepo(t *testing.T, dir string) func(args ...string) string {
 }
 
 func completeManifest(m protocol.Manifest) protocol.Manifest {
-	m.Build = cmp.Or(m.Build, protocol.BuildRailpack)
-	if m.Build != protocol.BuildCompose && m.Volumes == nil {
+	if m.Kind() == "" {
+		m.Build = protocol.BuildRailpack
+	}
+	if m.Kind() != protocol.BuildCompose && m.Volumes == nil {
 		m.Volumes = protocol.Volumes{}
 	}
 	if m.Domains == nil {
@@ -275,7 +277,7 @@ func TestDeployManifestGuards(t *testing.T) {
 		os.Remove(runs)
 		dir := t.TempDir()
 		git := initTestGitRepo(t, dir)
-		writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{App: "shop", Server: "web-1", Build: protocol.BuildCompose, BuildFile: "compose.yml"})
+		writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{App: "shop", Server: "web-1", Compose: "compose.yml"})
 		git("add", ".")
 		git("commit", "-q", "--no-verify", "-m", "add manifest")
 		t.Chdir(dir)
@@ -657,5 +659,29 @@ func TestDeployNamesNoMissingBackupWhenMoinCloudTakesThem(t *testing.T) {
 		if !strings.Contains(out.String(), test.want) || strings.Contains(out.String(), test.never) {
 			t.Errorf("%s says %q, want %q and never %q", test.answer, out.String(), test.want, test.never)
 		}
+	}
+}
+
+func TestDeployPicksTheTagForMoinTagImage(t *testing.T) {
+	dir := t.TempDir()
+	git := initTestGitRepo(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "moin.yml"), []byte("app: shop\nserver: web-1\nimage: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".")
+	git("commit", "-q", "-m", "init")
+	manifest, err := protocol.ParseManifest([]byte("app: shop\nserver: web-1\nimage: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := project{dir: dir, file: "moin.yml", manifest: manifest}
+	if _, err := p.headTag(t.Context()); err == nil || !strings.Contains(err.Error(), "MOIN_TAG") {
+		t.Fatalf("untagged HEAD err = %v, want MOIN_TAG named", err)
+	}
+	git("tag", "v1.0.0")
+	git("tag", "v1.10.0")
+	tag, err := p.headTag(t.Context())
+	if err != nil || tag != "v1.10.0" {
+		t.Fatalf("headTag = %q, %v, want v1.10.0", tag, err)
 	}
 }

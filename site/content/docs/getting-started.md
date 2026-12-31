@@ -44,7 +44,7 @@ git add moin.yml && git commit -m "add moin.yml"
 ```yaml
 app: my-app
 server: my-server
-build: railpack          # or dockerfile, compose, image
+build: railpack          # or dockerfile:, image:, compose:
 volumes:
   - ./data:/app/data     # this folder survives every deploy
 domains:

@@ -84,4 +84,4 @@ Now run `moin app restart --app shop --server prod-1` and test the app on its fr
 | CapRover | [In the app's service configuration](https://caprover.com/docs/applications). Use `docker inspect` as above | [The Dockerfile named in `captain-definition`](https://caprover.com/docs/deployments/captain-definition) | [Persistent Directories](https://caprover.com/docs/data-persistence) in the app's settings |
 | Dokku | [`dokku config:export shop`](https://dokku.com/docs/configuration/environment-variables/) | [Dockerfile](https://dokku.com/docs/deployment/builders/dockerfiles/). Buildpacks: use `railpack` | [`dokku storage:list shop`](https://dokku.com/docs/advanced-usage/persistent-storage/) |
 
-**No Git repo?** Make a folder, run `git init`, and save and commit your Compose file there. For a single image, pick `build: image` in `moin init`. The [catalog](/docs/catalog) has ready files for many open-source apps.
+**No Git repo?** Make a folder, run `git init`, and save and commit your Compose file there. For a single image, pick `image` in `moin init`. The [catalog](/docs/catalog) has ready files for many open-source apps.

@@ -29,15 +29,18 @@ const (
 var Builds = []string{BuildRailpack, BuildDockerfile, BuildCompose, BuildImage}
 
 const CommitVar = "MOIN_COMMIT"
+const TagVar = "MOIN_TAG"
 
 const commitPlace = "${" + CommitVar + "}"
+const tagPlace = "${" + TagVar + "}"
 
 type Manifest struct {
 	App            string              `yaml:"app" json:"app"`
 	Server         string              `yaml:"server" json:"server"`
-	Build          string              `yaml:"build" json:"build"`
-	BuildFile      string              `yaml:"build_file,omitempty" json:"build_file,omitempty"`
+	Build          string              `yaml:"build,omitempty" json:"build,omitempty"`
+	Dockerfile     string              `yaml:"dockerfile,omitempty" json:"dockerfile,omitempty"`
 	Image          string              `yaml:"image,omitempty" json:"image,omitempty"`
+	Compose        string              `yaml:"compose,omitempty" json:"compose,omitempty"`
 	Volumes        Volumes             `yaml:"volumes,omitempty" json:"volumes,omitzero"`
 	Domains        []string            `yaml:"domains" json:"domains"`
 	ServiceDomains map[string][]string `yaml:"service_domains,omitempty" json:"service_domains,omitempty"`
@@ -47,6 +50,26 @@ type Manifest struct {
 	Files          *bool               `yaml:"files,omitempty" json:"files,omitempty"`
 	Follow         *ManifestFollow     `yaml:"follow" json:"follow"`
 }
+
+func (m Manifest) Kind() string {
+	switch {
+	case m.Build != "":
+		return BuildRailpack
+	case m.Dockerfile != "":
+		return BuildDockerfile
+	case m.Image != "":
+		return BuildImage
+	case m.Compose != "":
+		return BuildCompose
+	}
+	return ""
+}
+
+func (m Manifest) SourceFile() string {
+	return cmp.Or(m.Compose, m.Dockerfile)
+}
+
+func (m Manifest) ImageUsesTag() bool { return strings.Contains(m.Image, tagPlace) }
 
 type Volumes []string
 
@@ -147,7 +170,9 @@ func normalizeAndValidateManifest(m Manifest) (Manifest, error) {
 	m.App = strings.TrimSpace(m.App)
 	m.Server = strings.TrimSpace(m.Server)
 	m.Build = strings.ToLower(strings.TrimSpace(m.Build))
+	m.Dockerfile = strings.TrimSpace(m.Dockerfile)
 	m.Image = strings.TrimSpace(m.Image)
+	m.Compose = strings.TrimSpace(m.Compose)
 	m.Backups = strings.ToLower(strings.TrimSpace(m.Backups))
 	m.Keep = strings.ToLower(strings.TrimSpace(m.Keep))
 	if err := checkManifestComplete(m); err != nil {
@@ -178,11 +203,8 @@ func checkManifestComplete(m Manifest) error {
 	}{
 		{m.App == "", "app", "app: shop"},
 		{m.Server == "", "server", "server: prod-1"},
-		{m.Build == "", "build", "build: railpack, dockerfile, compose or image"},
-		{m.Build == BuildDockerfile && m.BuildFile == "", "build_file", "build_file: Dockerfile"},
-		{m.Build == BuildCompose && m.BuildFile == "", "build_file", "build_file: compose.yml"},
-		{m.Build == BuildImage && m.Image == "", "image", "image: ghcr.io/you/shop:${" + CommitVar + "}"},
-		{m.Build != BuildCompose && m.Volumes == nil, "volumes", "volumes: [./data:/app/data], or volumes: [] to keep nothing"},
+		{m.Kind() == "", "build", "build: railpack, or dockerfile: Dockerfile, image: ghcr.io/you/shop:${" + CommitVar + "}, or compose: compose.yml"},
+		{m.Kind() != BuildCompose && m.Volumes == nil, "volumes", "volumes: [./data:/app/data], or volumes: [] to keep nothing"},
 		{m.Domains == nil, "domains", "domains: [shop.example.com], or domains: [] for a link without a domain"},
 		{m.Backups == "", "backups", "backups: hourly, daily, 15m or off"},
 		{backedUp && m.Keep == "", "keep", "keep: 7d"},
@@ -197,28 +219,44 @@ func checkManifestComplete(m Manifest) error {
 }
 
 func cleanManifestBuild(m *Manifest) error {
-	if !slices.Contains(Builds, m.Build) {
-		return fmt.Errorf("build: %q is not one of %s", m.Build, strings.Join(Builds, ", "))
+	names := []string{}
+	if m.Build != "" {
+		names = append(names, "build")
 	}
-	if m.Image != "" && m.Build != BuildImage {
-		return fmt.Errorf("image: does not go with build: %s. Use build: image, or remove the line", m.Build)
+	if m.Dockerfile != "" {
+		names = append(names, "dockerfile")
 	}
-	if m.Build == BuildImage {
+	if m.Image != "" {
+		names = append(names, "image")
+	}
+	if m.Compose != "" {
+		names = append(names, "compose")
+	}
+	if len(names) > 1 {
+		return fmt.Errorf("%s: write one of build, dockerfile, image or compose, not several", strings.Join(names, " and "))
+	}
+	if m.Build != "" && m.Build != BuildRailpack {
+		return fmt.Errorf("build: %q is not a build. Write build: railpack, or use dockerfile:, image: or compose:", m.Build)
+	}
+	if m.Dockerfile != "" {
+		cleaned, err := CleanSubpath(m.Dockerfile)
+		if err != nil {
+			return fmt.Errorf("dockerfile: %w", err)
+		}
+		m.Dockerfile = cleaned
+	}
+	if m.Compose != "" {
+		cleaned, err := CleanSubpath(m.Compose)
+		if err != nil {
+			return fmt.Errorf("compose: %w", err)
+		}
+		m.Compose = cleaned
+	}
+	if m.Image != "" {
 		if err := CheckImage(m.Image); err != nil {
 			return fmt.Errorf("image: %w", err)
 		}
 	}
-	if m.Build != BuildDockerfile && m.Build != BuildCompose {
-		if m.BuildFile != "" {
-			return fmt.Errorf("build_file: does not go with build: %s. Remove the line", m.Build)
-		}
-		return nil
-	}
-	cleaned, err := CleanSubpath(m.BuildFile)
-	if err != nil {
-		return fmt.Errorf("build_file: %w", err)
-	}
-	m.BuildFile = cleaned
 	return nil
 }
 
@@ -226,16 +264,17 @@ func CheckImage(image string) error {
 	if image == "" || strings.HasPrefix(image, "-") || strings.ContainsAny(image, " \t\r\n") {
 		return fmt.Errorf("%q is not an image, like ghcr.io/you/shop:%s", image, commitPlace)
 	}
-	if strings.Contains(strings.ReplaceAll(image, commitPlace, ""), "$") {
-		return fmt.Errorf("%q takes one variable, %s", image, commitPlace)
+	rest := strings.ReplaceAll(strings.ReplaceAll(image, commitPlace, ""), tagPlace, "")
+	if strings.Contains(rest, "$") {
+		return fmt.Errorf("%q takes only %s and %s as variables", image, commitPlace, tagPlace)
 	}
 	return nil
 }
 
 func cleanManifestVolumes(m *Manifest) error {
-	if m.Build == BuildCompose {
+	if m.Kind() == BuildCompose {
 		if m.Volumes != nil {
-			return errors.New("volumes: does not go with build: compose. Write them in the compose file")
+			return errors.New("volumes: does not go with compose:. Write them in the compose file")
 		}
 		return nil
 	}
@@ -292,8 +331,9 @@ func cleanVolume(raw string) (volume, target string, err error) {
 	return strings.Join(parts, ":"), target, nil
 }
 
-func (m Manifest) ImageOf(commit string) string {
-	return strings.ReplaceAll(m.Image, commitPlace, commit)
+func (m Manifest) ImageOf(commit, tag string) string {
+	image := strings.ReplaceAll(m.Image, commitPlace, commit)
+	return strings.ReplaceAll(image, tagPlace, tag)
 }
 
 func VolumeName(volume string) string {
@@ -331,8 +371,8 @@ func cleanManifestDomains(m *Manifest) error {
 		m.ServiceDomains = nil
 		return nil
 	}
-	if m.Build != BuildCompose {
-		return fmt.Errorf("service_domains: does not go with build: %s, which has one service. Use domains", m.Build)
+	if m.Kind() != BuildCompose {
+		return fmt.Errorf("service_domains: does not go with %s, which has one service. Use domains", m.Kind())
 	}
 	cleaned := make(map[string][]string, len(m.ServiceDomains))
 	for _, svc := range slices.Sorted(maps.Keys(m.ServiceDomains)) {
@@ -445,6 +485,9 @@ func cleanManifestNetworks(m *Manifest) error {
 
 func cleanManifestFollow(m *Manifest) error {
 	if m.Follow.Off() {
+		if m.ImageUsesTag() {
+			return errors.New("image: ${" + TagVar + "} needs follow: with a tag, like tag: v*")
+		}
 		return nil
 	}
 	f := *m.Follow
@@ -460,6 +503,9 @@ func cleanManifestFollow(m *Manifest) error {
 		return errors.New("follow: repo and branch must not contain whitespace")
 	}
 	if f.Tag == "" {
+		if m.ImageUsesTag() {
+			return errors.New("image: ${" + TagVar + "} needs follow: with a tag, like tag: v*")
+		}
 		return nil
 	}
 	if err := CheckTag(f.Tag); err != nil {

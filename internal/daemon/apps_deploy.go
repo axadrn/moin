@@ -365,11 +365,11 @@ func openSource(start protocol.DeployStart, dir, commit string) (appSource, stri
 		return appSource{}, name, fmt.Errorf("%s names app %q, not %q", name, manifest.App, start.App)
 	}
 	project := src
-	if manifest.Build == protocol.BuildCompose {
-		project = filepath.Dir(filepath.Join(src, manifest.BuildFile))
+	if manifest.Kind() == protocol.BuildCompose {
+		project = filepath.Dir(filepath.Join(src, manifest.Compose))
 	}
-	err = writeDeployEnv(filepath.Join(project, ".env"), filepath.Join(dir, ".env"), commit)
-	return appSource{app: start.App, src: src, manifest: manifest, commit: commit}, name, err
+	err = writeDeployEnv(filepath.Join(project, ".env"), filepath.Join(dir, ".env"), commit, start.Tag)
+	return appSource{app: start.App, src: src, manifest: manifest, commit: commit, tag: start.Tag}, name, err
 }
 
 func checkSameFollow(start protocol.DeployStart, want *protocol.ManifestFollow, now Follow, name string) error {
@@ -380,7 +380,7 @@ func checkSameFollow(start protocol.DeployStart, want *protocol.ManifestFollow, 
 	return fmt.Errorf("%s now follows %s of %s, but this server deploys it from %s of %s. To switch, run `%s app deploy` once in your folder", name, next.from(), next.Repo, now.from(), now.Repo, build.Name)
 }
 
-func writeDeployEnv(committed, deployEnv, commit string) error {
+func writeDeployEnv(committed, deployEnv, commit, tag string) error {
 	body, err := os.ReadFile(committed)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -388,7 +388,11 @@ func writeDeployEnv(committed, deployEnv, commit string) error {
 	if len(body) > 0 && !bytes.HasSuffix(body, []byte("\n")) {
 		body = append(body, '\n')
 	}
-	return writeWhole(deployEnv, append(body, protocol.CommitVar+"="+commit+"\n"...))
+	body = append(body, protocol.CommitVar+"="+commit+"\n"...)
+	if tag != "" {
+		body = append(body, protocol.TagVar+"="+tag+"\n"...)
+	}
+	return writeWhole(deployEnv, body)
 }
 
 func copyIfThere(from, to string) error {

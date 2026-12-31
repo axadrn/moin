@@ -21,21 +21,22 @@ type appSource struct {
 	src      string
 	manifest protocol.Manifest
 	commit   string
+	tag      string
 	file     string
 	folder   string
 }
 
 func (a *apps) resolve(ctx context.Context, from appSource) (map[string]any, protocol.Detected, error) {
 	manifest := from.manifest
-	detected := protocol.Detected{Kind: manifest.Build, File: manifest.BuildFile, Volumes: manifest.Volumes, Image: manifest.ImageOf(from.commit)}
-	if manifest.BuildFile != "" {
-		if err := checkBuildFile(from.src, manifest.BuildFile); err != nil {
+	detected := protocol.Detected{Kind: manifest.Kind(), File: manifest.SourceFile(), Volumes: manifest.Volumes, Image: manifest.ImageOf(from.commit, from.tag)}
+	if file := manifest.SourceFile(); file != "" {
+		if err := checkBuildFile(from.src, file); err != nil {
 			return nil, detected, err
 		}
 	}
-	from.file = filepath.Join(from.src, manifest.BuildFile)
+	from.file = filepath.Join(from.src, manifest.SourceFile())
 	from.folder = filepath.Dir(from.file)
-	if manifest.Build != protocol.BuildCompose {
+	if manifest.Kind() != protocol.BuildCompose {
 		from.file, from.folder = filepath.Join(filepath.Dir(from.src), "generated.json"), from.src
 		builder, err := a.generateCompose(ctx, from)
 		if err != nil {
@@ -49,11 +50,11 @@ func (a *apps) resolve(ctx context.Context, from appSource) (map[string]any, pro
 	}
 	services, _ := filled["services"].(map[string]any)
 	if len(services) == 0 {
-		return nil, detected, fmt.Errorf("%s has no services", manifest.BuildFile)
+		return nil, detected, fmt.Errorf("%s has no services", manifest.SourceFile())
 	}
 	detected.Service = mainService(services)
 	if detected.Service == "" {
-		return nil, detected, fmt.Errorf("%s: which service gets the traffic? Name it web", manifest.BuildFile)
+		return nil, detected, fmt.Errorf("%s: which service gets the traffic? Name it web", manifest.SourceFile())
 	}
 	detected.Port = servicePort(services[detected.Service])
 	kept, _ := config["services"].(map[string]any)
@@ -71,13 +72,13 @@ func checkBuildFile(src, name string) error {
 	defer root.Close()
 	info, err := root.Stat(name)
 	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("build_file: %s is not in the deployed commit", name)
+		return fmt.Errorf("%s is not in the deployed commit", name)
 	}
 	if err != nil {
-		return fmt.Errorf("build_file: %w", err)
+		return err
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("build_file: %s is not a file", name)
+		return fmt.Errorf("%s is not a file", name)
 	}
 	return nil
 }
@@ -85,7 +86,7 @@ func checkBuildFile(src, name string) error {
 func (a *apps) generateCompose(ctx context.Context, from appSource) (builder string, err error) {
 	manifest, port := from.manifest, railpackPort
 	service, named := map[string]any{}, map[string]any{}
-	switch manifest.Build {
+	switch manifest.Kind() {
 	case protocol.BuildRailpack:
 		env, err := a.env(from.app)
 		if err != nil {
@@ -96,10 +97,10 @@ func (a *apps) generateCompose(ctx context.Context, from appSource) (builder str
 		}
 		service["build"] = railpackBuild(from.app)
 	case protocol.BuildDockerfile:
-		port = cmp.Or(exposedPort(filepath.Join(from.src, manifest.BuildFile)), defaultPort)
-		service["build"] = map[string]any{"context": ".", "dockerfile": manifest.BuildFile}
+		port = cmp.Or(exposedPort(filepath.Join(from.src, manifest.Dockerfile)), defaultPort)
+		service["build"] = map[string]any{"context": ".", "dockerfile": manifest.Dockerfile}
 	case protocol.BuildImage:
-		image := manifest.ImageOf(from.commit)
+		image := manifest.ImageOf(from.commit, from.tag)
 		if _, err := pullImage(ctx, image); err != nil {
 			return "", fmt.Errorf("pull %s: %w", image, err)
 		}
@@ -117,7 +118,7 @@ func (a *apps) generateCompose(ctx context.Context, from appSource) (builder str
 }
 
 func (a *apps) readComposeConfig(ctx context.Context, from appSource) (config, filled map[string]any, err error) {
-	name := cmp.Or(from.manifest.BuildFile, manifestFileName())
+	name := cmp.Or(from.manifest.Compose, manifestFileName())
 	if err := refuseIncludes(from.file, name); err != nil {
 		return nil, nil, err
 	}

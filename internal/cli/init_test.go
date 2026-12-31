@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -82,8 +84,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 		Keep:           "30d",
 		Files:          new(true),
 		Networks:       []string{"backend"},
-		Build:          protocol.BuildCompose,
-		BuildFile:      "deploy/compose.yml",
+		Compose:        "deploy/compose.yml",
 		Follow:         &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"},
 	}
 	data, err := protocol.FormatManifest(initial)
@@ -114,7 +115,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !*got.Files || got.BuildFile != "deploy/compose.yml" {
+	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !*got.Files || got.Compose != "deploy/compose.yml" {
 		t.Fatalf("preserved scalar fields broken: %+v", got)
 	}
 	if len(got.Domains) != 1 || got.Domains[0] != "new.example.com" {
@@ -279,7 +280,6 @@ func TestInitInteractiveWithServerPicker(t *testing.T) {
 	}
 	want := `app: my-shop
 server: web-1
-build: image
 image: ghcr.io/you/shop:${MOIN_COMMIT}
 volumes:
   - ./data:/app/data
@@ -393,9 +393,6 @@ func TestInitPrintsCommandsThatCommitEverything(t *testing.T) {
 				t.Fatal(err)
 			}
 			first := "cd "
-			if test.repo {
-				first = "git add"
-			}
 			start := strings.Index(out.String(), first)
 			if start < 0 {
 				t.Fatalf("no commit command in:\n%s", out.String())
@@ -405,12 +402,8 @@ func TestInitPrintsCommandsThatCommitEverything(t *testing.T) {
 				t.Errorf("git init in %q, repo %v", line, test.repo)
 			}
 			script := line + " && git status --porcelain && git ls-tree -r --name-only HEAD"
-			committed := ""
-			if test.repo {
-				committed = dir + "/"
-			}
 			got, err := exec.Command("sh", "-c", script).CombinedOutput()
-			if err != nil || !strings.HasSuffix(string(got), "compose.yml\n"+committed+build.Name+".yml\n") {
+			if err != nil || !strings.HasSuffix(string(got), "compose.yml\n"+build.Name+".yml\n") {
 				t.Fatalf("%s: %v\n%s", script, err, got)
 			}
 		})
@@ -436,8 +429,8 @@ func TestInitSuggestsWhatTheFolderHolds(t *testing.T) {
 	testComputer(t)
 	for file, want := range map[string]string{
 		"package.json":        "build: railpack\nvolumes: []\n",
-		"Dockerfile":          "build: dockerfile\nbuild_file: Dockerfile\nvolumes: []\n",
-		"docker-compose.yaml": "build: compose\nbuild_file: docker-compose.yaml\ndomains: []\n",
+		"Dockerfile":          "dockerfile: Dockerfile\nvolumes: []\n",
+		"docker-compose.yaml": "compose: docker-compose.yaml\ndomains: []\n",
 	} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, file), []byte("{}\n"), 0o600); err != nil {
@@ -456,7 +449,7 @@ func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
 	testComputer(t)
 	dir := t.TempDir()
 	writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{
-		App: "shop", Server: "web-1", Build: protocol.BuildCompose, BuildFile: "compose.yml", Domains: []string{"shop.example.com"},
+		App: "shop", Server: "web-1", Compose: "compose.yml", Domains: []string{"shop.example.com"},
 		ServiceDomains: map[string][]string{"api": {"api.example.com"}}, Backups: "hourly", Keep: "30d", Files: new(true),
 		Follow: &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Tag: "v*"},
 	})
@@ -466,7 +459,7 @@ func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(filepath.Join(dir, build.Name+".staging.yml"))
-	want := "app: shop-staging\nserver: web-1\nbuild: compose\nbuild_file: compose.yml\ndomains:\n  - staging.example.com\nbackups: hourly\nkeep: 30d\nfiles: true\nfollow:\n  repo: git@github.com:you/shop.git\n  branch: main\n"
+	want := "app: shop-staging\nserver: web-1\ncompose: compose.yml\ndomains:\n  - staging.example.com\nbackups: hourly\nkeep: 30d\nfiles: true\nfollow:\n  repo: git@github.com:you/shop.git\n  branch: main\n"
 	if string(body) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", body, want)
 	}
@@ -527,4 +520,43 @@ func TestKeptFoldersNeverShareAFolder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("volumes = %v, want %v", got, want)
 	}
+}
+
+func TestInitDirPrintsCommitStepsForItsOwnRepository(t *testing.T) {
+	testComputer(t)
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "shop")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git := initTestGitRepo(t, dir)
+	git("commit", "-q", "--allow-empty", "--no-verify", "-m", "init")
+	t.Chdir(parent)
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"init", "--dir", "shop", "--app", "shop", "--server", "web-1", "--yes"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	text := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(out.String(), "")
+	if !strings.Contains(text, "cd shop && git add moin.yml") {
+		t.Fatalf("commit hint should enter shop first:\n%s", text)
+	}
+	if !strings.Contains(text, "moin app deploy") {
+		t.Fatalf("deploy hint missing:\n%s", text)
+	}
+	command := strings.Trim(strings.TrimSpace(strings.Split(strings.Split(text, "Commit it: ")[1], "\n")[0]), "`")
+	if err := runShell(t, parent, command); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runShell(t *testing.T, dir, script string) error {
+	t.Helper()
+	command := exec.Command("bash", "-c", script)
+	command.Dir = dir
+	command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=Ada", "GIT_AUTHOR_EMAIL=ada@example.com", "GIT_COMMITTER_NAME=Ada", "GIT_COMMITTER_EMAIL=ada@example.com")
+	output, err := command.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("run %q: %v\n%s", script, err, output)
+	}
+	return nil
 }
