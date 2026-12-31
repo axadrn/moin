@@ -113,8 +113,6 @@ Configuration lives in `/etc/moin`; runtime state and deploys live in `/var/lib/
     └── my-app/
         ├── app.json                      live deploy, pinned images, domains, password hash, follow state
         ├── app.env                       secret: app environment variables
-        ├── deploy.key                    secret: read-only SSH deploy key (follow:)
-        ├── known_hosts                   pinned git host key
         ├── undos/<service>/              pre-restore dumps (MySQL, MariaDB, MongoDB, ClickHouse)
         ├── volumes/                      persistent bind-mounted directories (e.g. ./data)
         │   └── …/<db>.moin-before-<id>   pre-restore SQLite undo snapshot

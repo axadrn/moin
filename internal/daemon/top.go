@@ -1,14 +1,19 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"io"
 	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -40,6 +45,22 @@ type AppTop struct {
 	MemLimit   int64   `json:"mem_limit"`
 	MemPercent float64 `json:"mem_percent"`
 	DiskUsed   int64   `json:"disk_used"`
+}
+
+func StatsStreamOnServer(ctx context.Context, dir string, out io.Writer, every time.Duration) error {
+	encoder := json.NewEncoder(out)
+	for {
+		if err := encoder.Encode(TopOnServer(ctx, dir)); err != nil {
+			return err
+		}
+		timer := time.NewTimer(every)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil
+		case <-timer.C:
+		}
+	}
 }
 
 func TopOnServer(ctx context.Context, dir string) ServerTop {
@@ -105,7 +126,7 @@ func appTops(ctx context.Context, a *apps, hostMemTotal int64) []AppTop {
 	for _, name := range names {
 		byApp[name] = &AppTop{
 			Name:     name,
-			DiskUsed: appDiskUsed(a.appDir(name), name),
+			DiskUsed: appDiskUsedCached(a.appDir(name), name),
 		}
 	}
 	for id, app := range byContainer {
@@ -132,6 +153,15 @@ func appTops(ctx context.Context, a *apps, hostMemTotal int64) []AppTop {
 		}
 		list = append(list, *entry)
 	}
+	slices.SortFunc(list, func(a, b AppTop) int {
+		if order := cmp.Compare(b.CPU, a.CPU); order != 0 {
+			return order
+		}
+		if order := cmp.Compare(b.MemUsed, a.MemUsed); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.Name, b.Name)
+	})
 	return list
 }
 
@@ -175,6 +205,31 @@ func runningContainers(ctx context.Context, a *apps, known map[string]bool) (map
 		ids = append(ids, fields[0])
 	}
 	return byContainer, ids
+}
+
+var (
+	diskCacheMu    sync.Mutex
+	diskCache      = map[string]diskCacheEntry{}
+	diskCacheEvery = 5 * time.Minute
+)
+
+type diskCacheEntry struct {
+	used int64
+	at   time.Time
+}
+
+func appDiskUsedCached(appDir, app string) int64 {
+	diskCacheMu.Lock()
+	entry, ok := diskCache[app]
+	diskCacheMu.Unlock()
+	if ok && time.Since(entry.at) < diskCacheEvery {
+		return entry.used
+	}
+	used := appDiskUsed(appDir, app)
+	diskCacheMu.Lock()
+	diskCache[app] = diskCacheEntry{used: used, at: time.Now()}
+	diskCacheMu.Unlock()
+	return used
 }
 
 func appDiskUsed(appDir, app string) int64 {

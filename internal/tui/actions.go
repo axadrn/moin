@@ -293,7 +293,7 @@ func (m *model) serverActions() []detailAction {
 	}
 	switch m.serverTab {
 	case serverTopSubTab:
-		return []detailAction{action("Watch live", "top --watch", "top --watch", false)}
+		return []detailAction{action("Live stats", "stats", "stats", false)}
 	case serverHistorySubTab:
 		return []detailAction{action("Full history", "history", "history", false)}
 	case serverAccessSubTab:

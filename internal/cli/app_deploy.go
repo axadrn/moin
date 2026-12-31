@@ -41,7 +41,7 @@ func (p project) git(ctx context.Context, args ...string) (string, error) {
 
 func (p project) follows(live daemon.AppStatus, folder string) bool {
 	want := p.manifest.Follow
-	return !want.Off() && daemon.SSHRepo(want.Repo) == live.Repo && want.Branch == live.Branch && want.Tag == live.Tag &&
+	return !want.Off() && daemon.HTTPSRepo(want.Repo) == daemon.HTTPSRepo(live.Repo) && want.Branch == live.Branch && want.Tag == live.Tag &&
 		live.Folder == folder && live.Manifest == p.file
 }
 
@@ -277,7 +277,6 @@ func deployFollowed(ctx context.Context, c *Call, p project, log io.Writer) (dep
 	if err != nil {
 		return deployed{}, err
 	}
-	result.DeployKey = ""
 	if c.JSON() {
 		return deployed{Result: result}, nil
 	}
@@ -433,12 +432,6 @@ func finishDeploy(ctx context.Context, server string, result daemon.Result, stdi
 	printLive(stdout, result, server, backedUp)
 	for _, port := range result.Published {
 		fmt.Fprintln(stdout, terminal.Warn(port.Text()+"."))
-	}
-	if result.DeployKey != "" && result.FollowRepo != "" {
-		fmt.Fprintln(stdout)
-		if err := ensureDeployKey(ctx, server, result.FollowRepo, result.DeployKey, stdout); err != nil {
-			return err
-		}
 	}
 	if result.Deploy != 1 {
 		return nil

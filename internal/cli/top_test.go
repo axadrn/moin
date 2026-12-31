@@ -28,17 +28,6 @@ func runTopCall(ctx context.Context, args []string) (string, error) {
 	return out.String(), err
 }
 
-func TestTopRejectsJSONWithWatch(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	_, err := runTopCall(context.Background(), []string{"--json", "--watch"})
-	if err == nil {
-		t.Fatal("expected error for --json with --watch")
-	}
-	if !strings.Contains(err.Error(), "--watch") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
 func TestTopRejectsExtraArgs(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	_, err := runTopCall(context.Background(), []string{"extra"})
@@ -188,27 +177,5 @@ func TestTopTableAndWatch(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
-	}
-
-	prevInterval := topWatchEvery
-	topWatchEvery = 10 * time.Millisecond
-	t.Cleanup(func() { topWatchEvery = prevInterval })
-
-	ctx, cancel := context.WithCancel(context.Background())
-	calls := 0
-	stubFetchTop(t, func(_ context.Context, server string) (daemon.ServerTop, error) {
-		calls++
-		if calls >= 2 {
-			cancel()
-		}
-		return daemon.ServerTop{Server: server, CPUs: 2}, nil
-	})
-
-	watchOut, err := runTopCall(ctx, []string{"--watch"})
-	if err != nil {
-		t.Fatalf("top --watch failed: %v", err)
-	}
-	if !strings.Contains(watchOut, "Ctrl-C to stop") {
-		t.Errorf("watch output missing footer:\n%s", watchOut)
 	}
 }

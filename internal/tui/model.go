@@ -48,7 +48,7 @@ const (
 	serverSettingsSubTab
 )
 
-var serverSubTabNames = []string{"Overview", "Top", "History", "Access", "Settings"}
+var serverSubTabNames = []string{"Overview", "Stats", "History", "Access", "Settings"}
 
 type pendingState = state.PendingState
 

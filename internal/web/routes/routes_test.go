@@ -585,8 +585,8 @@ func TestNewV1FeaturesRendering(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Server resources",
-		"Watch live",
-		`[&#34;top&#34;,&#34;--watch&#34;,&#34;--server&#34;,&#34;alpha&#34;]`,
+		"Live stats",
+		`[&#34;stats&#34;,&#34;--server&#34;,&#34;alpha&#34;]`,
 		"12.5%",
 		"0.42 / 4",
 		"Containers",

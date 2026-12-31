@@ -178,7 +178,7 @@ Every cryptographic primitive comes from Go's standard library or the upstream t
 | `moin cloud` auth | Sessions and server tokens | `crypto/rand`, stored as SHA-256 hash | Yes |
 | App password | HTTP basic auth | bcrypt hash | Yes |
 | Webhook alerts | Payload integrity | HMAC-SHA256 | Yes |
-| Deploy key | Git `follow:` polling | Ed25519 (`ssh-keygen`) | Not yet |
+| Git token | Private repos in `follow:` | Read-only token saved on the server, never in Git | Not yet |
 
 `moin cloud` backs up its own SQLite database every 5 minutes (`VACUUM INTO`, gzip, post-quantum `age`) with a daily restore check.
 
@@ -193,7 +193,7 @@ All secret files on your server are root-only (`0600`) and travel exclusively ov
 | `/var/lib/moin/apps/<app>/app.env` | App environment variables |
 | `/etc/moin/config.yml` | S3 bucket secret key, alert tokens/SMTP password, cloud token, tunnel token |
 | `/etc/moin/backup.key` | Server's private `age` backup key |
-| `/var/lib/moin/apps/<app>/deploy.key` | Read-only SSH deploy key for `follow:` |
+| `/etc/moin/config.yml` (`git`) | Read-only git host tokens for private `follow:` repos |
 | `/root/.docker/config.json` | Private Docker registry credentials |
 
 Full filesystem layout: [Server files](/docs/how-it-works#server-files).

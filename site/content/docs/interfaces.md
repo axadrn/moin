@@ -56,8 +56,8 @@ Starts the matching 5-tab browser UI bound strictly to `127.0.0.1` on a random p
 Inspect live CPU, load average, memory, and disk usage per server and per container, or review the SSH audit log:
 
 ```bash
-moin top --watch
-moin top --app shop --server prod-1 --json
+moin stats
+moin stats --app shop --server prod-1 --json
 moin history --server prod-1
 ```
 

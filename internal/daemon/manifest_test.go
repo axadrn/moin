@@ -248,13 +248,10 @@ func TestManifestFollowKeepsTheManifestFile(t *testing.T) {
 	}
 }
 
-func TestDeployWithoutFollowRemovesDeployKey(t *testing.T) {
+func TestDeployWithoutFollowClearsFollow(t *testing.T) {
 	t.Setenv(strings.ToUpper(build.Name)+"_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	a := newApps(t.TempDir())
 	if err := writeState(a.appFile("blog"), App{Current: 1, Follow: &Follow{Repo: "git@github.com:you/blog.git", Branch: "main"}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(a.deployKey("blog"), []byte("key"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	goLive(t, a, &deployRun{
@@ -266,8 +263,8 @@ func TestDeployWithoutFollowRemovesDeployKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Follow != nil || exists(a.deployKey("blog")) {
-		t.Fatalf("follow = %+v, key exists = %v", state.Follow, exists(a.deployKey("blog")))
+	if state.Follow != nil {
+		t.Fatalf("follow = %+v, want nil", state.Follow)
 	}
 }
 

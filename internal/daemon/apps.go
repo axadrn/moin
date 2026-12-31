@@ -159,7 +159,6 @@ func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 		removeErr,
 		removeIfExists(a.routesFile(app)),
 		removeIfExists(a.envFile(app)),
-		a.removeDeployKey(app),
 	)
 	return gone, removeErr
 }

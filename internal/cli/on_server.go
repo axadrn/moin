@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
@@ -62,7 +63,10 @@ func onServer(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	switch verb {
 	case "apps":
 		return printJSON(stdout, daemon.StatusOnServer(ctx, dir))
-	case "top":
+	case "stats":
+		if slices.Contains(args, "--stream") {
+			return daemon.StatsStreamOnServer(ctx, dir, stdout, time.Second)
+		}
 		return printJSON(stdout, daemon.TopOnServer(ctx, dir))
 	case "history":
 		return onServerHistory(dir, args, stdout)
@@ -86,6 +90,8 @@ func onServer(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return onServerNetworks(dir, args, stdout)
 	case "keys":
 		return onServerKeys(args, stdin, stdout)
+	case "git":
+		return onServerGit(args, stdin, stdout)
 	case "backups":
 		return onServerBackups(ctx, dir, args, stdout)
 	case "schedule":

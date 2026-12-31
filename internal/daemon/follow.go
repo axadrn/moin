@@ -30,19 +30,18 @@ const (
 )
 
 type Follow struct {
-	App       string  `json:"-"`
-	Repo      string  `json:"repo,omitempty"`
-	Branch    string  `json:"branch,omitempty"`
-	Tag       string  `json:"tag,omitempty"`
-	Path      string  `json:"path,omitempty"`
-	Manifest  string  `json:"manifest,omitempty"`
-	Commit    string  `json:"commit,omitempty"`
-	Version   string  `json:"version,omitempty"`
-	Tree      string  `json:"tree,omitempty"`
-	Waiting   Waiting `json:"waiting,omitzero"`
-	Unread    int64   `json:"unread_since,omitempty"`
-	Problem   string  `json:"problem,omitempty"`
-	PublicKey string  `json:"public_key,omitempty"`
+	App      string  `json:"-"`
+	Repo     string  `json:"repo,omitempty"`
+	Branch   string  `json:"branch,omitempty"`
+	Tag      string  `json:"tag,omitempty"`
+	Path     string  `json:"path,omitempty"`
+	Manifest string  `json:"manifest,omitempty"`
+	Commit   string  `json:"commit,omitempty"`
+	Version  string  `json:"version,omitempty"`
+	Tree     string  `json:"tree,omitempty"`
+	Waiting  Waiting `json:"waiting,omitzero"`
+	Unread   int64   `json:"unread_since,omitempty"`
+	Problem  string  `json:"problem,omitempty"`
 }
 
 type Waiting struct {
@@ -67,7 +66,7 @@ func (f Follow) from() string {
 }
 
 func (f Follow) sameTarget(other *Follow) bool {
-	return other != nil && other.Repo == f.Repo && other.Branch == f.Branch && other.Tag == f.Tag && other.Path == f.Path && other.Manifest == f.Manifest
+	return other != nil && HTTPSRepo(other.Repo) == HTTPSRepo(f.Repo) && other.Branch == f.Branch && other.Tag == f.Tag && other.Path == f.Path && other.Manifest == f.Manifest
 }
 
 func (f Follow) reached(target followTarget) bool {
@@ -90,9 +89,6 @@ func expectedFollow(ctx context.Context) (Follow, bool) {
 	return f, ok
 }
 
-func (a *apps) deployKey(app string) string  { return filepath.Join(a.appDir(app), "deploy.key") }
-func (a *apps) knownHosts(app string) string { return filepath.Join(a.appDir(app), "known_hosts") }
-
 func (a *apps) following(app string) (f Follow, ok bool) {
 	state, err := a.load(app)
 	if err != nil || state.Follow == nil {
@@ -101,15 +97,6 @@ func (a *apps) following(app string) (f Follow, ok bool) {
 	f = *state.Follow
 	f.App = app
 	return f, true
-}
-
-func (a *apps) removeDeployKey(app string) error {
-	for _, name := range []string{a.deployKey(app), a.knownHosts(app)} {
-		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
 }
 
 func FollowingOnServer(dir, app string) (Follow, error) {
@@ -122,39 +109,15 @@ func FollowingOnServer(dir, app string) (Follow, error) {
 	return f, nil
 }
 
-func (a *apps) ensureDeployKey(app string) (string, error) {
-	key := a.deployKey(app)
-	if _, err := os.Stat(key); err != nil {
-		comment := build.Name + " " + app
-		if config, err := LoadConfig(); err == nil && config.Name != "" {
-			comment += " on " + config.Name
-		}
-		output, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", comment, "-f", key).CombinedOutput()
-		if err != nil {
-			return "", fmt.Errorf("make the deploy key: %s", cmp.Or(lastLine(string(output)), err.Error()))
-		}
-		_ = os.Remove(key + ".pub")
-	}
-	public, err := exec.Command("ssh-keygen", "-y", "-f", key).Output()
-	if err != nil {
-		return "", fmt.Errorf("read the deploy key: %w", err)
-	}
-	return strings.TrimSpace(string(public)), nil
-}
-
 func (a *apps) stopFollowing(app string) error {
-	err := a.change(app, func(state *App) error {
+	return a.change(app, func(state *App) error {
 		state.Follow = nil
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	return a.removeDeployKey(app)
 }
 
 var (
-	ErrRepoWithSecret = errors.New("A repo address takes no password or token: the server pulls with its own deploy key. Use https://host/owner/repo.")
+	ErrRepoWithSecret = errors.New("A repo address takes no password or token. Add a read-only token with `" + build.Name + " git add <host> --server <server>` instead. Use https://host/owner/repo.")
 	ErrInvalidRepo    = errors.New("That is not a repo address. Use https://host/owner/repo or git@host:owner/repo.git.")
 )
 
@@ -588,11 +551,16 @@ func whyFailed(app string, result Result, err error) error {
 func (fw *follower) git(ctx context.Context, f Follow, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	ssh := "ssh -i " + shellQuote(fw.apps.deployKey(f.App)) +
-		" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new" +
-		" -o UserKnownHostsFile=" + shellQuote(fw.apps.knownHosts(f.App))
 	command := exec.CommandContext(ctx, "git", args...)
-	command.Env = append(os.Environ(), "GIT_SSH_COMMAND="+ssh, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+cmp.Or(fw.gitProtocol, "ssh"))
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+cmp.Or(fw.gitProtocol, "https"))
+	if fw.gitProtocol == "" {
+		token, err := fw.apps.gitToken(RepoHost(f.Repo))
+		if err != nil {
+			return "", err
+		}
+		env = append(env, gitAuthEnv(f.Repo, token)...)
+	}
+	command.Env = env
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	out, err := command.Output()

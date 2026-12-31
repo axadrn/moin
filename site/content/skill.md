@@ -35,7 +35,8 @@ Fields and examples: `https://moin.run/docs/deploy.md`
 - Write `moin.yml`: `moin init --app <app> --server <server> --build <railpack|dockerfile|compose|image> [--build-file <path>] [--image <image>] [--volume <folders>] [--domain <d1,d2>] [--backups <schedule>] [--keep <time>] [--files <yes|no>] [--branch <branch>|--tag <pattern>] [--file moin.staging.yml] --yes --json`
 - Scaffold a catalog app in `<slug>/` (`--dir <folder>` picks another, `.` is here): `moin init --catalog <slug> --app <app> --server <server> [--dir <folder>] [--domain <d1,d2>] --yes --json`
 - Apps, servers & catalog: `moin app --json`, `moin server --json`, `moin catalog --json`
-- Live metrics & audit log: `moin top --json` (never with `--watch`), `moin history --limit 50 --json`
+- Live metrics & audit log: `moin stats --json` (one snapshot; without `--json` it streams live until Ctrl-C), `moin history --limit 50 --json`
+- Private git repos for `follow`: `moin git add <host> --server <server>` with a read-only token on stdin or hidden prompt; `moin git --server <server> --json` lists hosts, `moin git rm <host> --server <server> --yes` removes one
 - Deploy: `moin app deploy --json` (with `follow`, push the commit first; optional `--all`, `--file <path>`, `--no-backup`)
 - Logs & exec (including DB clients like `psql` or `sqlite3`): `moin app logs --app <app> --server <server> --tail 100`, `moin app exec --app <app> --server <server> [--service <svc>] -- <cmd>`
 - Rollback & restart: `moin app rollback --app <app> --server <server>`, `moin app restart --app <app> --server <server>`

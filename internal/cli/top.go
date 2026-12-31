@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,22 +20,23 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-var topThing = Thing{Name: "top", Does: "Live CPU, memory, and disk for your servers and apps", Actions: []Action{
+var topThing = Thing{Name: "stats", Does: "Live CPU, memory, and disk for your servers and apps", Actions: []Action{
 	{Reads: true, Does: "Live CPU, memory, and disk for your servers and apps", Flags: []Flag{
-		{"watch", "", "keep updating every 2 seconds until Ctrl-C"},
 		flagApp, flagServer, flagJSON,
 	}, Run: topCommand},
 }}
 
 var (
-	topWatchEvery = 2 * time.Second
-	fetchTop      = quietTop
+	statsEvery = time.Second
+	fetchTop   = quietTop
+	streamTop  = streamServerStats
 )
 
 type topRow struct {
 	server string
 	top    daemon.ServerTop
 	err    error
+	spark  string
 }
 
 type topServerJSON struct {
@@ -56,10 +60,6 @@ func topCommand(ctx context.Context, c *Call) error {
 	if len(c.Args) > 0 {
 		return c.wrong()
 	}
-	watch := c.On("watch")
-	if c.JSON() && watch {
-		return errors.New("--json prints one snapshot, so it takes no --watch")
-	}
 	if app := c.App(); app != "" {
 		if err := protocol.CheckName(app); err != nil {
 			return err
@@ -79,7 +79,7 @@ func topCommand(ctx context.Context, c *Call) error {
 		noServers(stdout)
 		return nil
 	}
-	if !watch {
+	if c.JSON() || !isTTY(stdout) {
 		rows := filterTopRows(askTopServers(ctx, servers), c.App())
 		if c.JSON() {
 			return printJSON(stdout, topJSON(rows))
@@ -96,31 +96,116 @@ func topCommand(ctx context.Context, c *Call) error {
 
 func watchTop(ctx context.Context, c *Call, servers []string) error {
 	stdout := c.Stdout
-	ticker := time.NewTicker(topWatchEvery)
-	defer ticker.Stop()
+	updates := make(chan topRow, len(servers)*4)
+	var wait sync.WaitGroup
+	for _, server := range servers {
+		wait.Go(func() {
+			err := streamTop(ctx, server, func(top daemon.ServerTop) {
+				select {
+				case updates <- topRow{server: server, top: top}:
+				case <-ctx.Done():
+				}
+			})
+			if err != nil && ctx.Err() == nil {
+				select {
+				case updates <- topRow{server: server, err: err}:
+				case <-ctx.Done():
+				}
+			}
+		})
+	}
+	rows := map[string]topRow{}
+	history := map[string][]float64{}
+	order := slices.Clone(servers)
 	first := true
-	for {
-		rows := filterTopRows(askTopServers(ctx, servers), c.App())
-		if ctx.Err() != nil {
-			return nil
+	if isTTY(stdout) {
+		fmt.Fprint(stdout, "\x1b[?25l")
+		defer fmt.Fprint(stdout, "\x1b[?25h")
+	}
+	render := func() {
+		list := make([]topRow, len(order))
+		for i, name := range order {
+			list[i] = rows[name]
 		}
+		filtered := filterTopRows(list, c.App())
 		if isTTY(stdout) {
-			fmt.Fprint(stdout, "\x1b[H\x1b[2J")
+			fmt.Fprint(stdout, "\x1b[H")
 		} else if !first {
 			fmt.Fprintln(stdout)
 		}
 		first = false
-		if len(rows) == 0 {
+		if len(filtered) == 0 {
 			fmt.Fprintln(stdout, noApps(c, "apps"))
 		} else {
-			renderTop(stdout, rows, c.App(), true, time.Now())
+			renderTop(stdout, filtered, c.App(), true, time.Now())
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
+		if isTTY(stdout) {
+			fmt.Fprint(stdout, "\x1b[J")
 		}
 	}
+	for {
+		row, ok := nextUpdate(ctx, updates)
+		if !ok {
+			wait.Wait()
+			return nil
+		}
+		rows[row.server] = row
+		if row.err == nil {
+			values := append(history[row.server], row.top.CPU)
+			if len(values) > 60 {
+				values = values[len(values)-60:]
+			}
+			history[row.server] = values
+			row.spark = sparkline(values)
+			rows[row.server] = row
+		}
+		render()
+	}
+}
+
+func nextUpdate(ctx context.Context, updates <-chan topRow) (topRow, bool) {
+	select {
+	case <-ctx.Done():
+		return topRow{}, false
+	case row := <-updates:
+		return row, true
+	}
+}
+
+func sparkline(values []float64) string {
+	bars := []rune("▁▂▃▄▅▆▇█")
+	if len(values) == 0 {
+		return ""
+	}
+	out := make([]rune, len(values))
+	for i, value := range values {
+		index := int(value / 100 * float64(len(bars)-1))
+		index = min(max(index, 0), len(bars)-1)
+		out[i] = bars[index]
+	}
+	return string(out)
+}
+
+func streamServerStats(ctx context.Context, server string, onTop func(daemon.ServerTop)) error {
+	line := onServerLine("stats", "--stream")
+	command := sshCommand(ctx, server, asRoot(line), false)
+	command.Stderr = os.Stderr
+	pipe, err := command.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := command.Start(); err != nil {
+		return err
+	}
+	scanner := bufio.NewScanner(pipe)
+	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	for scanner.Scan() {
+		var top daemon.ServerTop
+		if json.Unmarshal(scanner.Bytes(), &top) == nil {
+			onTop(top)
+		}
+	}
+	return sshError(server, line, command.Wait())
 }
 
 func askTopServers(ctx context.Context, servers []string) []topRow {
@@ -140,7 +225,7 @@ func askTopServers(ctx context.Context, servers []string) []topRow {
 
 func quietTop(ctx context.Context, server string) (daemon.ServerTop, error) {
 	var top daemon.ServerTop
-	err := quietJSON(ctx, server, []string{"top"}, &top)
+	err := quietJSON(ctx, server, []string{"stats"}, &top)
 	if ctx.Err() != nil {
 		return daemon.ServerTop{}, errors.New("no answer in time")
 	}
@@ -219,9 +304,13 @@ func printTopServers(w io.Writer, rows []topRow) {
 			})
 			continue
 		}
+		cpu := styledPercent(w, row.top.CPU)
+		if row.spark != "" {
+			cpu += " " + row.spark
+		}
 		lines = append(lines, []string{
 			terminal.Bold.Render(row.server),
-			styledPercent(w, row.top.CPU),
+			cpu,
 			human.Load(row.top.Load1, row.top.CPUs),
 			styledUsage(w, row.top.MemUsed, row.top.MemTotal, row.top.MemPercent),
 			styledUsage(w, row.top.DiskUsed, row.top.DiskTotal, row.top.DiskPercent),

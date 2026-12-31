@@ -308,7 +308,7 @@ func originRepo(ctx context.Context, dir string) string {
 	if !daemon.ValidRepo(origin) {
 		return ""
 	}
-	return daemon.SSHRepo(origin)
+	return daemon.HTTPSRepo(origin)
 }
 
 func keptFolders(raw string) protocol.Volumes {

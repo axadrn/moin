@@ -3049,7 +3049,7 @@ func ServerSubTabBody(p ServerPaneProps) templ.Component {
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = components.Card(components.CardProps{Title: "Server resources", Action: cardActionsWithDocs(contextDocsURL("servers", "top"), runButton("Watch live", []string{"top", "--watch", "--server", p.Server.Name}))}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var123), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = components.Card(components.CardProps{Title: "Server resources", Action: cardActionsWithDocs(contextDocsURL("servers", "top"), runButton("Live stats", []string{"stats", "--server", p.Server.Name}))}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var123), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -11551,7 +11551,7 @@ var appSubTabsList = []subTabItem{
 
 var serverSubTabsList = []subTabItem{
 	{id: "overview", label: "Overview"},
-	{id: "top", label: "Top"},
+	{id: "top", label: "Stats"},
 	{id: "history", label: "History"},
 	{id: "access", label: "Access"},
 	{id: "settings", label: "Settings"},

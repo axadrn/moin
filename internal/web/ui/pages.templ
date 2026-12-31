@@ -687,7 +687,7 @@ templ ServerSubTabBody(p ServerPaneProps) {
 	} else {
 		switch tab {
 			case "top":
-				@components.Card(components.CardProps{Title: "Server resources", Action: cardActionsWithDocs(contextDocsURL("servers", "top"), runButton("Watch live", []string{"top", "--watch", "--server", p.Server.Name}))}) {
+				@components.Card(components.CardProps{Title: "Server resources", Action: cardActionsWithDocs(contextDocsURL("servers", "top"), runButton("Live stats", []string{"stats", "--server", p.Server.Name}))}) {
 					@components.Values() {
 						@components.Value(components.ValueProps{Name: "CPU"}) {
 							<span class="moin-digits">{ human.Percent(p.Top.CPU) }</span>
@@ -2605,7 +2605,7 @@ var appSubTabsList = []subTabItem{
 
 var serverSubTabsList = []subTabItem{
 	{id: "overview", label: "Overview"},
-	{id: "top", label: "Top"},
+	{id: "top", label: "Stats"},
 	{id: "history", label: "History"},
 	{id: "access", label: "Access"},
 	{id: "settings", label: "Settings"},

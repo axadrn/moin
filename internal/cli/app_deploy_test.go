@@ -391,7 +391,7 @@ func TestDeployManifestGuards(t *testing.T) {
 		git("commit", "-q", "--no-verify", "-m", "add staging")
 		t.Chdir(dir)
 
-		resp := `{"app":"shop-staging","deploy":2,"addresses":["https://shop.example.com"],"deploy_key":"ssh-ed25519 AAAAtest","follow_repo":"git@github.com:you/shop.git"}`
+		resp := `{"app":"shop-staging","deploy":2,"addresses":["https://shop.example.com"]}`
 		if err := os.WriteFile(deployResp, []byte(resp), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -401,12 +401,6 @@ func TestDeployManifestGuards(t *testing.T) {
 		}
 		if ran, _ := os.ReadFile(runs); !strings.Contains(string(ran), shellJoin([]string{"--manifest", build.Name + ".staging.yml"})) {
 			t.Errorf("the server does not hear which file: %s", ran)
-		}
-		shown := out.String()
-		for _, want := range []string{"ssh-ed25519 AAAAtest", "https://github.com/you/shop/settings/keys/new"} {
-			if !strings.Contains(shown, want) {
-				t.Errorf("deploy output missing %q:\n%s", want, shown)
-			}
 		}
 	})
 

@@ -55,6 +55,7 @@ var things = []Thing{
 	backupThing,
 	keyThing,
 	registryThing,
+	gitThing,
 	alertThing,
 	cloudThing,
 	topThing,

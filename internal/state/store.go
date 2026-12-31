@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	topCacheTTL            = 5 * time.Second
+	topCacheTTL            = 1 * time.Second
 	maxServerBackupLookups = 4
 )
 
@@ -1044,7 +1044,7 @@ func (s *Store) ServerTop(ctx context.Context, server string, force bool) (Serve
 	}
 	return loadMap(ctx, s, s.serverTop, server, "servertop:"+server, topCacheTTL, force, cloneServerTop, func(ctx context.Context, _ time.Time) (ServerTopView, error) {
 		var list []ServerTopView
-		if err := s.readJSON(ctx, &list, "top", "--server", server); err != nil {
+		if err := s.readJSON(ctx, &list, "stats", "--server", server); err != nil {
 			return ServerTopView{}, err
 		}
 		if len(list) == 0 {
