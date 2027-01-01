@@ -492,3 +492,24 @@ func TestFollowWaitsForTheImageNamedByTheTag(t *testing.T) {
 		t.Fatalf("after the deploy: %+v", f)
 	}
 }
+
+const composeImageManifest = `app: shop
+server: prod
+from:
+  compose: compose.yml
+domains: []
+backups: off
+follow: off
+`
+
+func TestFollowWaitsForTheComposeImageOfTheCommit(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("moin.yml", composeImageManifest)
+	ft.repo.write("compose.yml", "services:\n  web:\n    image: ghcr.io/you/shop:${MOIN_COMMIT}\n    expose: [\"80\"]\n")
+	one := ft.repo.commit("one")
+	f := ft.next(t)
+	if want := "ghcr.io/you/shop:" + one; f.Waiting.Image != want {
+		t.Fatalf("waiting = %+v, want %s", f.Waiting, want)
+	}
+	ft.wantDeployed(t)
+}

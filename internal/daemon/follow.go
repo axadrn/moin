@@ -436,8 +436,7 @@ var errSameTree = errors.New("the commit does not change the app's folder")
 func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, work string) (fetched, error) {
 	clone := filepath.Join(work, "src")
 	source := fetched{folder: filepath.Join(clone, f.Path), archive: filepath.Join(work, "source.tar.gz"), tag: target.tag}
-	_, err := fw.git(ctx, f, "clone", "--quiet", "--depth=1", "--single-branch", "--branch="+cmp.Or(target.tag, f.Branch), "--", HTTPSRepo(f.Repo), clone)
-	if err != nil {
+	if err := fw.clone(ctx, f, target, clone); err != nil {
 		return source, err
 	}
 	if source.commit, err = fw.git(ctx, f, "-C", clone, "rev-parse", "HEAD"); err != nil {
@@ -457,6 +456,19 @@ func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, wo
 	}
 	_, err = fw.git(ctx, f, "-C", source.folder, "archive", "--format=tar.gz", "--output="+source.archive, "HEAD")
 	return source, err
+}
+
+func (fw *follower) clone(ctx context.Context, f Follow, target followTarget, clone string) error {
+	branch := cmp.Or(target.tag, f.Branch)
+	_, err := fw.git(ctx, f, "clone", "--quiet", "--depth=1", "--single-branch", "--branch="+branch, "--", HTTPSRepo(f.Repo), clone)
+	if err == nil || !strings.Contains(err.Error(), "shallow") {
+		return err
+	}
+	if err := os.RemoveAll(clone); err != nil {
+		return err
+	}
+	_, err = fw.git(ctx, f, "clone", "--quiet", "--single-branch", "--branch="+branch, "--", HTTPSRepo(f.Repo), clone)
+	return err
 }
 
 func (fw *follower) missingImage(ctx context.Context, f Follow, start protocol.DeployStart, commit string) Waiting {
