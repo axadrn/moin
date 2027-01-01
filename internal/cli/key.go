@@ -151,7 +151,7 @@ func printWhatToChange(stdout io.Writer) {
 		"the env values of the apps",
 		"the bucket's secret key",
 		"your backup key",
-		"the registry token and the token of " + cloudName,
+		"the registry token, the git host tokens, and the token of " + cloudName,
 		"their access to your tailnet",
 		"their " + cloudName + " sessions",
 	} {

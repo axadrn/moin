@@ -53,9 +53,10 @@ Removing an SSH key blocks future logins immediately, but does not revoke secret
 3. `moin backup set --bucket <name> --server prod-1` (rotate S3 bucket secret key).
 4. `moin backup set --new-key --server prod-1` (rotate post-quantum `age` backup key).
 5. `moin registry add <registry> <user> --server prod-1` (rotate private registry tokens).
-6. `moin cloud connect --server prod-1` (rotate server `moin cloud` token).
-7. Remove them from your Tailscale tailnet.
-8. If they signed in to `moin cloud` on a shared account, run `moin cloud logout` on their computer (sessions last one year; servers keep reporting). Removing their SSH key already locks them out of servers immediately. See [Sessions](/docs/cloud#sessions).
+6. `moin git add <host> --server prod-1` (rotate read-only git host tokens for private `follow:` repos).
+7. `moin cloud connect --server prod-1` (rotate server `moin cloud` token).
+8. Remove them from your Tailscale tailnet.
+9. If they signed in to `moin cloud` on a shared account, run `moin cloud logout` on their computer (sessions last one year; servers keep reporting). Removing their SSH key already locks them out of servers immediately. See [Sessions](/docs/cloud#sessions).
 
 ## Deploy via Git
 

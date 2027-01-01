@@ -224,7 +224,7 @@ After uninstalling on the server, run `moin cloud disconnect --server my-server`
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin git` | List git hosts each server has a read-only token for (`--server`, `--json`). | `moin git --server web-1` |
-| `moin git add <host>` | Save a read-only token for a git host on a server (token is asked or read from stdin). Public repos need none. | `moin git add github.com --server web-1` |
+| `moin git add <host>` | Save a read-only token for a git host on a server (token is asked or read from stdin; write `username:token` for another username than `x-access-token`). Public repos need none. | `moin git add github.com --server web-1` |
 | `moin git rm <host>` | Remove a git host token from a server (`--yes`). | `moin git rm github.com --server web-1 --yes` |
 
 ### alert

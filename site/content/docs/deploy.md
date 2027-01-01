@@ -196,7 +196,7 @@ follow:
   tag: v*   # every new version, like v1.2.0
 ```
 
-Push your commit, and its tag if you follow tags. Then run `moin app deploy` once. Public repos need no login. For a private repo, run `moin git add github.com --server prod-1` once with a read-only token; the whole server uses it for every app on that host. From then on the server looks for new commits every 5 seconds. No webhook, no SSH key in your CI.
+Push your commit, and its tag if you follow tags. Then run `moin app deploy` once. Public repos need no login. For a private repo, run `moin git add github.com --server prod-1` once with a read-only token; the whole server uses it for every app on that host. If your host wants another username than `x-access-token`, enter `username:token`. From then on the server looks for new commits every 5 seconds. No webhook, no SSH key in your CI.
 
 - A deploy is always one commit. Code, `compose.yml`, `moin.yml`, and the image named in it come from that commit.
 - An app in a subfolder deploys only when that folder changes.
