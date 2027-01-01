@@ -436,7 +436,8 @@ var errSameTree = errors.New("the commit does not change the app's folder")
 func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, work string) (fetched, error) {
 	clone := filepath.Join(work, "src")
 	source := fetched{folder: filepath.Join(clone, f.Path), archive: filepath.Join(work, "source.tar.gz"), tag: target.tag}
-	if err := fw.clone(ctx, f, target, clone); err != nil {
+	var err error
+	if err = fw.clone(ctx, f, target, clone); err != nil {
 		return source, err
 	}
 	if source.commit, err = fw.git(ctx, f, "-C", clone, "rev-parse", "HEAD"); err != nil {
