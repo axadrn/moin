@@ -12,7 +12,7 @@ See the exact Linux, SSH, Docker, Traefik, and nftables commands behind every ac
 
 ## One pattern
 
-1. **Every resource command is `moin <thing> <action>`.** Things are singular: `server`, `app`, `env`, `domain`, `network`, `password`, `follow`, `catalog`, `backup`, `key`, `registry`, `alert`, `cloud`, `daemon`. Top-level commands are `moin`, `moin init`, `moin top`, `moin history`, `moin web`, `moin update`, `moin version`, and `moin help`.
+1. **Every resource command is `moin <thing> <action>`.** Things are singular: `server`, `app`, `env`, `domain`, `network`, `password`, `follow`, `catalog`, `backup`, `key`, `registry`, `git`, `alert`, `cloud`, `daemon`. Top-level commands are `moin`, `moin init`, `moin stats`, `moin history`, `moin web`, `moin update`, `moin version`, and `moin help`.
 2. **The thing alone lists.** `moin env` lists env var names; `moin env set` changes them. Domains, networks, backups, and `follow` live in `moin.yml`, so `moin domain`, `moin network`, and `moin follow` are read-only views of live server state.
 3. **Then the target value** (like `API_KEY` or `ghcr.io`) and flags (`--app`, `--server`, optional long flags). Flags may come before or after the value.
 4. **`moin init` and `moin app deploy` work with your folder and need no flags.** All other app commands name `--app` and `--server`, and server commands name `--server`. List commands show everything when flags are omitted and narrow with `--server` (and `--app`).
@@ -37,8 +37,8 @@ Without a terminal (scripts, pipes, or `CI=1`), moin never prompts: it stops and
 | `moin` | Open the 5-tab terminal UI, or print a table of every server, app, and `!` warning (`--json`). | `moin --json` |
 | `moin init` | Ask for everything and write `moin.yml`, or edit it. [Every field](/docs/deploy#every-field) | `moin init` |
 | `moin init --file <name>` | Add an environment, like staging. [Environments](/docs/deploy#environments) | `moin init --file moin.staging.yml` |
-| `moin init --catalog <name>` | Write `moin.yml` and `compose.yml` for a [catalog app](/docs/catalog) (`--force` overwrites `compose.yml`). | `moin init --catalog umami --dir umami` |
-| `moin top` | Live CPU, load, memory, and disk (`--watch` every 2s, `--app`, `--server`, `--json` snapshot without `--watch`). | `moin top --watch --server web-1` |
+| `moin init --catalog <name>` | Write `moin.yml` and `compose.yml` for a [catalog app](/docs/catalog) in a folder named after it (`--dir <folder>` picks another, `--force` overwrites). | `moin init --catalog umami` |
+| `moin stats` | Live CPU, load, memory, and disk, updating every second without clearing the screen (`--app`, `--server`; `--json` = one snapshot). | `moin stats --server web-1` |
 | `moin history` | See who changed what on your servers (`--limit <n>`, default 50, max 500; `--app`, `--server`, `--json`). | `moin history --limit 20 --server web-1` |
 | `moin web` | Open the local `127.0.0.1` web UI (`--no-open` prints the one-time URL without opening a browser). | `moin web --no-open` |
 | `moin update` | Update the CLI, then update every server one by one (run `sudo moin update` if the binary isn't writable). | `moin update` |
@@ -52,7 +52,7 @@ moin init --app shop --server web-1 --build compose --build-file compose.yml \
   --domain shop.example.com,www.shop.example.com --backups hourly --keep 30d --files yes \
   --repo git@github.com:you/shop.git --branch main --yes
 moin init --server web-1 --build railpack --volume /app/data --yes
-moin init --server web-1 --build image --image 'ghcr.io/you/shop:${MOIN_COMMIT}' --tag 'v*' --yes
+moin init --server web-1 --build image --image 'ghcr.io/you/shop:${MOIN_TAG}' --tag 'v*' --yes
 ```
 
 - `--repo` is `origin` when you leave it out. Without `--branch` or `--tag`, moin writes `follow: off`.
@@ -105,7 +105,7 @@ Run `moin` in a terminal to open the 5-tab TUI (`Apps`, `Servers`, `Backups`, `C
 | `moin app compose` | Print standalone Docker Compose file without secret values (`--json`). [Stop, remove, or export](/docs/apps#stop-remove-or-export) | `moin app compose --app shop --server web-1` |
 | `moin app rm` | Remove containers, images, env, and domains; keeps the app's own volumes and backups (`--yes`). [Stop, remove, or export](/docs/apps#stop-remove-or-export) | `moin app rm --app shop --server web-1` |
 
-`moin.yml` and its `build_file` must be committed. `moin app deploy --json` prints one object, and a list for more than one app.
+`moin.yml` and its `dockerfile:` or `compose:` file must be committed. `moin app deploy --json` prints one object, and a list for more than one app.
 
 ### env
 
@@ -185,7 +185,7 @@ Run directly on the server as root:
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin daemon unlock` | Open public port 22 again from your provider's web console. | `moin daemon unlock` |
-| `moin daemon uninstall` | Remove moin while keeping apps, data, Traefik, and tunnel running (reopens port 22, removes firewall and deploy keys; `--yes`). | `moin daemon uninstall` |
+| `moin daemon uninstall` | Remove moin while keeping apps, data, Traefik, and tunnel running (reopens port 22, removes firewall; `--yes`). | `moin daemon uninstall` |
 | `moin daemon uninstall --apps` | Remove moin plus every app, volume, image, network, Traefik, tunnel, firewall, and `/etc/moin` (Docker stays; `--yes`). | `moin daemon uninstall --apps` |
 
 After uninstalling on the server, run `moin cloud disconnect --server my-server` and `moin server rm --server my-server` on your computer.
@@ -218,6 +218,14 @@ After uninstalling on the server, run `moin cloud disconnect --server my-server`
 | `moin cloud connect` | Connect a server to [moin cloud](/docs/cloud). | `moin cloud connect --server web-1` |
 | `moin cloud disconnect` | Stop reporting (`--yes`). | `moin cloud disconnect --server web-1` |
 | `moin cloud logout` | Sign this computer out (servers keep reporting). [Sessions](/docs/cloud#sessions) | `moin cloud logout` |
+
+### git
+
+| Command | What it does | Example |
+| --- | --- | --- |
+| `moin git` | List git hosts each server has a read-only token for (`--server`, `--json`). | `moin git --server web-1` |
+| `moin git add <host>` | Save a read-only token for a git host on a server (token is asked or read from stdin; write `username:token` for another username than `x-access-token`). Public repos need none. | `moin git add github.com --server web-1` |
+| `moin git rm <host>` | Remove a git host token from a server (`--yes`). | `moin git rm github.com --server web-1 --yes` |
 
 ### alert
 

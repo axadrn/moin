@@ -72,8 +72,8 @@ func (ft *followTest) wantDeployed(t *testing.T, want ...string) {
 
 const imageManifest = `app: shop
 server: prod
-build: image
-image: ghcr.io/you/shop:${MOIN_COMMIT}
+from:
+  image: ghcr.io/you/shop:${MOIN_COMMIT}
 volumes: []
 domains: []
 backups: off
@@ -160,7 +160,7 @@ func TestFollowTagDeploysOnlyHigherVersions(t *testing.T) {
 	}
 }
 
-func TestFollowTagTakesTheFirstDeployByHandAsItsVersion(t *testing.T) {
+func TestFollowTagDeploysEvenWhenTheCommitIsAlreadyLive(t *testing.T) {
 	ft := newFollowTest(t, Follow{Tag: "v*"})
 	ft.repo.write("a", "1")
 	one := ft.repo.commit("one")
@@ -171,7 +171,7 @@ func TestFollowTagTakesTheFirstDeployByHandAsItsVersion(t *testing.T) {
 	if f := ft.next(t); f.Version != "v1.0.0" {
 		t.Fatalf("version = %q, want v1.0.0", f.Version)
 	}
-	ft.wantDeployed(t)
+	ft.wantDeployed(t, one)
 }
 
 func TestFollowWaitsForTheImageOfTheCommit(t *testing.T) {
@@ -257,7 +257,7 @@ func TestFollowRecordsTheTagOfTheCommitThatIsLive(t *testing.T) {
 	if f := ft.next(t); f.Version != "v1.1.0" {
 		t.Fatalf("version = %q, want v1.1.0", f.Version)
 	}
-	ft.wantDeployed(t)
+	ft.wantDeployed(t, one)
 }
 
 func TestFollowDoesNotSwitchByItself(t *testing.T) {
@@ -462,4 +462,54 @@ func TestFollowNeedsGit(t *testing.T) {
 	if f.Problem == "" || len(ft.alerts) != 1 || !strings.Contains(ft.alerts[0].Text, "git is not installed") {
 		t.Fatalf("problem = %q, alerts = %+v", f.Problem, ft.alerts)
 	}
+}
+
+const tagImageManifest = `app: shop
+server: prod
+from:
+  image: ghcr.io/you/shop:${MOIN_TAG}
+volumes: []
+domains: []
+backups: off
+follow:
+  repo: git@github.com:you/shop.git
+  tag: v*
+`
+
+func TestFollowWaitsForTheImageNamedByTheTag(t *testing.T) {
+	ft := newFollowTest(t, Follow{Tag: "v*"})
+	ft.repo.write("moin.yml", tagImageManifest)
+	one := ft.repo.commit("one")
+	ft.repo.git("tag", "v1.2.0")
+	f := ft.next(t)
+	if want := "ghcr.io/you/shop:v1.2.0"; f.Waiting.Image != want {
+		t.Fatalf("waiting = %+v, want %s", f.Waiting, want)
+	}
+	ft.images["ghcr.io/you/shop:v1.2.0"] = true
+	f = ft.next(t)
+	ft.wantDeployed(t, one)
+	if f.Waiting != (Waiting{}) || f.Version != "v1.2.0" {
+		t.Fatalf("after the deploy: %+v", f)
+	}
+}
+
+const composeImageManifest = `app: shop
+server: prod
+from:
+  compose: compose.yml
+domains: []
+backups: off
+follow: off
+`
+
+func TestFollowWaitsForTheComposeImageOfTheCommit(t *testing.T) {
+	ft := newFollowTest(t, Follow{Branch: "main"})
+	ft.repo.write("moin.yml", composeImageManifest)
+	ft.repo.write("compose.yml", "services:\n  web:\n    image: ghcr.io/you/shop:${MOIN_COMMIT}\n    expose: [\"80\"]\n")
+	one := ft.repo.commit("one")
+	f := ft.next(t)
+	if want := "ghcr.io/you/shop:" + one; f.Waiting.Image != want {
+		t.Fatalf("waiting = %+v, want %s", f.Waiting, want)
+	}
+	ft.wantDeployed(t)
 }

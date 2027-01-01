@@ -199,7 +199,7 @@ EOF`)
 
 func TestStoreTopHistorySettingsAndBackups(t *testing.T) {
 	bin := writeFakeBinary(t, `case "$1" in
-  top)
+  stats)
     printf '[{"server":"prod","at":"2026-12-25T12:00:00Z","cpu":12.5,"cpus":4,"load1":0.4,"mem_used":1024,"mem_total":4096,"mem_percent":25,"disk_used":2048,"disk_total":8192,"disk_percent":25,"apps":[{"name":"shop","containers":2,"cpu":5.5,"mem_used":512,"mem_limit":4096,"mem_percent":12.5,"disk_used":1024}]}]'
     ;;
   history)

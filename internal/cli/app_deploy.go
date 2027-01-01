@@ -41,7 +41,7 @@ func (p project) git(ctx context.Context, args ...string) (string, error) {
 
 func (p project) follows(live daemon.AppStatus, folder string) bool {
 	want := p.manifest.Follow
-	return !want.Off() && daemon.SSHRepo(want.Repo) == live.Repo && want.Branch == live.Branch && want.Tag == live.Tag &&
+	return !want.Off() && daemon.SameRepo(want.Repo, live.Repo) && want.Branch == live.Branch && want.Tag == live.Tag &&
 		live.Folder == folder && live.Manifest == p.file
 }
 
@@ -277,7 +277,6 @@ func deployFollowed(ctx context.Context, c *Call, p project, log io.Writer) (dep
 	if err != nil {
 		return deployed{}, err
 	}
-	result.DeployKey = ""
 	if c.JSON() {
 		return deployed{Result: result}, nil
 	}
@@ -285,6 +284,11 @@ func deployFollowed(ctx context.Context, c *Call, p project, log io.Writer) (dep
 }
 
 func handleMissingManifest(ctx context.Context, c *Call, file string) error {
+	dir, base := filepath.Split(file)
+	if dir != "" && filepath.Clean(dir) != "." {
+		folder := strings.TrimSuffix(filepath.Clean(dir), string(filepath.Separator))
+		return fmt.Errorf("no %s here: run `cd %s && %s init` first", file, folder, build.Name)
+	}
 	on, ok := onTerminal(ctx)
 	if !ok || c.JSON() {
 		return fmt.Errorf("no %s in this folder or below: run `%s init` first", file, build.Name)
@@ -296,13 +300,14 @@ func handleMissingManifest(ctx context.Context, c *Call, file string) error {
 	if !q.Yes {
 		return nil
 	}
-	return initManifest(ctx, &Call{Stdout: c.Stdout, flags: map[string]string{"file": file}})
+	return initManifest(ctx, &Call{Stdout: c.Stdout, flags: map[string]string{"file": base}})
 }
 
 func checkCommitted(ctx context.Context, p project) error {
 	names := []string{p.file}
-	if p.manifest.BuildFile != "" {
-		names = append(names, p.manifest.BuildFile)
+	name := p.manifest.SourceFile()
+	if name != "" {
+		names = append(names, name)
 	}
 	files, unstaged, err := changedFiles(ctx, p.dir, names)
 	if err != nil {
@@ -311,13 +316,20 @@ func checkCommitted(ctx context.Context, p project) error {
 	if len(files) > 0 {
 		return fmt.Errorf("uncommitted changes in %s: commit first so git and %s stay in sync (`%s`)", strings.Join(files, " and "), p.manifest.Server, commitLine("update", files, unstaged))
 	}
-	if p.manifest.BuildFile == "" {
+	if name == "" {
 		return nil
 	}
-	if kind, err := p.git(ctx, "cat-file", "-t", "HEAD:./"+p.manifest.BuildFile); err != nil || kind != "blob" {
-		return fmt.Errorf("%s says build_file: %s, but that file is not there. Write it, or change build", p.path(), p.manifest.BuildFile)
+	if kind, err := p.git(ctx, "cat-file", "-t", "HEAD:./"+name); err != nil || kind != "blob" {
+		return fmt.Errorf("%s says %s, but that file is not there. Write it, or change the line in %s", p.path(), manifestSourceLine(p.manifest), p.file)
 	}
 	return nil
+}
+
+func manifestSourceLine(m protocol.Manifest) string {
+	if file := m.SourceFile(); file != "" {
+		return m.From.Kind + ": " + file
+	}
+	return m.Kind()
 }
 
 func changedFiles(ctx context.Context, dir string, names []string) (files, unstaged []string, err error) {
@@ -421,12 +433,6 @@ func finishDeploy(ctx context.Context, server string, result daemon.Result, stdi
 	for _, port := range result.Published {
 		fmt.Fprintln(stdout, terminal.Warn(port.Text()+"."))
 	}
-	if result.DeployKey != "" && result.FollowRepo != "" {
-		fmt.Fprintln(stdout)
-		if err := ensureDeployKey(ctx, server, result.FollowRepo, result.DeployKey, stdout); err != nil {
-			return err
-		}
-	}
 	if result.Deploy != 1 {
 		return nil
 	}
@@ -497,6 +503,13 @@ func sendSource(ctx context.Context, p project, folder string, noBackup bool, st
 	if p.file != manifestFileName() {
 		args = append(args, "--manifest", p.file)
 	}
+	tag, err := p.headTag(ctx)
+	if err != nil {
+		return daemon.Result{}, err
+	}
+	if tag != "" {
+		args = append(args, "--tag", tag)
+	}
 	if noBackup {
 		args = append(args, "--no-backup")
 	}
@@ -513,6 +526,22 @@ func sendSource(ctx context.Context, p project, folder string, noBackup bool, st
 	defer archive.Wait()
 	defer pipe.Close()
 	return streamDeploy(ctx, p.manifest.Server, args, pipe, stdout, "sending the source")
+}
+
+func (p project) headTag(ctx context.Context) (string, error) {
+	follow := p.manifest.Follow
+	if follow == nil || follow.Off() || follow.Tag == "" {
+		return "", nil
+	}
+	out, err := p.git(ctx, "tag", "--points-at", "HEAD", "--list", follow.Tag)
+	if err != nil {
+		return "", err
+	}
+	tag := protocol.NewestTag(follow.Tag, strings.Fields(out))
+	if tag == "" && p.manifest.ImageUsesTag() {
+		return "", fmt.Errorf("%s: HEAD has no tag like %s, and image: uses ${%s}. Tag this commit and push the tag, then deploy again", p.manifest.App, follow.Tag, protocol.TagVar)
+	}
+	return tag, nil
 }
 
 func streamDeploy(ctx context.Context, server string, args []string, stdin io.Reader, stdout io.Writer, first string) (daemon.Result, error) {

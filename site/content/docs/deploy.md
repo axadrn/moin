@@ -1,12 +1,12 @@
 ---
 title: "Deploy"
 nav: "Deploy"
-description: "One moin.yml says how your app is built, where it runs, and when it deploys. Railpack, Dockerfile, Docker Compose, or an image from your CI."
+description: "One moin.yml says where and when your app runs. One line says how: Railpack, Dockerfile, Docker Compose, or an image from your CI."
 group: "Docs"
 order: 3
 ---
 
-Every app has one file: `moin.yml`. It says how the app is built, where it runs, and when it deploys.
+Every app has one file: `moin.yml`. It says where and when the app runs, and one `from:` says where it comes from.
 
 ```bash
 moin init              # asks for everything
@@ -18,16 +18,16 @@ If something fails, the old version stays live.
 
 ## Which build
 
-If it runs in Docker, it runs on moin. Pick one:
+If it runs in Docker, it runs on moin. Write one `from:`:
 
-| Your app | `build` |
+| Your app | Write |
 | --- | --- |
-| needs a database, a worker, or another service | `compose` |
-| is built by your CI | `image` |
-| has a `Dockerfile` | `dockerfile` |
-| is anything else: Node.js, Bun, Deno, Python, PHP, Go, Ruby, Java, Rust, .NET, Elixir, Vite, React, static HTML | `railpack` |
+| needs a database, a worker, or another service | `from:` with `compose: compose.yml` |
+| is built by your CI | `from:` with `image: ghcr.io/you/shop:${MOIN_COMMIT}` |
+| has a `Dockerfile` | `from:` with `dockerfile: Dockerfile` |
+| is anything else: Node.js, Bun, Deno, Python, PHP, Go, Ruby, Java, Rust, .NET, Elixir, Vite, React, static HTML | `from: railpack` |
 
-moin never guesses and never falls back to another build. If a file or a line is missing, the deploy stops and names it.
+moin never guesses and never falls back to another one. If a file or a line is missing, the deploy stops and names it.
 
 ## Examples
 
@@ -38,7 +38,7 @@ No Dockerfile needed. [Railpack](https://railpack.com) finds the language and bu
 ```yaml
 app: notes
 server: prod-1
-build: railpack
+from: railpack
 volumes:
   - ./data:/app/data   # this folder survives every deploy
 domains:
@@ -56,8 +56,8 @@ Keep the language version in your repo, so every build uses the same one. If it 
 ```yaml
 app: api
 server: prod-1
-build: dockerfile
-build_file: Dockerfile
+from:
+  dockerfile: Dockerfile
 volumes: []            # stores nothing
 domains:
   - api.example.com
@@ -95,8 +95,8 @@ volumes:
 ```yaml
 app: shop
 server: prod-1
-build: compose
-build_file: compose.yml
+from:
+  compose: compose.yml
 domains:
   - shop.example.com
 backups: hourly
@@ -120,8 +120,8 @@ Your CI tests, builds, and pushes the image. Your server pulls it:
 ```yaml
 app: shop
 server: prod-1
-build: image
-image: ghcr.io/you/shop:${MOIN_COMMIT}
+from:
+  image: ghcr.io/you/shop:${MOIN_COMMIT}
 volumes: []
 domains:
   - shop.example.com
@@ -133,7 +133,25 @@ follow:
 
 `${MOIN_COMMIT}` is the full commit ID, like `${{ github.sha }}` in GitHub Actions. It works in `compose.yml` too. The server waits until the image is there, and the old version keeps running. After 30 minutes you get one alert. For the first deploy, the image must be there already.
 
-A fixed version like `ghost:6.10` works too. For a private registry, run `moin registry add ghcr.io you --server prod-1` once.
+When your CI builds the image only on a release tag and names it after the tag, use `${MOIN_TAG}` with `follow: tag: v*`:
+
+```yaml
+app: shop
+server: prod-1
+from:
+  image: ghcr.io/you/shop:${MOIN_TAG}
+volumes: []
+domains:
+  - shop.example.com
+backups: off
+follow:
+  repo: git@github.com:you/shop.git
+  tag: v*
+```
+
+`${MOIN_TAG}` is the git tag that triggered the deploy, like `v1.2.0`, and it works in `compose.yml` too. The server waits for that image the same way.
+
+Any other tag works too, like `ghcr.io/you/shop:staging`, `:latest`, or a fixed version like `ghost:6.10`. The server pulls it when it deploys and records the digest. It never looks in the registry on its own, so a new image under the same tag changes nothing until the next deploy. For a private registry, run `moin registry add ghcr.io you --server prod-1` once.
 
 ## Every field
 
@@ -143,9 +161,10 @@ Every line that applies must be there, even when the answer is no.
 | --- | --- | --- |
 | `app` | always | The name on the server: `a-z`, `0-9`, `-` |
 | `server` | always | A server from `moin server` |
-| `build` | always | `railpack`, `dockerfile`, `compose`, or `image` |
-| `build_file` | `dockerfile`, `compose` | The file, like `Dockerfile` or `deploy/compose.yml` |
-| `image` | `image` | The image to run |
+| `from` | always | `railpack`, or a block with one of the three below |
+| `from.dockerfile` | choice | The Dockerfile to build, like `Dockerfile` |
+| `from.image` | choice | The image to run, like `ghcr.io/you/shop:${MOIN_COMMIT}` |
+| `from.compose` | choice | The Compose file to start, like `compose.yml` |
 | `volumes` | not with `compose` | Folders that survive a deploy, or `[]`. [Volumes](/docs/apps#volumes) |
 | `domains` | always | Your domains, or `[]` for a free address. [Domains](/docs/apps#domains) |
 | `backups` | always | `hourly`, `daily`, a span like `15m`, or `off` |
@@ -155,7 +174,7 @@ Every line that applies must be there, even when the answer is no.
 | `service_domains` | optional | Domains for another service of `compose.yml` |
 | `networks` | optional | [Private networks](/docs/apps#private-networks) with other apps |
 
-All paths start at the folder of `moin.yml`. Secrets never go in here: use [`moin env set`](/docs/apps#env-vars).
+`from` is `railpack`, or a block with one of `dockerfile`, `image`, or `compose`. All paths start at the folder of `moin.yml`. Secrets never go in here: use [`moin env set`](/docs/apps#env-vars).
 
 ## Auto-deploy
 
@@ -177,9 +196,9 @@ follow:
   tag: v*   # every new version, like v1.2.0
 ```
 
-Push your commit, and its tag if you follow tags. Then run `moin app deploy` once. It adds a read-only deploy key to your GitHub repo with `gh`, or shows you the key to add. From then on the server looks for new commits every 15 seconds. No webhook, no SSH key in your CI.
+Push your commit, and its tag if you follow tags. Then run `moin app deploy` once. Public repos need no login. For a private repo, run `moin git add github.com --server prod-1` once with a read-only token; the whole server uses it for every app on that host. If your host wants another username than `x-access-token`, enter `username:token`. From then on the server looks for new commits every 5 seconds. No webhook, no SSH key in your CI.
 
-- Code, `compose.yml`, `moin.yml`, and image always come from the same commit.
+- A deploy is always one commit. Code, `compose.yml`, `moin.yml`, and the image named in it come from that commit.
 - An app in a subfolder deploys only when that folder changes.
 - Changed the repo, branch, or tag in `follow`? Run `moin app deploy` once more. The server never switches by itself.
 - With `tag`, the highest version wins. Prereleases like `v2.0.0-rc.1` are ignored, and a deleted or moved tag changes nothing.
@@ -213,7 +232,7 @@ my-server/
 └── umami/    moin.yml  compose.yml    ← moin init --catalog umami
 ```
 
-Do two apps share code? Put `moin.web.yml` and `moin.api.yml` at the root of the repo, with `build_file: apps/web/Dockerfile` and `build_file: apps/api/Dockerfile`.
+Do two apps share code? Put `moin.web.yml` and `moin.api.yml` at the root of the repo, both with `from:` and one `dockerfile:` line, like `apps/web/Dockerfile` and `apps/api/Dockerfile`.
 
 Now your whole server is in Git. To build it again on a new one:
 
@@ -228,7 +247,7 @@ Your app runs with `railpack` and now needs Postgres:
 
 1. Add a `Dockerfile`. Your framework's docs have one.
 2. Add a `compose.yml` like [the one above](#compose-with-postgres). Copy the lines under `volumes` from `moin.yml` into the `web` service. Add `env_file: .env` there, so it keeps every value from `moin env`, and `PORT: 8080` under `environment`.
-3. In `moin.yml`, delete `volumes`, and set `build: compose` and `build_file: compose.yml`.
+3. In `moin.yml`, delete `volumes` and replace `from: railpack` with `from:` and `compose: compose.yml`.
 4. Set the password with `moin env set`, commit, and deploy.
 
 Your files stay: the same line in `volumes` is the same folder on the server.

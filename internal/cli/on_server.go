@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
@@ -62,7 +63,10 @@ func onServer(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	switch verb {
 	case "apps":
 		return printJSON(stdout, daemon.StatusOnServer(ctx, dir))
-	case "top":
+	case "stats":
+		if slices.Contains(args, "--stream") {
+			return daemon.StatsStreamOnServer(ctx, dir, stdout, time.Second)
+		}
 		return printJSON(stdout, daemon.TopOnServer(ctx, dir))
 	case "history":
 		return onServerHistory(dir, args, stdout)
@@ -86,6 +90,8 @@ func onServer(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return onServerNetworks(dir, args, stdout)
 	case "keys":
 		return onServerKeys(args, stdin, stdout)
+	case "git":
+		return onServerGit(args, stdin, stdout)
 	case "backups":
 		return onServerBackups(ctx, dir, args, stdout)
 	case "schedule":
@@ -207,12 +213,13 @@ func onServerRestore(ctx context.Context, dir string, args []string, stdin io.Re
 }
 
 func onServerDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newOnServerFlags("on-server deploy", "on-server deploy <app> [--folder <folder>] [--manifest <file>] [--no-backup] [--message <message>] [--followed]")
+	flags := newOnServerFlags("on-server deploy", "on-server deploy <app> [--folder <folder>] [--manifest <file>] [--no-backup] [--message <message>] [--tag <tag>] [--followed]")
 	noBackup := flags.Bool("no-backup", false, "no backup of the databases before it")
 	folder := flags.String("folder", "", "the folder of the repo the source comes from")
 	tree := flags.String("tree", "", "the git tree of that folder")
 	manifest := flags.String("manifest", "", "relative path to the manifest file inside the deployed folder")
 	message := flags.String("message", "", "the first line of the commit's message")
+	tag := flags.String("tag", "", "the git tag of that commit")
 	followed := flags.Bool("followed", false, "take the commit from the branch or tag the app follows")
 	app, err := onServerApp(flags, args)
 	if err != nil {
@@ -222,7 +229,7 @@ func onServerDeploy(ctx context.Context, dir string, args []string, stdin io.Rea
 		value, err := daemon.DeployFollowedOnServer(ctx, dir, app, *noBackup, os.Stderr)
 		return respond(stdout, value, err)
 	}
-	deploy := daemon.Deploy{App: app, Folder: *folder, Tree: *tree, Manifest: *manifest, Message: *message, NoBackup: *noBackup, Source: stdin}
+	deploy := daemon.Deploy{App: app, Folder: *folder, Tree: *tree, Manifest: *manifest, Message: *message, Tag: *tag, NoBackup: *noBackup, Source: stdin}
 	value, err := daemon.DeployOnServer(ctx, dir, deploy, os.Stderr)
 	return respond(stdout, value, err)
 }

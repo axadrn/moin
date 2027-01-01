@@ -118,7 +118,7 @@ esac
 	}
 }
 
-func TestUninstallRemovesDeployKey(t *testing.T) {
+func TestUninstallClearsFollow(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.yml")
 	t.Setenv("MOIN_CONFIG", config)
 	if err := os.WriteFile(config, []byte("name: my-server\n"), 0o600); err != nil {
@@ -132,18 +132,8 @@ func TestUninstallRemovesDeployKey(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{a.deployKey("shop"), a.knownHosts("shop")} {
-		if err := os.WriteFile(file, []byte("secret-key"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if _, err := Uninstall(context.Background(), dir, false, func(string, ...any) {}); err != nil {
 		t.Fatalf("Uninstall = %v", err)
-	}
-	for _, file := range []string{a.deployKey("shop"), a.knownHosts("shop")} {
-		if _, err := os.Stat(file); !os.IsNotExist(err) {
-			t.Fatalf("%s still exists after uninstall: %v", file, err)
-		}
 	}
 	state, err := a.load("shop")
 	if err != nil {

@@ -240,7 +240,7 @@ func (a *apps) railpackPrepare(ctx context.Context, src, dir string, env map[str
 		if reason == "" && err != nil {
 			reason = err.Error()
 		}
-		return "", fmt.Errorf("Railpack cannot build this repo: %s. Write a Dockerfile and set build: dockerfile in %s", strings.TrimSuffix(reason, "."), manifestFileName())
+		return "", fmt.Errorf("Railpack cannot build this repo: %s. Write a Dockerfile and set from: with dockerfile: Dockerfile in %s", strings.TrimSuffix(reason, "."), manifestFileName())
 	}
 	if err := checkRailpackVersions(info); err != nil {
 		return "", err

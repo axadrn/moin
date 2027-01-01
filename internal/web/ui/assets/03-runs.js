@@ -21,7 +21,7 @@ function openOutputModal(title, state, text, reads = false) {
 
 function shouldAutoScroll() {
   const joined = (activeRunArgs || []).join(" ");
-  return joined.includes("--follow") || joined.includes("--watch") || !activeRunReads;
+  return joined.includes("--follow") || !activeRunReads;
 }
 
 const MAX_OUTPUT_LINES = 10000;

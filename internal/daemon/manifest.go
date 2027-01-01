@@ -184,7 +184,7 @@ func manifestFollow(start protocol.DeployStart, want *protocol.ManifestFollow) (
 	if folder == "." {
 		folder = ""
 	}
-	return &Follow{Repo: SSHRepo(want.Repo), Branch: want.Branch, Tag: want.Tag, Path: folder, Manifest: start.Manifest}, nil
+	return &Follow{Repo: HTTPSRepo(want.Repo), Branch: want.Branch, Tag: want.Tag, Path: folder, Manifest: start.Manifest}, nil
 }
 
 func (a *apps) settleManifest(ctx context.Context, app string, number int, oldNetworks []Network) error {
@@ -194,7 +194,6 @@ func (a *apps) settleManifest(ctx context.Context, app string, number int, oldNe
 	}
 	return errors.Join(
 		saveSchedule(app, *saved.Schedule),
-		a.syncDeployKey(app),
 		a.pruneNetworks(ctx, oldNetworks),
 	)
 }
@@ -248,16 +247,4 @@ func saveSchedule(app string, want Schedule) error {
 		c.Backups.Apps[app] = want
 		return nil
 	})
-}
-
-func (a *apps) syncDeployKey(app string) error {
-	state, err := a.load(app)
-	if err != nil {
-		return err
-	}
-	if state.Follow == nil {
-		return a.removeDeployKey(app)
-	}
-	_, err = a.ensureDeployKey(app)
-	return err
 }

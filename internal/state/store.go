@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	topCacheTTL            = 5 * time.Second
+	topCacheTTL            = 1 * time.Second
 	maxServerBackupLookups = 4
 )
 
@@ -220,6 +220,7 @@ func cloneServerAccess(in ServerAccess) ServerAccess {
 	out.Keys = slices.Clone(in.Keys)
 	out.Alerts = slices.Clone(in.Alerts)
 	out.Registries = slices.Clone(in.Registries)
+	out.GitHosts = slices.Clone(in.GitHosts)
 	out.Networks = slices.Clone(in.Networks)
 	out.Errors = slices.Clone(in.Errors)
 	return out
@@ -973,6 +974,20 @@ func (s *Store) ServerAccess(ctx context.Context, server string, force bool) (Se
 		})
 		wg.Go(func() {
 			var list []struct {
+				Hosts []daemon.GitHost `json:"hosts"`
+			}
+			if err := s.readJSON(ctx, &list, "git", "--server", server); err != nil {
+				addErr("git", err)
+				return
+			}
+			for _, entry := range list {
+				for _, host := range entry.Hosts {
+					access.GitHosts = append(access.GitHosts, host.Host)
+				}
+			}
+		})
+		wg.Go(func() {
+			var list []struct {
 				Networks []daemon.NetworkApps `json:"networks"`
 			}
 			if err := s.readJSON(ctx, &list, "network", "--server", server); err != nil {
@@ -1044,7 +1059,7 @@ func (s *Store) ServerTop(ctx context.Context, server string, force bool) (Serve
 	}
 	return loadMap(ctx, s, s.serverTop, server, "servertop:"+server, topCacheTTL, force, cloneServerTop, func(ctx context.Context, _ time.Time) (ServerTopView, error) {
 		var list []ServerTopView
-		if err := s.readJSON(ctx, &list, "top", "--server", server); err != nil {
+		if err := s.readJSON(ctx, &list, "stats", "--server", server); err != nil {
 			return ServerTopView{}, err
 		}
 		if len(list) == 0 {

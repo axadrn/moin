@@ -8,7 +8,7 @@ import (
 
 const smallManifest = `app: my-app
 server: prod-01
-build: railpack
+from: railpack
 volumes:
   - ./data:/app/data
 domains: []
@@ -20,8 +20,8 @@ follow: off
 
 const composeManifest = `app: shop
 server: prod-1
-build: compose
-build_file: deploy/compose.prod.yml
+from:
+  compose: deploy/compose.prod.yml
 domains:
   - shop.example.com
   - www.shop.example.com
@@ -42,8 +42,8 @@ func TestFormatManifestWritesEveryLineAsRead(t *testing.T) {
 	for _, input := range []string{
 		smallManifest,
 		composeManifest,
-		strings.Replace(smallManifest, "build: railpack", "build: dockerfile\nbuild_file: apps/web/Dockerfile", 1),
-		strings.Replace(smallManifest, "build: railpack\nvolumes:\n  - ./data:/app/data", "build: image\nimage: ghcr.io/you/shop:${MOIN_COMMIT}\nvolumes: []", 1),
+		strings.Replace(smallManifest, "from: railpack", "from:\n  dockerfile: apps/web/Dockerfile", 1),
+		strings.Replace(smallManifest, "from: railpack\nvolumes:\n  - ./data:/app/data", "from:\n  image: ghcr.io/you/shop:${MOIN_COMMIT}\nvolumes: []", 1),
 		strings.Replace(smallManifest, "backups: daily\nkeep: 7d\nfiles: false\n", "backups: off\n", 1),
 	} {
 		manifest, err := ParseManifest([]byte(input))
@@ -75,16 +75,13 @@ func TestParseManifestNamesEachMissingLine(t *testing.T) {
 	for _, tc := range []struct{ manifest, line, want string }{
 		{smallManifest, "app: my-app\n", "app:"},
 		{smallManifest, "server: prod-01\n", "server:"},
-		{smallManifest, "build: railpack\n", "build:"},
+		{smallManifest, "from: railpack\n", "from:"},
 		{smallManifest, "volumes:\n  - ./data:/app/data\n", "volumes:"},
 		{smallManifest, "domains: []\n", "domains:"},
 		{smallManifest, "backups: daily\n", "backups:"},
 		{smallManifest, "keep: 7d\n", "keep:"},
 		{smallManifest, "files: false\n", "files:"},
 		{smallManifest, "follow: off\n", "follow:"},
-		{composeManifest, "build_file: deploy/compose.prod.yml\n", "build_file:"},
-		{strings.Replace(smallManifest, "railpack", "dockerfile", 1), "", "build_file:"},
-		{strings.Replace(smallManifest, "railpack", "image", 1), "", "image:"},
 	} {
 		_, err := ParseManifest([]byte(strings.Replace(tc.manifest, tc.line, "", 1)))
 		if err == nil || !strings.HasPrefix(err.Error(), tc.want+" is missing. Write `"+strings.TrimSuffix(tc.want, ":")) {
@@ -94,17 +91,26 @@ func TestParseManifestNamesEachMissingLine(t *testing.T) {
 }
 
 func TestParseManifestRefusesWhatDoesNotFit(t *testing.T) {
+	imageManifest := strings.Replace(smallManifest, "from: railpack", "from:\n  image: ghcr.io/you/shop:${MOIN_COMMIT}", 1)
+	tagManifest := "app: shop\nserver: prod-1\nfrom:\n  image: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"
 	for name, tc := range map[string]struct{ manifest, old, new, want string }{
 		"unknown field":                {smallManifest, "server:", "domain: a.com\nserver:", "not found"},
 		"bad app name":                 {smallManifest, "my-app", "../evil", "app:"},
-		"unknown build":                {smallManifest, "railpack", "nixpacks", "not one of"},
-		"build_file with railpack":     {smallManifest, "railpack", "railpack\nbuild_file: Dockerfile", "build_file: does not go with"},
-		"image with railpack":          {smallManifest, "railpack", "railpack\nimage: nginx:1", "image: does not go with"},
+		"unknown build":                {smallManifest, "from: railpack", "from: nixpacks", "not one of"},
+		"old build compose":            {smallManifest, "from: railpack", "build: compose", "not found"},
+		"old flat compose":             {smallManifest, "from: railpack", "compose: compose.yml", "not found"},
+		"railpack with a value":        {smallManifest, "from: railpack", "from:\n  railpack: x", "not one of"},
+		"from dockerfile scalar":       {smallManifest, "from: railpack", "from: dockerfile", "not one of"},
+		"from two sources":             {smallManifest, "from: railpack", "from:\n  dockerfile: Dockerfile\n  image: nginx:1", "one of"},
+		"from unknown source":          {smallManifest, "from: railpack", "from:\n  nixpacks: x", "not one of"},
 		"volumes with compose":         {composeManifest, "domains:", "volumes: []\ndomains:", "volumes: does not go with"},
 		"service_domains with one":     {smallManifest, "backups:", "service_domains: {api: [a.example.com]}\nbackups:", "service_domains: does not go with"},
-		"build_file outside":           {composeManifest, "deploy/compose.prod.yml", "../compose.yml", "build_file:"},
-		"image with another variable":  {smallManifest, "railpack", "image\nimage: shop:${TAG}", "takes one variable"},
-		"image that is a flag":         {smallManifest, "railpack", "image\nimage: --privileged", "not an image"},
+		"compose outside":              {composeManifest, "deploy/compose.prod.yml", "../compose.yml", "compose:"},
+		"dockerfile outside":           {smallManifest, "from: railpack", "from:\n  dockerfile: ../Dockerfile", "dockerfile:"},
+		"image with another variable":  {imageManifest, "MOIN_COMMIT", "TAG", "takes only"},
+		"tag variable without a tag":   {tagManifest, "follow:\n  repo: git@github.com:you/shop.git\n  tag: v*", "follow: off", "needs follow: with a tag"},
+		"tag variable with a branch":   {tagManifest, "  tag: v*", "  branch: main", "needs follow: with a tag"},
+		"image that is a flag":         {imageManifest, "ghcr.io/you/shop:${MOIN_COMMIT}", "--privileged", "not an image"},
 		"volume without target":        {smallManifest, "./data:/app/data", "./data", "not a volume"},
 		"volume leading out":           {smallManifest, "./data:/app/data", "./../data:/app/data", "not a volume"},
 		"volume to the container root": {smallManifest, "./data:/app/data", "./data:/", "not a volume"},

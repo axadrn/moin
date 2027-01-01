@@ -19,6 +19,7 @@ import (
 func TestInitFreshNonInteractiveAndJSON(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
+	t.Chdir(dir)
 	var out bytes.Buffer
 	args := []string{
 		"init",
@@ -26,7 +27,6 @@ func TestInitFreshNonInteractiveAndJSON(t *testing.T) {
 		"--server", "web-1",
 		"--domain", "Example.COM, www.example.com",
 		"--backups", "15m",
-		"--dir", dir,
 		"--yes",
 		"--json",
 	}
@@ -37,7 +37,7 @@ func TestInitFreshNonInteractiveAndJSON(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 		t.Fatalf("json decode %q: %v", out.String(), err)
 	}
-	wantPath := filepath.Join(dir, build.Name+".yml")
+	wantPath := build.Name + ".yml"
 	if res.File != wantPath || res.Updated {
 		t.Fatalf("result file/updated = (%q, %v), want (%q, false)", res.File, res.Updated, wantPath)
 	}
@@ -73,6 +73,7 @@ func TestInitFreshNonInteractiveAndJSON(t *testing.T) {
 func TestInitEditPreservesExistingFields(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
+	t.Chdir(dir)
 	initial := protocol.Manifest{
 		App:            "shop",
 		Server:         "prod",
@@ -82,8 +83,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 		Keep:           "30d",
 		Files:          new(true),
 		Networks:       []string{"backend"},
-		Build:          protocol.BuildCompose,
-		BuildFile:      "deploy/compose.yml",
+		From:           protocol.Source{Kind: protocol.BuildCompose, Value: "deploy/compose.yml"},
 		Follow:         &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"},
 	}
 	data, err := protocol.FormatManifest(initial)
@@ -96,7 +96,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"init", "--domain", "new.example.com", "--dir", dir, "--yes", "--json"}, strings.NewReader(""), &out); err != nil {
+	if err := run(context.Background(), []string{"init", "--domain", "new.example.com", "--yes", "--json"}, strings.NewReader(""), &out); err != nil {
 		t.Fatalf("init edit failed: %v", err)
 	}
 	var res initResult
@@ -114,7 +114,7 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !*got.Files || got.BuildFile != "deploy/compose.yml" {
+	if got.App != "shop" || got.Server != "prod" || got.Backups != "daily" || got.Keep != "30d" || !*got.Files || got.From.Value != "deploy/compose.yml" {
 		t.Fatalf("preserved scalar fields broken: %+v", got)
 	}
 	if len(got.Domains) != 1 || got.Domains[0] != "new.example.com" {
@@ -134,9 +134,10 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 func TestInitCatalogWritesComposeAndReportsSecrets(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
+	t.Chdir(dir)
 
 	var out bytes.Buffer
-	args := []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", dir, "--yes"}
+	args := []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", ".", "--yes"}
 	if err := run(context.Background(), args, strings.NewReader(""), &out); err != nil {
 		t.Fatalf("init --catalog umami failed: %v", err)
 	}
@@ -194,7 +195,7 @@ func TestInitCatalogWritesComposeAndReportsSecrets(t *testing.T) {
 		t.Fatalf("compose.yml was not overwritten with --force: %q", got)
 	}
 
-	if err := run(context.Background(), []string{"init", "--catalog", "does-not-exist", "--server", "web-1", "--dir", t.TempDir(), "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err == nil {
+	if err := run(context.Background(), []string{"init", "--catalog", "does-not-exist", "--server", "web-1", "--dir", ".", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err == nil {
 		t.Fatal("unknown catalog app: want error, got nil")
 	}
 }
@@ -204,7 +205,8 @@ func TestInitNonInteractiveErrors(t *testing.T) {
 
 	t.Run("missing server", func(t *testing.T) {
 		dir := t.TempDir()
-		err := run(context.Background(), []string{"init", "--app", "shop", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+		t.Chdir(dir)
+		err := run(context.Background(), []string{"init", "--app", "shop", "--yes"}, strings.NewReader(""), &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), "server") {
 			t.Fatalf("missing server: err = %v", err)
 		}
@@ -218,7 +220,8 @@ func TestInitNonInteractiveErrors(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		err := run(context.Background(), []string{"init", "--server", "web-1", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+		t.Chdir(dir)
+		err := run(context.Background(), []string{"init", "--server", "web-1", "--yes"}, strings.NewReader(""), &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), "app") {
 			t.Fatalf("missing app: err = %v", err)
 		}
@@ -226,7 +229,8 @@ func TestInitNonInteractiveErrors(t *testing.T) {
 
 	t.Run("invalid domain does not write manifest", func(t *testing.T) {
 		dir := t.TempDir()
-		err := run(context.Background(), []string{"init", "--app", "shop", "--server", "web-1", "--domain", "not a domain", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+		t.Chdir(dir)
+		err := run(context.Background(), []string{"init", "--app", "shop", "--server", "web-1", "--domain", "not a domain", "--yes"}, strings.NewReader(""), &bytes.Buffer{})
 		if err == nil {
 			t.Fatal("invalid domain: want error, got nil")
 		}
@@ -237,7 +241,8 @@ func TestInitNonInteractiveErrors(t *testing.T) {
 
 	t.Run("invalid backup schedule", func(t *testing.T) {
 		dir := t.TempDir()
-		err := run(context.Background(), []string{"init", "--app", "shop", "--server", "web-1", "--backups", "1m", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+		t.Chdir(dir)
+		err := run(context.Background(), []string{"init", "--app", "shop", "--server", "web-1", "--backups", "1m", "--yes"}, strings.NewReader(""), &bytes.Buffer{})
 		if err == nil {
 			t.Fatal("invalid backups: want error, got nil")
 		}
@@ -247,6 +252,7 @@ func TestInitNonInteractiveErrors(t *testing.T) {
 func TestInitInteractiveWithServerPicker(t *testing.T) {
 	testComputer(t)
 	dir := t.TempDir()
+	t.Chdir(dir)
 
 	var answers bytes.Buffer
 	enc := json.NewEncoder(&answers)
@@ -269,7 +275,7 @@ func TestInitInteractiveWithServerPicker(t *testing.T) {
 	w := &wire{questions: json.NewEncoder(&asked), answers: json.NewDecoder(&answers)}
 	ctx := context.WithValue(context.Background(), terminalKey{}, tty{out: colors(&out), wire: w})
 
-	if err := run(ctx, []string{"init", "--dir", dir}, strings.NewReader(""), &out); err != nil {
+	if err := run(ctx, []string{"init"}, strings.NewReader(""), &out); err != nil {
 		t.Fatalf("interactive init failed: %v", err)
 	}
 
@@ -279,8 +285,8 @@ func TestInitInteractiveWithServerPicker(t *testing.T) {
 	}
 	want := `app: my-shop
 server: web-1
-build: image
-image: ghcr.io/you/shop:${MOIN_COMMIT}
+from:
+  image: ghcr.io/you/shop:${MOIN_COMMIT}
 volumes:
   - ./data:/app/data
   - cache:/cache
@@ -300,8 +306,9 @@ follow:
 
 func TestInitCatalogHandlesAppURL(t *testing.T) {
 	dir := t.TempDir()
+	t.Chdir(dir)
 	var out bytes.Buffer
-	err := run(context.Background(), []string{"init", "--catalog", "plausible", "--server", "web-1", "--domain", "stats.example.com", "--dir", dir, "--yes", "--json"}, strings.NewReader(""), &out)
+	err := run(context.Background(), []string{"init", "--catalog", "plausible", "--server", "web-1", "--domain", "stats.example.com", "--dir", ".", "--yes", "--json"}, strings.NewReader(""), &out)
 	if err != nil {
 		t.Fatalf("init plausible with domain: %v", err)
 	}
@@ -314,8 +321,9 @@ func TestInitCatalogHandlesAppURL(t *testing.T) {
 	}
 
 	dir2 := t.TempDir()
+	t.Chdir(dir2)
 	var out2 bytes.Buffer
-	err = run(context.Background(), []string{"init", "--catalog", "plausible", "--server", "web-1", "--dir", dir2, "--yes", "--json"}, strings.NewReader(""), &out2)
+	err = run(context.Background(), []string{"init", "--catalog", "plausible", "--server", "web-1", "--dir", ".", "--yes", "--json"}, strings.NewReader(""), &out2)
 	if err != nil {
 		t.Fatalf("init plausible without domain: %v", err)
 	}
@@ -342,11 +350,12 @@ func TestCatalogComposeGetsTheBareDomain(t *testing.T) {
 
 func TestInitRejectsSymlinks(t *testing.T) {
 	dir := t.TempDir()
+	t.Chdir(dir)
 	outside := filepath.Join(t.TempDir(), "outside.yml")
 	if err := os.Symlink(outside, filepath.Join(dir, build.Name+".yml")); err != nil {
 		t.Fatal(err)
 	}
-	err := run(context.Background(), []string{"init", "--app", "shop", "--server", "web-1", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{})
+	err := run(context.Background(), []string{"init", "--app", "shop", "--server", "web-1", "--yes"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Fatalf("expected symlink rejection, got %v", err)
 	}
@@ -355,10 +364,11 @@ func TestInitRejectsSymlinks(t *testing.T) {
 	}
 
 	dir2 := t.TempDir()
+	t.Chdir(dir2)
 	if err := os.Symlink(outside, filepath.Join(dir2, "compose.yml")); err != nil {
 		t.Fatal(err)
 	}
-	err = run(context.Background(), []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", dir2, "--yes", "--force"}, strings.NewReader(""), &bytes.Buffer{})
+	err = run(context.Background(), []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", ".", "--yes", "--force"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Fatalf("expected the compose.yml symlink refused, got %v", err)
 	}
@@ -387,12 +397,12 @@ func TestInitPrintsCommandsThatCommitEverything(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(root, dir, "compose.yml"), []byte("services: {}\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			t.Chdir(root)
+			t.Chdir(filepath.Join(root, dir))
 			var out bytes.Buffer
-			if err := run(t.Context(), []string{"init", "--app", "shop", "--server", "web-1", "--dir", dir, "--yes"}, strings.NewReader(""), &out); err != nil {
+			if err := run(t.Context(), []string{"init", "--app", "shop", "--server", "web-1", "--yes"}, strings.NewReader(""), &out); err != nil {
 				t.Fatal(err)
 			}
-			first := "cd "
+			first := "git init"
 			if test.repo {
 				first = "git add"
 			}
@@ -405,12 +415,8 @@ func TestInitPrintsCommandsThatCommitEverything(t *testing.T) {
 				t.Errorf("git init in %q, repo %v", line, test.repo)
 			}
 			script := line + " && git status --porcelain && git ls-tree -r --name-only HEAD"
-			committed := ""
-			if test.repo {
-				committed = dir + "/"
-			}
 			got, err := exec.Command("sh", "-c", script).CombinedOutput()
-			if err != nil || !strings.HasSuffix(string(got), "compose.yml\n"+committed+build.Name+".yml\n") {
+			if err != nil || !strings.HasSuffix(string(got), "compose.yml\n"+build.Name+".yml\n") {
 				t.Fatalf("%s: %v\n%s", script, err, got)
 			}
 		})
@@ -435,15 +441,16 @@ func TestSecretLineMatchesTheSecretKind(t *testing.T) {
 func TestInitSuggestsWhatTheFolderHolds(t *testing.T) {
 	testComputer(t)
 	for file, want := range map[string]string{
-		"package.json":        "build: railpack\nvolumes: []\n",
-		"Dockerfile":          "build: dockerfile\nbuild_file: Dockerfile\nvolumes: []\n",
-		"docker-compose.yaml": "build: compose\nbuild_file: docker-compose.yaml\ndomains: []\n",
+		"package.json":        "from: railpack\nvolumes: []\n",
+		"Dockerfile":          "from:\n  dockerfile: Dockerfile\nvolumes: []\n",
+		"docker-compose.yaml": "from:\n  compose: docker-compose.yaml\ndomains: []\n",
 	} {
 		dir := t.TempDir()
+		t.Chdir(dir)
 		if err := os.WriteFile(filepath.Join(dir, file), []byte("{}\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := run(t.Context(), []string{"init", "--app", "shop", "--server", "web-1", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
+		if err := run(t.Context(), []string{"init", "--app", "shop", "--server", "web-1", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
 			t.Fatal(err)
 		}
 		if body, _ := os.ReadFile(filepath.Join(dir, build.Name+".yml")); !strings.Contains(string(body), want) {
@@ -455,25 +462,26 @@ func TestInitSuggestsWhatTheFolderHolds(t *testing.T) {
 func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
 	testComputer(t)
 	dir := t.TempDir()
+	t.Chdir(dir)
 	writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{
-		App: "shop", Server: "web-1", Build: protocol.BuildCompose, BuildFile: "compose.yml", Domains: []string{"shop.example.com"},
+		App: "shop", Server: "web-1", From: protocol.Source{Kind: protocol.BuildCompose, Value: "compose.yml"}, Domains: []string{"shop.example.com"},
 		ServiceDomains: map[string][]string{"api": {"api.example.com"}}, Backups: "hourly", Keep: "30d", Files: new(true),
 		Follow: &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Tag: "v*"},
 	})
 	live, _ := os.ReadFile(filepath.Join(dir, build.Name+".yml"))
-	args := []string{"init", "--file", build.Name + ".staging.yml", "--dir", dir, "--domain", "staging.example.com", "--repo", "git@github.com:you/shop.git", "--branch", "main", "--yes"}
+	args := []string{"init", "--file", build.Name + ".staging.yml", "--domain", "staging.example.com", "--repo", "git@github.com:you/shop.git", "--branch", "main", "--yes"}
 	if err := run(t.Context(), args, strings.NewReader(""), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(filepath.Join(dir, build.Name+".staging.yml"))
-	want := "app: shop-staging\nserver: web-1\nbuild: compose\nbuild_file: compose.yml\ndomains:\n  - staging.example.com\nbackups: hourly\nkeep: 30d\nfiles: true\nfollow:\n  repo: git@github.com:you/shop.git\n  branch: main\n"
+	want := "app: shop-staging\nserver: web-1\nfrom:\n  compose: compose.yml\ndomains:\n  - staging.example.com\nbackups: hourly\nkeep: 30d\nfiles: true\nfollow:\n  repo: git@github.com:you/shop.git\n  branch: main\n"
 	if string(body) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", body, want)
 	}
 	if after, _ := os.ReadFile(filepath.Join(dir, build.Name+".yml")); string(after) != string(live) {
 		t.Fatalf("the live manifest changed:\n%s", after)
 	}
-	if err := run(t.Context(), []string{"init", "--file", "staging.yml", "--dir", dir, "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err == nil {
+	if err := run(t.Context(), []string{"init", "--file", "staging.yml", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err == nil {
 		t.Fatal("a file name app deploy does not find was taken")
 	}
 }
@@ -481,18 +489,19 @@ func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
 func TestInitRefusesWhatItWouldDropOrShare(t *testing.T) {
 	testComputer(t)
 	dir := t.TempDir()
-	base := protocol.Manifest{App: "shop", Server: "web-1", Build: protocol.BuildRailpack, Volumes: protocol.Volumes{"/srv/shop:/data"}}
+	t.Chdir(dir)
+	base := protocol.Manifest{App: "shop", Server: "web-1", From: protocol.Source{Kind: protocol.BuildRailpack}, Volumes: protocol.Volumes{"/srv/shop:/data"}}
 	writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), base)
 	for want, args := range map[string][]string{
 		"/srv/shop":     {"--file", build.Name + ".staging.yml"},
 		"--volume":      {"--build", "compose", "--volume", "/data"},
 		"--keep":        {"--backups", "off", "--keep", "7d"},
-		"leave out":     {"--catalog", "umami", "--build", "railpack"},
-		"--force":       {"--catalog", "umami"},
+		"leave out":     {"--catalog", "umami", "--dir", ".", "--build", "railpack"},
+		"--force":       {"--catalog", "umami", "--dir", "."},
 		"name it":       {"--file", "staging.yml"},
 		"not a valid d": {"--domain", "no domain"},
 	} {
-		err := run(t.Context(), append([]string{"init", "--dir", dir, "--yes"}, args...), strings.NewReader(""), &bytes.Buffer{})
+		err := run(t.Context(), append([]string{"init", "--yes"}, args...), strings.NewReader(""), &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("init %v: err = %v, want %q", args, err, want)
 		}
@@ -506,14 +515,15 @@ func TestInitRefusesWhatItWouldDropOrShare(t *testing.T) {
 func TestInitNamesTheLinesThatAreGone(t *testing.T) {
 	testComputer(t)
 	dir := t.TempDir()
+	t.Chdir(dir)
 	file := filepath.Join(dir, build.Name+".yml")
-	writeTestManifest(t, file, protocol.Manifest{App: "shop", Server: "web-1", Build: protocol.BuildRailpack, Volumes: protocol.Volumes{"./data:/data"}})
+	writeTestManifest(t, file, protocol.Manifest{App: "shop", Server: "web-1", From: protocol.Source{Kind: protocol.BuildRailpack}, Volumes: protocol.Volumes{"./data:/data"}})
 	body, _ := os.ReadFile(file)
 	if err := os.WriteFile(file, append([]byte("# ours\n"), body...), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run(t.Context(), []string{"init", "--file", file, "--build", "compose", "--build-file", "compose.yml", "--yes"}, strings.NewReader(""), &out); err != nil {
+	if err := run(t.Context(), []string{"init", "--file", build.Name + ".yml", "--build", "compose", "--build-file", "compose.yml", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "volumes (./data:/data) and comments") {
@@ -526,5 +536,34 @@ func TestKeptFoldersNeverShareAFolder(t *testing.T) {
 	want := protocol.Volumes{"./data:/app/data", "./var/lib/data:/var/lib/data", "db:/var/lib/postgresql"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("volumes = %v, want %v", got, want)
+	}
+}
+
+func TestInitCatalogCreatesItsFolderAndNormalInitRejectsDir(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"init", "--catalog", "umami", "--server", "web-1", "--yes"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"compose.yml", build.Name + ".yml"} {
+		if _, err := os.Stat(filepath.Join(dir, "umami", name)); err != nil {
+			t.Fatalf("catalog did not write umami/%s: %v", name, err)
+		}
+	}
+	if !strings.Contains(out.String(), "cd umami && git init && git add") {
+		t.Fatalf("commit hint should enter the catalog folder:\n%s", out.String())
+	}
+	if err := run(t.Context(), []string{"init", "--app", "shop", "--server", "web-1", "--dir", "shop", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "--dir goes with --catalog") {
+		t.Fatalf("normal init with --dir err = %v", err)
+	}
+	dir2 := t.TempDir()
+	t.Chdir(dir2)
+	if err := run(t.Context(), []string{"init", "--catalog", "umami", "--server", "web-1", "--dir", "apps/umami", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir2, "apps", "umami", "compose.yml")); err != nil {
+		t.Fatalf("--dir did not choose the folder: %v", err)
 	}
 }

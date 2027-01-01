@@ -31,7 +31,7 @@ func auditError(verb string, err error) error {
 		return nil
 	}
 	switch verb {
-	case "env", "password", "bucket", "alerts", "registry", "cloud", "cloud-restore", "restore", "tailnet", "secure":
+	case "env", "password", "bucket", "alerts", "registry", "git", "cloud", "cloud-restore", "restore", "tailnet", "secure":
 		return errors.New("failed")
 	}
 	msg := strings.TrimSpace(err.Error())
@@ -66,6 +66,8 @@ func auditCall(verb string, args []string) (app, action, detail string, mutates 
 		return auditAlerts(args)
 	case "registry":
 		return auditRegistry(args)
+	case "git":
+		return auditGit(args)
 	case "cloud":
 		return auditCloud(args)
 	case "secure":
@@ -88,6 +90,7 @@ func auditDeploy(args []string) (string, string, string, bool) {
 	flags.String("tree", "", "")
 	flags.String("manifest", "", "")
 	flags.String("message", "", "")
+	flags.String("tag", "", "")
 	_ = parseAnywhere(flags, args)
 	detail := *folder
 	if *followed {
@@ -211,6 +214,16 @@ func auditRegistry(args []string) (string, string, string, bool) {
 		return "", "registry add", "", true
 	case "rm":
 		return "", "registry rm", argAt(args, 1), true
+	}
+	return "", "", "", false
+}
+
+func auditGit(args []string) (string, string, string, bool) {
+	switch argAt(args, 0) {
+	case "set":
+		return "", "git add", argAt(args, 1), true
+	case "rm":
+		return "", "git rm", argAt(args, 1), true
 	}
 	return "", "", "", false
 }

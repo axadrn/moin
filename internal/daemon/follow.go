@@ -23,26 +23,25 @@ import (
 )
 
 const (
-	followEvery     = 15 * time.Second
+	followEvery     = 5 * time.Second
 	alertAfter      = 30 * time.Minute
 	unreadableAfter = 5 * time.Minute
 	parallelLooks   = 4
 )
 
 type Follow struct {
-	App       string  `json:"-"`
-	Repo      string  `json:"repo,omitempty"`
-	Branch    string  `json:"branch,omitempty"`
-	Tag       string  `json:"tag,omitempty"`
-	Path      string  `json:"path,omitempty"`
-	Manifest  string  `json:"manifest,omitempty"`
-	Commit    string  `json:"commit,omitempty"`
-	Version   string  `json:"version,omitempty"`
-	Tree      string  `json:"tree,omitempty"`
-	Waiting   Waiting `json:"waiting,omitzero"`
-	Unread    int64   `json:"unread_since,omitempty"`
-	Problem   string  `json:"problem,omitempty"`
-	PublicKey string  `json:"public_key,omitempty"`
+	App      string  `json:"-"`
+	Repo     string  `json:"repo,omitempty"`
+	Branch   string  `json:"branch,omitempty"`
+	Tag      string  `json:"tag,omitempty"`
+	Path     string  `json:"path,omitempty"`
+	Manifest string  `json:"manifest,omitempty"`
+	Commit   string  `json:"commit,omitempty"`
+	Version  string  `json:"version,omitempty"`
+	Tree     string  `json:"tree,omitempty"`
+	Waiting  Waiting `json:"waiting,omitzero"`
+	Unread   int64   `json:"unread_since,omitempty"`
+	Problem  string  `json:"problem,omitempty"`
 }
 
 type Waiting struct {
@@ -67,12 +66,15 @@ func (f Follow) from() string {
 }
 
 func (f Follow) sameTarget(other *Follow) bool {
-	return other != nil && other.Repo == f.Repo && other.Branch == f.Branch && other.Tag == f.Tag && other.Path == f.Path && other.Manifest == f.Manifest
+	return other != nil && SameRepo(other.Repo, f.Repo) && other.Branch == f.Branch && other.Tag == f.Tag && other.Path == f.Path && other.Manifest == f.Manifest
 }
 
 func (f Follow) reached(target followTarget) bool {
-	if f.Tag == "" || f.Version == "" {
+	if f.Tag == "" {
 		return target.commit == f.Commit
+	}
+	if f.Version == "" {
+		return false
 	}
 	return !protocol.TagIsNewer(f.Tag, target.tag, f.Version)
 }
@@ -90,9 +92,6 @@ func expectedFollow(ctx context.Context) (Follow, bool) {
 	return f, ok
 }
 
-func (a *apps) deployKey(app string) string  { return filepath.Join(a.appDir(app), "deploy.key") }
-func (a *apps) knownHosts(app string) string { return filepath.Join(a.appDir(app), "known_hosts") }
-
 func (a *apps) following(app string) (f Follow, ok bool) {
 	state, err := a.load(app)
 	if err != nil || state.Follow == nil {
@@ -101,15 +100,6 @@ func (a *apps) following(app string) (f Follow, ok bool) {
 	f = *state.Follow
 	f.App = app
 	return f, true
-}
-
-func (a *apps) removeDeployKey(app string) error {
-	for _, name := range []string{a.deployKey(app), a.knownHosts(app)} {
-		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
 }
 
 func FollowingOnServer(dir, app string) (Follow, error) {
@@ -122,39 +112,15 @@ func FollowingOnServer(dir, app string) (Follow, error) {
 	return f, nil
 }
 
-func (a *apps) ensureDeployKey(app string) (string, error) {
-	key := a.deployKey(app)
-	if _, err := os.Stat(key); err != nil {
-		comment := build.Name + " " + app
-		if config, err := LoadConfig(); err == nil && config.Name != "" {
-			comment += " on " + config.Name
-		}
-		output, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", comment, "-f", key).CombinedOutput()
-		if err != nil {
-			return "", fmt.Errorf("make the deploy key: %s", cmp.Or(lastLine(string(output)), err.Error()))
-		}
-		_ = os.Remove(key + ".pub")
-	}
-	public, err := exec.Command("ssh-keygen", "-y", "-f", key).Output()
-	if err != nil {
-		return "", fmt.Errorf("read the deploy key: %w", err)
-	}
-	return strings.TrimSpace(string(public)), nil
-}
-
 func (a *apps) stopFollowing(app string) error {
-	err := a.change(app, func(state *App) error {
+	return a.change(app, func(state *App) error {
 		state.Follow = nil
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	return a.removeDeployKey(app)
 }
 
 var (
-	ErrRepoWithSecret = errors.New("A repo address takes no password or token: the server pulls with its own deploy key. Use https://host/owner/repo.")
+	ErrRepoWithSecret = errors.New("A repo address takes no password or token. Add a read-only token with `" + build.Name + " git add <host> --server <server>` instead. Use https://host/owner/repo.")
 	ErrInvalidRepo    = errors.New("That is not a repo address. Use https://host/owner/repo or git@host:owner/repo.git.")
 )
 
@@ -163,7 +129,7 @@ var (
 	repoUserForm = regexp.MustCompile(`^` + repoUser + `$`)
 	repoHost     = `([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])`
 	repoPath     = `([A-Za-z0-9._~][A-Za-z0-9._~/-]*)`
-	httpsRepo    = regexp.MustCompile(`^https?://` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`)
+	httpsRepo    = regexp.MustCompile(`^https://` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`)
 	repoForms    = []*regexp.Regexp{
 		httpsRepo,
 		regexp.MustCompile(`^ssh://(?:` + repoUser + `@)?` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`),
@@ -211,14 +177,6 @@ func cutHTTPPrefix(lower string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-func SSHRepo(repo string) string {
-	match := httpsRepo.FindStringSubmatch(repo)
-	if match == nil {
-		return repo
-	}
-	return "git@" + match[1] + ":" + strings.TrimSuffix(strings.TrimRight(match[2], "/"), ".git") + ".git"
 }
 
 func CheckBranch(name string) error {
@@ -270,7 +228,7 @@ func (fw *follower) remoteHead(ctx context.Context, f Follow) (followTarget, err
 	if f.Tag != "" {
 		return fw.newestTag(ctx, f)
 	}
-	out, err := fw.git(ctx, f, "ls-remote", "--", f.Repo, "refs/heads/"+f.Branch)
+	out, err := fw.git(ctx, f, "ls-remote", "--", HTTPSRepo(f.Repo), "refs/heads/"+f.Branch)
 	if err != nil {
 		return followTarget{}, err
 	}
@@ -282,7 +240,7 @@ func (fw *follower) remoteHead(ctx context.Context, f Follow) (followTarget, err
 }
 
 func (fw *follower) newestTag(ctx context.Context, f Follow) (followTarget, error) {
-	out, err := fw.git(ctx, f, "ls-remote", "--tags", "--", f.Repo)
+	out, err := fw.git(ctx, f, "ls-remote", "--tags", "--", HTTPSRepo(f.Repo))
 	if err != nil {
 		return followTarget{}, err
 	}
@@ -375,9 +333,6 @@ func (fw *follower) look(ctx context.Context, f Follow) Follow {
 	if f.Problem == cannotRead {
 		f = fw.over(ctx, f)
 	}
-	if f.Tag != "" && target.commit == f.Commit && protocol.TagIsNewer(f.Tag, target.tag, f.Version) {
-		f.Version = target.tag
-	}
 	if f.reached(target) {
 		f.Waiting = Waiting{}
 		if f.Problem == imageMissing(f.App) {
@@ -438,7 +393,7 @@ func (fw *follower) bring(ctx context.Context, f Follow, target followTarget, no
 		return f, Result{}, nil
 	}
 	start := fw.apps.newStart(f.App)
-	start.SourceFile, start.Message, start.Manifest, start.Folder = source.archive, source.message, f.Manifest, cmp.Or(f.Path, ".")
+	start.SourceFile, start.Message, start.Manifest, start.Folder, start.Tag = source.archive, source.message, f.Manifest, cmp.Or(f.Path, "."), target.tag
 	start.Source, start.Tree, start.NoBackup = "follow", source.tree, noBackup
 	if err == nil {
 		if waiting := fw.missingImage(ctx, f, start, source.commit); waiting.Image != "" {
@@ -472,6 +427,7 @@ type fetched struct {
 	archive string
 	message string
 	commit  string
+	tag     string
 	tree    string
 }
 
@@ -479,9 +435,9 @@ var errSameTree = errors.New("the commit does not change the app's folder")
 
 func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, work string) (fetched, error) {
 	clone := filepath.Join(work, "src")
-	source := fetched{folder: filepath.Join(clone, f.Path), archive: filepath.Join(work, "source.tar.gz")}
-	_, err := fw.git(ctx, f, "clone", "--quiet", "--depth=1", "--single-branch", "--branch="+cmp.Or(target.tag, f.Branch), "--", f.Repo, clone)
-	if err != nil {
+	source := fetched{folder: filepath.Join(clone, f.Path), archive: filepath.Join(work, "source.tar.gz"), tag: target.tag}
+	var err error
+	if err = fw.clone(ctx, f, target, clone); err != nil {
 		return source, err
 	}
 	if source.commit, err = fw.git(ctx, f, "-C", clone, "rev-parse", "HEAD"); err != nil {
@@ -493,7 +449,7 @@ func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, wo
 	if err != nil {
 		return source, err
 	}
-	if source.tree != "" && source.tree == f.Tree {
+	if f.Tag == "" && source.tree != "" && source.tree == f.Tree {
 		return source, errSameTree
 	}
 	if source.message, err = fw.git(ctx, f, "-C", clone, "log", "-1", "--format=%s"); err != nil {
@@ -501,6 +457,19 @@ func (fw *follower) fetch(ctx context.Context, f Follow, target followTarget, wo
 	}
 	_, err = fw.git(ctx, f, "-C", source.folder, "archive", "--format=tar.gz", "--output="+source.archive, "HEAD")
 	return source, err
+}
+
+func (fw *follower) clone(ctx context.Context, f Follow, target followTarget, clone string) error {
+	branch := cmp.Or(target.tag, f.Branch)
+	_, err := fw.git(ctx, f, "clone", "--quiet", "--depth=1", "--single-branch", "--branch="+branch, "--", HTTPSRepo(f.Repo), clone)
+	if err == nil || !strings.Contains(err.Error(), "shallow") {
+		return err
+	}
+	if err := os.RemoveAll(clone); err != nil {
+		return err
+	}
+	_, err = fw.git(ctx, f, "clone", "--quiet", "--single-branch", "--branch="+branch, "--", HTTPSRepo(f.Repo), clone)
+	return err
 }
 
 func (fw *follower) missingImage(ctx context.Context, f Follow, start protocol.DeployStart, commit string) Waiting {
@@ -523,13 +492,14 @@ func (a *apps) commitImages(ctx context.Context, start protocol.DeployStart, com
 	if err != nil {
 		return nil
 	}
-	if from.manifest.Build == protocol.BuildImage && from.manifest.Image != from.manifest.ImageOf("") {
-		return []string{from.manifest.ImageOf(commit)}
+	kind := from.manifest.Kind()
+	if kind == protocol.BuildImage && from.manifest.ImageRef() != from.manifest.ImageOf("", "") {
+		return []string{from.manifest.ImageOf(commit, start.Tag)}
 	}
-	if from.manifest.Build != protocol.BuildCompose || checkBuildFile(from.src, from.manifest.BuildFile) != nil {
+	if kind != protocol.BuildCompose || checkBuildFile(from.src, from.manifest.From.Value) != nil {
 		return nil
 	}
-	from.file = filepath.Join(from.src, from.manifest.BuildFile)
+	from.file = filepath.Join(from.src, from.manifest.From.Value)
 	from.folder = filepath.Dir(from.file)
 	_, filled, err := a.readComposeConfig(ctx, from)
 	if err != nil {
@@ -541,7 +511,10 @@ func (a *apps) commitImages(ctx context.Context, start protocol.DeployStart, com
 	for _, name := range sortedKeys(services) {
 		service, _ := services[name].(map[string]any)
 		image, _ := service["image"].(string)
-		if service["build"] == nil && strings.Contains(image, commit) {
+		if service["build"] != nil {
+			continue
+		}
+		if strings.Contains(image, commit) || start.Tag != "" && strings.Contains(image, start.Tag) {
 			images = append(images, image)
 		}
 	}
@@ -583,11 +556,16 @@ func whyFailed(app string, result Result, err error) error {
 func (fw *follower) git(ctx context.Context, f Follow, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	ssh := "ssh -i " + shellQuote(fw.apps.deployKey(f.App)) +
-		" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new" +
-		" -o UserKnownHostsFile=" + shellQuote(fw.apps.knownHosts(f.App))
 	command := exec.CommandContext(ctx, "git", args...)
-	command.Env = append(os.Environ(), "GIT_SSH_COMMAND="+ssh, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+cmp.Or(fw.gitProtocol, "ssh"))
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+cmp.Or(fw.gitProtocol, "https"))
+	if fw.gitProtocol == "" {
+		token, err := fw.apps.gitToken(RepoHost(f.Repo))
+		if err != nil {
+			return "", err
+		}
+		env = append(env, gitAuthEnv(f.Repo, token)...)
+	}
+	command.Env = env
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	out, err := command.Output()
@@ -598,10 +576,6 @@ func (fw *follower) git(ctx context.Context, f Follow, args ...string) (string, 
 		return "", fmt.Errorf("git: %s", strings.Join(strings.Fields(cmp.Or(stderr.String(), err.Error())), " "))
 	}
 	return strings.TrimSpace(string(out)), nil
-}
-
-func shellQuote(word string) string {
-	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }
 
 func short(commit string) string { return commit[:min(len(commit), 7)] }

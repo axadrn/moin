@@ -3,6 +3,46 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v2.1.0
+
+January 1, 2027
+
+**In short:** One `from:` line in `moin.yml` says how your app builds, private repos deploy with read-only git host tokens, `${MOIN_TAG}` deploys images named by release tags, and `moin stats` streams live resource usage.
+
+### New
+- **One `from:` source line in `moin.yml`**: Write `from: railpack`, or a block with one of `dockerfile:`, `image:`, or `compose:`. This replaces `build`, `build_file`, and the flat `image` field. [Which build](/docs/deploy#which-build)
+- **Images named by release tags**: Write `${MOIN_TAG}` in `from.image` or `compose.yml` with `follow: tag: v*`. The server waits for the image named after the tag that triggered the deploy, the same way `${MOIN_COMMIT}` works. [Images from your CI](/docs/deploy#image-from-your-ci)
+- **Git host tokens**: Save one read-only token per git host per server with `moin git add <host> --server <server>`, list hosts with `moin git`, and remove one with `moin git rm <host> --server <server>`. Public repos need none, and private repos clone over HTTPS. Enter `username:token` when your host needs another username than `x-access-token`. [Auto-deploy](/docs/deploy#auto-deploy)
+- **Live `moin stats`**: Replaces `moin top`. Streams CPU, load, memory, disk, and per-app usage live without clearing the screen, with small CPU curves, `--json` for one snapshot, and app disk refreshed every 5 minutes. The TUI and `moin web` read the same snapshot. [CLI](/docs/cli)
+
+### Changed
+- **`moin init` writes in the current folder**: Normal init no longer takes `--dir`.
+- **Catalog apps get their own folder**: `moin init --catalog <name>` creates `<name>/` and prints the commit hint for that folder. `--dir <folder>` picks another folder and works only with `--catalog`; `.` means here. (#436)
+- **`follow:` polls faster**: The server looks for new commits and tags every 5 seconds instead of 15.
+- **Any image tag is allowed**: The server pulls the named image on deploy and records its digest. It never checks the registry for a new image under the same tag.
+- **TUI and `moin web` follow the new model**: They show git host tokens, `from:` sources, `MOIN_TAG`, and live stats.
+- **Git token changes in audit history**: `moin git add`, `moin git rm`, and `deploy --tag` are recorded in `moin history`.
+- **Git follow reads HTTPS only**: HTTPS and SSH repo URLs in `moin.yml` are read over HTTPS, keeping `.git` in the path. Repos compare the same regardless of host case and `.git` suffix.
+
+### Fixed
+- **`follow:` works with git servers without shallow clones**: The server falls back to a full clone when the host does not support shallow HTTP.
+- **`moin stats` recovers from dropped SSH streams**: It reconnects and keeps showing the last values.
+- **Catalog commit hints work inside another Git repository**: `moin init --catalog` prints a `cd <folder>` hint when the app has its own folder.
+
+### Removed
+- **`build`, `build_file`, and flat `image` in `moin.yml`**: Use `from:` instead.
+- **Per-app SSH deploy keys for `follow:`**: Use read-only git host tokens with `moin git`.
+- **`moin top` and `--watch`**: Use `moin stats`, which streams live by default.
+- **`moin init --dir` without `--catalog`**: Normal `moin init` writes the current folder.
+
+### Upgrade
+1. Run `moin update` on your computer and every server.
+2. Change every `moin.yml` to `from:`: `build: railpack` becomes `from: railpack`; `build: dockerfile` with `build_file: X` becomes `from:` with `dockerfile: X`; `build: compose` with `build_file: X` becomes `from:` with `compose: X`; `build: image` with `image: X` becomes `from:` with `image: X`. Keep `volumes` as it is, except with `from: compose` where volumes live in `compose.yml`.
+3. For each private followed repo, run `moin git add <host> --server <server>` with a read-only token. Remove the old moin deploy keys (titled `moin on <server>`) from your Git host's repository settings; the server also stops using them.
+4. For images your CI names after a release tag, write `${MOIN_TAG}` in the image name and use `follow: tag: v*`.
+5. Use `moin stats` instead of `moin top`; `--watch` is gone because live is the default.
+6. Commit the updated `moin.yml`, then run `moin app deploy` once per app.
+
 ## v2.0.0
 
 December 29, 2026

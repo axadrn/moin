@@ -38,6 +38,7 @@ type Config struct {
 	Mounts       []string            `yaml:"mounts,omitempty"`
 	ServerAccess bool                `yaml:"server_access,omitempty"`
 	Security     *SecurityConfig     `yaml:"security,omitempty"`
+	Git          map[string]string   `yaml:"git,omitempty"`
 }
 
 type Cloud struct {

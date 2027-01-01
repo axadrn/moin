@@ -107,8 +107,8 @@ func multiServiceSwapBlocker(prevDir, nextDir string, prevConfig, nextConfig map
 	if !sameDeployEnv(prevDir, nextDir) {
 		return ".env changed with multiple services"
 	}
-	if usesCommit(nextConfig, main) {
-		return "another service uses " + protocol.CommitVar
+	if usesDeployVar(nextConfig, main) {
+		return "another service uses " + protocol.CommitVar + " or " + protocol.TagVar
 	}
 	for _, key := range []string{"volumes", "configs", "secrets"} {
 		if !reflect.DeepEqual(prevConfig[key], nextConfig[key]) {
@@ -128,10 +128,12 @@ func sameDeployEnv(prevDir, nextDir string) bool {
 	}
 	delete(prev, protocol.CommitVar)
 	delete(next, protocol.CommitVar)
+	delete(prev, protocol.TagVar)
+	delete(next, protocol.TagVar)
 	return maps.Equal(prev, next)
 }
 
-func usesCommit(config map[string]any, except string) bool {
+func usesDeployVar(config map[string]any, except string) bool {
 	services, _ := config["services"].(map[string]any)
 	used := false
 	for name, service := range services {
@@ -139,7 +141,8 @@ func usesCommit(config map[string]any, except string) bool {
 			continue
 		}
 		walkStrings(service, func(text string) {
-			used = used || slices.Contains(neededVariables(text), protocol.CommitVar)
+			names := neededVariables(text)
+			used = used || slices.Contains(names, protocol.CommitVar) || slices.Contains(names, protocol.TagVar)
 		})
 	}
 	return used

@@ -72,7 +72,7 @@ volumes:
   - ./data:/app/data
 ```
 
-Left is the folder on your server, right is the folder in the container. Keep that folder out of Git. With `build: compose`, the line goes into the service in `compose.yml`.
+Left is the folder on your server, right is the folder in the container. Keep that folder out of Git. With `from:` and `compose:`, the line goes into the service in `compose.yml`.
 
 | Kind | Looks like | On your server |
 | --- | --- | --- |

@@ -687,7 +687,7 @@ templ ServerSubTabBody(p ServerPaneProps) {
 	} else {
 		switch tab {
 			case "top":
-				@components.Card(components.CardProps{Title: "Server resources", Action: cardActionsWithDocs(contextDocsURL("servers", "top"), runButton("Watch live", []string{"top", "--watch", "--server", p.Server.Name}))}) {
+				@components.Card(components.CardProps{Title: "Server resources", Action: cardActionsWithDocs(contextDocsURL("servers", "top"), runButton("Live stats", []string{"stats", "--server", p.Server.Name}))}) {
 					@components.Values() {
 						@components.Value(components.ValueProps{Name: "CPU"}) {
 							<span class="moin-digits">{ human.Percent(p.Top.CPU) }</span>
@@ -833,6 +833,26 @@ templ ServerSubTabBody(p ServerPaneProps) {
 									}
 									@components.Cell() {
 										@confirmButton("Remove", components.Danger, removeRegistryConfirm(p.Server.Name, reg.Registry))
+									}
+								}
+							}
+						}
+					}
+				}
+				@components.Card(components.CardProps{Title: "Git hosts", Action: modalButton("Add git host", "", addGitHostModal(p.Server.Name))}) {
+					if len(p.Access.GitHosts) == 0 {
+						@components.Empty() {
+							No git host tokens. Public repos need none.
+						}
+					} else {
+						@components.Rows(components.RowsProps{Head: []string{"Host", "Action"}, HideHead: true}) {
+							for _, host := range p.Access.GitHosts {
+								@components.Row(components.RowProps{}) {
+									@components.Cell() {
+										{ host }
+									}
+									@components.Cell() {
+										@confirmButton("Remove", components.Danger, removeGitHostConfirm(p.Server.Name, host))
 									}
 								}
 							}
@@ -2242,6 +2262,31 @@ func addRegistryModal(server string) actionModal {
 	}
 }
 
+func addGitHostModal(server string) actionModal {
+	return actionModal{
+		Title:   "Add git host",
+		Note:    "Read private repos from this git host. You'll enter a read-only token next.",
+		Context: server,
+		Submit:  "Continue",
+		Command: []string{"git", "add"},
+		Fixed:   []string{"--server", server},
+		Fields: []modalField{
+			{Label: "Host", Value: "github.com", Required: true},
+		},
+	}
+}
+
+func removeGitHostConfirm(server, host string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove git host",
+		Note:   server + " stops reading private repos on " + host + ".",
+		Tier:   "simple",
+		Danger: true,
+		Submit: "Remove",
+		Args:   []string{"git", "rm", host, "--server", server},
+	}
+}
+
 func execModal(server, app string) actionModal {
 	return actionModal{
 		Title:   "Run command",
@@ -2605,7 +2650,7 @@ var appSubTabsList = []subTabItem{
 
 var serverSubTabsList = []subTabItem{
 	{id: "overview", label: "Overview"},
-	{id: "top", label: "Top"},
+	{id: "top", label: "Stats"},
 	{id: "history", label: "History"},
 	{id: "access", label: "Access"},
 	{id: "settings", label: "Settings"},

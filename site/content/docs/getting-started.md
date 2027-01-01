@@ -44,7 +44,7 @@ git add moin.yml && git commit -m "add moin.yml"
 ```yaml
 app: my-app
 server: my-server
-build: railpack          # or dockerfile, compose, image
+from: railpack           # or a block with dockerfile, image, compose
 volumes:
   - ./data:/app/data     # this folder survives every deploy
 domains:
@@ -57,7 +57,7 @@ follow: off              # or deploy on every git push
 
 Not sure what to pick, or do you need a database? See [Which build](/docs/deploy#which-build).
 
-No app at hand? `moin init --catalog umami` writes the files for a ready one. See [Catalog](/docs/catalog).
+No app at hand? `moin init --catalog umami` writes the folder and files for a ready one. See [Catalog](/docs/catalog).
 
 Does your app run on Coolify, Dokploy, Kamal, CapRover, or Dokku today? See [Switch to moin](/docs/switch).
 

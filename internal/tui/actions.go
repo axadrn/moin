@@ -293,7 +293,7 @@ func (m *model) serverActions() []detailAction {
 	}
 	switch m.serverTab {
 	case serverTopSubTab:
-		return []detailAction{action("Watch live", "top --watch", "top --watch", false)}
+		return []detailAction{action("Live stats", "stats", "stats", false)}
 	case serverHistorySubTab:
 		return []detailAction{action("Full history", "history", "history", false)}
 	case serverAccessSubTab:
@@ -346,6 +346,10 @@ func (m *model) serverAccessActions() []detailAction {
 	for _, r := range access.Registries {
 		hint := cmp.Or(r.User, "registry rm")
 		actions = append(actions, confirmAction("Remove registry: "+r.Registry, hint, true, []string{"registry", "rm", r.Registry}, r.Registry))
+	}
+	actions = append(actions, action("Add git host", "git add", "git add", false))
+	for _, host := range access.GitHosts {
+		actions = append(actions, confirmAction("Remove git host: "+host, "git rm", true, []string{"git", "rm", host}, host))
 	}
 	return actions
 }

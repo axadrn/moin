@@ -36,13 +36,13 @@ moin catalog --json
 
 ## Scaffold and deploy
 
-A catalog app is a folder in one of your git repos, with a `compose.yml` and a `moin.yml`:
+A catalog app is a folder in one of your git repos, with a `compose.yml` and a `moin.yml`. Run it in your repo:
 
 ```bash
 moin init --catalog umami
 ```
 
-moin asks for the folder and the rest, writes both files, and prints one line per secret the app needs. Each line makes a random value and sends it to your server:
+It creates `umami/` with both files and prints one line per secret the app needs. Each line makes a random value and sends it to your server:
 
 ```bash
 openssl rand -hex 32 | moin env set APP_SECRET --app umami --server prod-1
@@ -51,7 +51,7 @@ git add umami && git commit -m "add umami"
 moin app deploy --app umami
 ```
 
-You can put all your apps into one repo this way. See [Many apps in one repo](/docs/deploy#many-apps-in-one-repo).
+`--dir <folder>` picks another folder, and `--dir .` uses the current one. You can put all your apps into one repo this way. See [Many apps in one repo](/docs/deploy#many-apps-in-one-repo).
 
 When you change the first domain of an app later, also change its address in `compose.yml` (`${APP_URL:-https://...}` and, where it is there, `${APP_DOMAIN:-...}`), so the links the app makes point to the new domain.
 

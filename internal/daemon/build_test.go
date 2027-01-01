@@ -77,19 +77,25 @@ func TestCheckRailpackVersionsStopsOnlyForAnOpenLanguage(t *testing.T) {
 	}
 }
 
-func TestWriteDeployEnvAddsTheCommit(t *testing.T) {
+func TestWriteDeployEnvAddsTheCommitAndTag(t *testing.T) {
 	dir := t.TempDir()
 	committed, out := filepath.Join(dir, "committed"), filepath.Join(dir, ".env")
 	if err := os.WriteFile(committed, []byte("A=1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for file, want := range map[string]string{committed: "A=1\nMOIN_COMMIT=abc\n", filepath.Join(dir, "none"): "MOIN_COMMIT=abc\n"} {
-		if err := writeDeployEnv(file, out, "abc"); err != nil {
+		if err := writeDeployEnv(file, out, "abc", ""); err != nil {
 			t.Fatal(err)
 		}
 		if body, _ := os.ReadFile(out); string(body) != want {
 			t.Errorf(".env = %q, want %q", body, want)
 		}
+	}
+	if err := writeDeployEnv(committed, out, "abc", "v1.2.0"); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := os.ReadFile(out); string(body) != "A=1\nMOIN_COMMIT=abc\nMOIN_TAG=v1.2.0\n" {
+		t.Errorf(".env with tag = %q", body)
 	}
 }
 
@@ -97,6 +103,9 @@ func TestSaveEnvKeepsTheCommitName(t *testing.T) {
 	a := newApps(t.TempDir())
 	if _, err := a.saveEnv("shop", func(env map[string]string) { env[protocol.CommitVar] = "x" }); err == nil {
 		t.Fatal("MOIN_COMMIT was set by hand")
+	}
+	if _, err := a.saveEnv("shop", func(env map[string]string) { env[protocol.TagVar] = "v1" }); err == nil {
+		t.Fatal("MOIN_TAG was set by hand")
 	}
 }
 

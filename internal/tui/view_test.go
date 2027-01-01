@@ -303,7 +303,7 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	m.serverTab = serverOverviewSubTab
 	assertHas("Servers Overview", labels(), []string{"Secure", "Disconnect cloud", "Add server"})
 	m.serverTab = serverTopSubTab
-	assertHas("Servers Top", labels(), []string{"Watch live"})
+	assertHas("Servers Top", labels(), []string{"Live stats"})
 	m.serverTab = serverHistorySubTab
 	assertHas("Servers History", labels(), []string{"Full history"})
 	m.serverTab = serverAccessSubTab
@@ -452,7 +452,7 @@ func TestSubTabSnapshots(t *testing.T) {
 		name string
 		want []string
 	}{
-		{serverOverviewSubTab, "Overview", []string{"prod-01", "Overview", "Top", "History", "Access", "Settings", "Tailscale", "Secure", "Disconnect cloud", "Add server"}},
+		{serverOverviewSubTab, "Overview", []string{"prod-01", "Overview", "Stats", "History", "Access", "Settings", "Tailscale", "Secure", "Disconnect cloud", "Add server"}},
 		{serverAccessSubTab, "Access", []string{"anna", "telegram", "ghcr.io", "Add key", "Remove key: anna"}},
 		{serverSettingsSubTab, "Settings", []string{"Destination", "backups-eu", "confirmed", "Set bucket", "Remove server"}},
 	} {

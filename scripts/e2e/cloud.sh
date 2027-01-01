@@ -209,7 +209,7 @@ cloud_pid=$!
 
 step "2. Provision app server and deploy $shop (Postgres + HTTPS)"
 cp -r "$repo/scripts/e2e/shop" "$work/$shop"
-moin init --app "$shop" --server prod --dir "$work/$shop" --yes >/dev/null
+(cd "$work/$shop" && moin init --app "$shop" --server prod --yes >/dev/null)
 git -C "$work/$shop" init -q
 git -C "$work/$shop" add .
 git -C "$work/$shop" -c user.name=ada -c user.email=ada@example.com commit -qm v1

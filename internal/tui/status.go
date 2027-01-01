@@ -12,7 +12,7 @@ import (
 const (
 	refreshEvery = 5 * time.Second
 	factsEvery   = 30 * time.Second
-	topEvery     = 4 * time.Second
+	topEvery     = time.Second
 	askTimeout   = 15 * time.Second
 	spinEvery    = 120 * time.Millisecond
 )

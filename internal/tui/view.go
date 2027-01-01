@@ -1191,6 +1191,7 @@ func (m *model) serverAccessFacts() []string {
 		fact("Keys", joinOrMuted(keyNames, "none")),
 		fact("Alerts", joinOrMuted(entry.value.Alerts, "none")),
 		fact("Registries", joinOrMuted(regNames, "public only")),
+		fact("Git hosts", joinOrMuted(entry.value.GitHosts, "public repos only")),
 		fact("Networks", joinOrMuted(netNames, "not shared")),
 		fact("", terminal.Muted.Render("Edit networks in "+build.Name+".yml and deploy.")),
 	}

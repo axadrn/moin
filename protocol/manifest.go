@@ -29,15 +29,15 @@ const (
 var Builds = []string{BuildRailpack, BuildDockerfile, BuildCompose, BuildImage}
 
 const CommitVar = "MOIN_COMMIT"
+const TagVar = "MOIN_TAG"
 
 const commitPlace = "${" + CommitVar + "}"
+const tagPlace = "${" + TagVar + "}"
 
 type Manifest struct {
 	App            string              `yaml:"app" json:"app"`
 	Server         string              `yaml:"server" json:"server"`
-	Build          string              `yaml:"build" json:"build"`
-	BuildFile      string              `yaml:"build_file,omitempty" json:"build_file,omitempty"`
-	Image          string              `yaml:"image,omitempty" json:"image,omitempty"`
+	From           Source              `yaml:"from" json:"from"`
 	Volumes        Volumes             `yaml:"volumes,omitempty" json:"volumes,omitzero"`
 	Domains        []string            `yaml:"domains" json:"domains"`
 	ServiceDomains map[string][]string `yaml:"service_domains,omitempty" json:"service_domains,omitempty"`
@@ -47,6 +47,59 @@ type Manifest struct {
 	Files          *bool               `yaml:"files,omitempty" json:"files,omitempty"`
 	Follow         *ManifestFollow     `yaml:"follow" json:"follow"`
 }
+
+type Source struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value,omitempty"`
+}
+
+func (s Source) MarshalYAML() (any, error) {
+	if s.Kind == BuildRailpack {
+		return s.Kind, nil
+	}
+	return map[string]string{s.Kind: s.Value}, nil
+}
+
+func (s *Source) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode {
+		if node.Value != BuildRailpack {
+			return fmt.Errorf("from: %q is not one of railpack, dockerfile, image, compose: write from: railpack, or a block", node.Value)
+		}
+		*s = Source{Kind: BuildRailpack}
+		return nil
+	}
+	if node.Kind != yaml.MappingNode || len(node.Content) != 2 {
+		return errors.New("from: write railpack, or one of dockerfile, image or compose")
+	}
+	kind := node.Content[0].Value
+	value := node.Content[1]
+	if !slices.Contains([]string{BuildDockerfile, BuildImage, BuildCompose}, kind) {
+		return fmt.Errorf("from: %s is not one of railpack, dockerfile, image or compose", kind)
+	}
+	if value.Kind != yaml.ScalarNode || strings.TrimSpace(value.Value) == "" {
+		return fmt.Errorf("from: %s needs a value, like %s: %s", kind, kind, map[string]string{BuildDockerfile: "Dockerfile", BuildImage: "ghcr.io/you/shop:${" + CommitVar + "}", BuildCompose: "compose.yml"}[kind])
+	}
+	*s = Source{Kind: kind, Value: value.Value}
+	return nil
+}
+
+func (m Manifest) Kind() string { return m.From.Kind }
+
+func (m Manifest) SourceFile() string {
+	if m.From.Kind == BuildDockerfile || m.From.Kind == BuildCompose {
+		return m.From.Value
+	}
+	return ""
+}
+
+func (m Manifest) ImageRef() string {
+	if m.From.Kind == BuildImage {
+		return m.From.Value
+	}
+	return ""
+}
+
+func (m Manifest) ImageUsesTag() bool { return strings.Contains(m.ImageRef(), tagPlace) }
 
 type Volumes []string
 
@@ -146,8 +199,8 @@ func unquoteOff(mapping *yaml.Node) {
 func normalizeAndValidateManifest(m Manifest) (Manifest, error) {
 	m.App = strings.TrimSpace(m.App)
 	m.Server = strings.TrimSpace(m.Server)
-	m.Build = strings.ToLower(strings.TrimSpace(m.Build))
-	m.Image = strings.TrimSpace(m.Image)
+	m.From.Kind = strings.ToLower(strings.TrimSpace(m.From.Kind))
+	m.From.Value = strings.TrimSpace(m.From.Value)
 	m.Backups = strings.ToLower(strings.TrimSpace(m.Backups))
 	m.Keep = strings.ToLower(strings.TrimSpace(m.Keep))
 	if err := checkManifestComplete(m); err != nil {
@@ -178,11 +231,8 @@ func checkManifestComplete(m Manifest) error {
 	}{
 		{m.App == "", "app", "app: shop"},
 		{m.Server == "", "server", "server: prod-1"},
-		{m.Build == "", "build", "build: railpack, dockerfile, compose or image"},
-		{m.Build == BuildDockerfile && m.BuildFile == "", "build_file", "build_file: Dockerfile"},
-		{m.Build == BuildCompose && m.BuildFile == "", "build_file", "build_file: compose.yml"},
-		{m.Build == BuildImage && m.Image == "", "image", "image: ghcr.io/you/shop:${" + CommitVar + "}"},
-		{m.Build != BuildCompose && m.Volumes == nil, "volumes", "volumes: [./data:/app/data], or volumes: [] to keep nothing"},
+		{m.Kind() == "", "from", "from: railpack, or from: with dockerfile: Dockerfile, image: ghcr.io/you/shop:${" + CommitVar + "}, or compose: compose.yml"},
+		{m.Kind() != BuildCompose && m.Volumes == nil, "volumes", "volumes: [./data:/app/data], or volumes: [] to keep nothing"},
 		{m.Domains == nil, "domains", "domains: [shop.example.com], or domains: [] for a link without a domain"},
 		{m.Backups == "", "backups", "backups: hourly, daily, 15m or off"},
 		{backedUp && m.Keep == "", "keep", "keep: 7d"},
@@ -197,28 +247,31 @@ func checkManifestComplete(m Manifest) error {
 }
 
 func cleanManifestBuild(m *Manifest) error {
-	if !slices.Contains(Builds, m.Build) {
-		return fmt.Errorf("build: %q is not one of %s", m.Build, strings.Join(Builds, ", "))
+	if !slices.Contains(Builds, m.From.Kind) {
+		return fmt.Errorf("from: %q is not one of railpack, dockerfile, image, compose", m.From.Kind)
 	}
-	if m.Image != "" && m.Build != BuildImage {
-		return fmt.Errorf("image: does not go with build: %s. Use build: image, or remove the line", m.Build)
-	}
-	if m.Build == BuildImage {
-		if err := CheckImage(m.Image); err != nil {
-			return fmt.Errorf("image: %w", err)
+	switch m.From.Kind {
+	case BuildRailpack:
+		if m.From.Value != "" {
+			return errors.New("from: railpack takes no value")
+		}
+	case BuildDockerfile:
+		cleaned, err := CleanSubpath(m.From.Value)
+		if err != nil {
+			return fmt.Errorf("from: dockerfile: %w", err)
+		}
+		m.From.Value = cleaned
+	case BuildCompose:
+		cleaned, err := CleanSubpath(m.From.Value)
+		if err != nil {
+			return fmt.Errorf("from: compose: %w", err)
+		}
+		m.From.Value = cleaned
+	case BuildImage:
+		if err := CheckImage(m.From.Value); err != nil {
+			return fmt.Errorf("from: image: %w", err)
 		}
 	}
-	if m.Build != BuildDockerfile && m.Build != BuildCompose {
-		if m.BuildFile != "" {
-			return fmt.Errorf("build_file: does not go with build: %s. Remove the line", m.Build)
-		}
-		return nil
-	}
-	cleaned, err := CleanSubpath(m.BuildFile)
-	if err != nil {
-		return fmt.Errorf("build_file: %w", err)
-	}
-	m.BuildFile = cleaned
 	return nil
 }
 
@@ -226,16 +279,17 @@ func CheckImage(image string) error {
 	if image == "" || strings.HasPrefix(image, "-") || strings.ContainsAny(image, " \t\r\n") {
 		return fmt.Errorf("%q is not an image, like ghcr.io/you/shop:%s", image, commitPlace)
 	}
-	if strings.Contains(strings.ReplaceAll(image, commitPlace, ""), "$") {
-		return fmt.Errorf("%q takes one variable, %s", image, commitPlace)
+	rest := strings.ReplaceAll(strings.ReplaceAll(image, commitPlace, ""), tagPlace, "")
+	if strings.Contains(rest, "$") {
+		return fmt.Errorf("%q takes only %s and %s as variables", image, commitPlace, tagPlace)
 	}
 	return nil
 }
 
 func cleanManifestVolumes(m *Manifest) error {
-	if m.Build == BuildCompose {
+	if m.Kind() == BuildCompose {
 		if m.Volumes != nil {
-			return errors.New("volumes: does not go with build: compose. Write them in the compose file")
+			return errors.New("volumes: does not go with compose:. Write them in the compose file")
 		}
 		return nil
 	}
@@ -292,8 +346,9 @@ func cleanVolume(raw string) (volume, target string, err error) {
 	return strings.Join(parts, ":"), target, nil
 }
 
-func (m Manifest) ImageOf(commit string) string {
-	return strings.ReplaceAll(m.Image, commitPlace, commit)
+func (m Manifest) ImageOf(commit, tag string) string {
+	image := strings.ReplaceAll(m.ImageRef(), commitPlace, commit)
+	return strings.ReplaceAll(image, tagPlace, tag)
 }
 
 func VolumeName(volume string) string {
@@ -331,8 +386,8 @@ func cleanManifestDomains(m *Manifest) error {
 		m.ServiceDomains = nil
 		return nil
 	}
-	if m.Build != BuildCompose {
-		return fmt.Errorf("service_domains: does not go with build: %s, which has one service. Use domains", m.Build)
+	if m.Kind() != BuildCompose {
+		return fmt.Errorf("service_domains: does not go with %s, which has one service. Use domains", m.Kind())
 	}
 	cleaned := make(map[string][]string, len(m.ServiceDomains))
 	for _, svc := range slices.Sorted(maps.Keys(m.ServiceDomains)) {
@@ -445,6 +500,9 @@ func cleanManifestNetworks(m *Manifest) error {
 
 func cleanManifestFollow(m *Manifest) error {
 	if m.Follow.Off() {
+		if m.ImageUsesTag() {
+			return errors.New("image: ${" + TagVar + "} needs follow: with a tag, like tag: v*")
+		}
 		return nil
 	}
 	f := *m.Follow
@@ -460,6 +518,9 @@ func cleanManifestFollow(m *Manifest) error {
 		return errors.New("follow: repo and branch must not contain whitespace")
 	}
 	if f.Tag == "" {
+		if m.ImageUsesTag() {
+			return errors.New("image: ${" + TagVar + "} needs follow: with a tag, like tag: v*")
+		}
 		return nil
 	}
 	if err := CheckTag(f.Tag); err != nil {
