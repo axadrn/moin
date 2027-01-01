@@ -911,7 +911,7 @@ push_tag "$(git rev-parse HEAD)" v1.10.3 >/dev/null || fail "the CI pushes the i
 eventually 120 "follow: off arrives with a push and stops following" "Follows nothing" moin follow --app "$git_app" --server prod
 eventually 60 "the app still answers" "Hostname:" get "$git_url/"
 expect "moin registry rm $registry --server prod" "prod is logged out of $registry" moin registry rm "$registry" --server prod --yes
-ssh second 'docker rm -f registry-tls registry' >/dev/null || fail "stop the registry on second"
+ssh second 'docker rm -f registry' >/dev/null || fail "stop the registry on second"
 cd "$work/$shop" || exit 1
 
 step "9. Alerts on the server itself, to a webhook on prod"
@@ -1062,7 +1062,6 @@ expect "clean up E2E_SECRET_TOKEN" "removes E2E_SECRET_TOKEN" moin env rm E2E_SE
 
 step "Monorepo subfolder follow only deploys when its folder changes"
 ssh prod 'command -v git >/dev/null || (apt-get update -qq && apt-get install -y -qq git >/dev/null)' || fail "ensure git is installed on prod"
-ssh prod 'rm -rf /root/e2e-mono.git && git init -q --bare /root/e2e-mono.git && git --git-dir=/root/e2e-mono.git symbolic-ref HEAD refs/heads/main' || fail "create bare monorepo on prod"
 mono=mono-$run
 mono_url=https://$mono.$(dashed "$prod_ip").sslip.io
 new_folder "$mono"
@@ -1120,7 +1119,7 @@ pass "apps/web commit triggered deploy ($deploys_before -> $deploys_after_web)"
 write_yml "$mono" && commit "stop following"
 expect "follow: off in a new commit stops it with a deploy by hand" "$mono v[0-9]+ is live" moin app deploy
 expect "$mono follows nothing" "Follows nothing" moin follow --app "$mono" --server prod
-ssh prod "sed -i '/e2e-mono-key/d' /root/.ssh/authorized_keys && rm -rf /root/e2e-mono.git" || fail "clean up monorepo on prod"
+ssh second 'docker rm -f registry-tls' >/dev/null || fail "stop Caddy on second"
 
 step "10. prod is gone: its backup on another server, with only your key"
 cd "$work/$shop" || exit 1
