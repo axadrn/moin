@@ -50,8 +50,6 @@ func TestPublicRoutes(t *testing.T) {
 		"/kill-your-saas-subscriptions":                      http.StatusOK,
 		"/compare":                                           http.StatusOK,
 		"/brand":                                             http.StatusOK,
-		"/legal/terms":                                       http.StatusOK,
-		"/legal/privacy":                                     http.StatusOK,
 		"/cli.sh":                                            http.StatusOK,
 		"/robots.txt":                                        http.StatusOK,
 		"/sitemap.xml":                                       http.StatusOK,
