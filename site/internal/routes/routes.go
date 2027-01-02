@@ -57,7 +57,6 @@ func New(cfg *config.Config) (http.Handler, error) {
 	mux.HandleFunc("GET /compare", handler.CompareIndex)
 	mux.HandleFunc("GET /compare/{name}", handler.Compare)
 	mux.HandleFunc("GET /brand", handler.Brand)
-	mux.HandleFunc("GET /legal/{page}", handler.Legal(texts))
 	mux.HandleFunc("GET /cli.sh", handler.CLIScript(cfg.AppURL))
 	mux.HandleFunc("/", handler.NotFound)
 

@@ -16,5 +16,3 @@ Every docs page is also available as Markdown: add `.md` to its URL. The list of
 - [Catalog](/catalog): 51 open-source apps by category (Umami, n8n, Nextcloud, Vaultwarden, and more), written into your repo with `moin init --catalog <name>`
 - [Roadmap](/roadmap): Now and later
 - [Changelog](/changelog): Release notes (RSS at `/changelog.xml`)
-- [Privacy](/legal/privacy): Privacy policy
-- [Terms](/legal/terms): Terms of service
