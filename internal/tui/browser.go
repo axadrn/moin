@@ -46,8 +46,6 @@ func (m *model) contextDocsURL() string {
 		return docsurl.URL("backups")
 	case catalogTab:
 		return docsurl.URL("catalog")
-	case cloudTab:
-		return docsurl.URL("cloud")
 	default:
 		return docsurl.URL("")
 	}

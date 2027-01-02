@@ -26,7 +26,7 @@ import (
 var flagForce = Flag{"force", "", "forget even if apps still run or the server is unreachable"}
 
 var serverThing = Thing{Name: "server", Does: "Manage your servers", Actions: []Action{
-	{Reads: true, Does: "List your servers and their " + cloudName + " status", Flags: []Flag{flagJSON}, Run: listServersCommand},
+	{Reads: true, Does: "List your servers and their status", Flags: []Flag{flagJSON}, Run: listServersCommand},
 	{Name: "add", Args: "<user@host>", Asks: []Ask{{"Which server, as user@host?", ""}}, Does: "Add a server over SSH and set up " + build.Name, Flags: []Flag{
 		{"name", "<name>", "name for a new server, like web-1 (asked if omitted)"},
 		flagYes,
@@ -252,18 +252,14 @@ func listServersCommand(ctx context.Context, c *Call) error {
 			lines = append(lines, []string{terminal.Bold.Render(row.server), badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", terminal.Muted.Render(row.err.Error())})
 			continue
 		}
-		cloud := terminal.Warning.Render(daemon.NoCloud)
-		if row.status.Cloud {
-			cloud = cloudName
-		}
 		runs := build.Name + " " + row.status.Version
 		if build.NewerVersion(latest, row.status.Version) {
 			runs = terminal.Muted.Render(runs + " · outdated")
 			outdated = append(outdated, outdatedLine(stdout, row.server, latest))
 		}
-		lines = append(lines, []string{terminal.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), cloud})
+		lines = append(lines, []string{terminal.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps))})
 	}
-	table(stdout, []string{"SERVER", "RUNS", "APPS", "CLOUD"}, lines)
+	table(stdout, []string{"SERVER", "RUNS", "APPS"}, lines)
 	if len(outdated) > 0 {
 		fmt.Fprintln(stdout)
 		fmt.Fprintln(stdout, strings.Join(outdated, "\n"))

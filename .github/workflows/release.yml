@@ -20,44 +20,40 @@ jobs:
   build:
     needs: [test]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
     outputs:
-      image: ${{ steps.tags.outputs.image }}
-      digest: ${{ steps.build.outputs.digest }}
+      version: ${{ steps.tags.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Tags
         id: tags
         run: |
-          image=ghcr.io/axadrn/moin
           if [ "${GITHUB_REF_TYPE}" = tag ]; then
             echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-            echo "image=${image}:${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-            echo "tags=${image}:candidate-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           else
             echo "version=main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-            echo "image=${image}:main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-            echo "tags=${image}:main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
-        id: build
+      - name: Build release binaries
+        env:
+          VERSION: ${{ steps.tags.outputs.version }}
+        run: |
+          mkdir -p downloads
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os="${target%/*}" arch="${target#*/}"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X github.com/axadrn/moin/internal/build.Version=$VERSION" \
+              -o "downloads/moin-$os-$arch" ./cmd/moin || exit 1
+          done
+          (cd downloads && sha256sum moin-* > SHA256SUMS)
+      - name: Upload release binaries
+        uses: actions/upload-artifact@b4b15b8c1c4624b2067343a8f5922a607d88d7b3
         with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          build-args: VERSION=${{ steps.tags.outputs.version }}
-          tags: ${{ steps.tags.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          name: release-binaries
+          path: downloads/*
+          if-no-files-found: error
 
   release:
     needs: build
@@ -66,18 +62,15 @@ jobs:
     environment: release
     permissions:
       contents: write
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+      - name: Download release binaries
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Sign the binaries and the image
+          name: release-binaries
+          path: downloads
+      - name: Sign the binaries
         env:
-          IMAGE: ${{ needs.build.outputs.image }}
-          DIGEST: ${{ needs.build.outputs.digest }}
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           if [ -z "$RELEASE_SIGNING_KEY" ]; then
@@ -89,17 +82,12 @@ jobs:
             echo "RELEASE_SIGNING_KEY is not the signing key in internal/build/release.go (the spare stays offline)" >&2
             exit 1
           fi
-          docker create --name box "ghcr.io/axadrn/moin@$DIGEST" >/dev/null
-          docker cp box:/app/downloads downloads
-          printf '%s  %s\n' "${DIGEST#sha256:}" "$IMAGE" >> downloads/SHA256SUMS
           printf '%s\n' "$RELEASE_SIGNING_KEY" | openssl pkeyutl -sign -rawin -inkey /dev/stdin -in downloads/SHA256SUMS -out downloads/SHA256SUMS.sig
           printf '%s\n' "$RELEASE_SIGNING_KEY" | sh scripts/sshsig.sh downloads/SHA256SUMS > downloads/SHA256SUMS.sshsig
       - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
-          IMAGE: ${{ needs.build.outputs.image }}
-          DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           awk -v tag="## $TAG" '$0 == tag { on = 1; next } on && /^## / { exit } on' site/content/changelog.md | sed -e '1,3d' -e 's#](/#](https://moin.run/#g' > notes.md
           if [ ! -s notes.md ]; then
@@ -112,5 +100,4 @@ jobs:
             gh release create "$TAG" --title "$TAG" --notes-file notes.md --draft
           fi
           gh release upload "$TAG" downloads/* --clobber
-          docker buildx imagetools create --tag "$IMAGE" --tag ghcr.io/axadrn/moin:stable --tag ghcr.io/axadrn/moin:latest "ghcr.io/axadrn/moin@$DIGEST"
           gh release edit "$TAG" --draft=false --latest

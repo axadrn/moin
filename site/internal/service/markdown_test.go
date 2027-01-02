@@ -58,7 +58,7 @@ func TestMarkdownTableUsesTableWrap(t *testing.T) {
 }
 
 func TestMarkdownTableStampsDataLabels(t *testing.T) {
-	src := []byte("| `moin command` | What & why | Who builds |\n| --- | --- | --- |\n| `moin app deploy` | Sends commit | Server |\n| `moin follow add` | Watches branch | CI |\n")
+	src := []byte("| `moin command` | What & why | Who builds |\n| --- | --- | --- |\n| `moin app deploy` | Sends commit | Server |\n| `moin app rollback` | Rolls back | Server |\n")
 	html, _, err := NewParser().ParseWithFrontmatter(src)
 	if err != nil {
 		t.Fatalf("ParseWithFrontmatter: %v", err)
@@ -68,9 +68,9 @@ func TestMarkdownTableStampsDataLabels(t *testing.T) {
 		`<td data-label="moin command"><code>moin app deploy</code></td>`,
 		`<td data-label="What &amp; why">Sends commit</td>`,
 		`<td data-label="Who builds">Server</td>`,
-		`<td data-label="moin command"><code>moin follow add</code></td>`,
-		`<td data-label="What &amp; why">Watches branch</td>`,
-		`<td data-label="Who builds">CI</td>`,
+		`<td data-label="moin command"><code>moin app rollback</code></td>`,
+		`<td data-label="What &amp; why">Rolls back</td>`,
+		`<td data-label="Who builds">Server</td>`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("markdown table missing %s:\n%s", want, got)

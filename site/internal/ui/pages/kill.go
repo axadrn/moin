@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/model"
@@ -23,10 +22,6 @@ type KillSwap struct {
 var killSeats = []string{"1", "5", "10", "25"}
 
 const killTeam = 5
-
-func killConnectCommand() string {
-	return build.Name + " cloud connect --server my-server"
-}
 
 func killSeatOptions() []components.Option {
 	options := make([]components.Option, 0, len(killSeats))
@@ -58,15 +53,10 @@ func killHasPlaceholder(command string) bool {
 }
 
 func killCommands(swaps []KillSwap) []string {
-	connect := killConnectCommand()
-	needsConnect := false
 	var commands []string
 	for _, s := range swaps {
 		if !s.Ticked {
 			continue
-		}
-		if s.App == "" && s.Command != connect {
-			needsConnect = true
 		}
 		if killHasPlaceholder(s.Command) {
 			continue
@@ -75,11 +65,7 @@ func killCommands(swaps []KillSwap) []string {
 			commands = append(commands, s.Command)
 		}
 	}
-	if !needsConnect {
-		return commands
-	}
-	commands = slices.DeleteFunc(commands, func(c string) bool { return c == connect })
-	return append([]string{connect}, commands...)
+	return commands
 }
 
 func killCopyAll(swaps []KillSwap) string {

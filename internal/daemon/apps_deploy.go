@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -185,17 +184,6 @@ type deployRun struct {
 	record      *recorder
 }
 
-func (a *apps) checkFollowStillActive(app string, expected Follow) error {
-	state, err := a.load(app)
-	if err != nil {
-		return err
-	}
-	if state.Stopped || !expected.sameTarget(state.Follow) || expected.Commit != state.Follow.Commit {
-		return errFollowStopped
-	}
-	return nil
-}
-
 func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
 	if err := protocol.CheckName(deploy.App); err != nil {
 		return protocol.Detected{}, err
@@ -214,11 +202,6 @@ func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.Deplo
 	defer unlock()
 	if b != nil && b.restoring(deploy.App) {
 		return protocol.Detected{}, fmt.Errorf("a restore of %s did not finish yet: wait for it to finish, then deploy again", deploy.App)
-	}
-	if expected, ok := expectedFollow(ctx); ok {
-		if err := a.checkFollowStillActive(deploy.App, expected); err != nil {
-			return protocol.Detected{}, err
-		}
 	}
 	deploy.Number = a.nextNumber(deploy.App)
 	defer func() {
@@ -339,11 +322,6 @@ func (a *apps) fetchSource(ctx context.Context, d *deployRun) error {
 	if err != nil {
 		return err
 	}
-	if expected, ok := expectedFollow(ctx); ok {
-		if err := checkSameFollow(d.start, from.manifest.Follow, expected, name); err != nil {
-			return err
-		}
-	}
 	d.config, d.detected, err = a.resolve(ctx, from)
 	if err != nil {
 		return err
@@ -368,19 +346,11 @@ func openSource(start protocol.DeployStart, dir, commit string) (appSource, stri
 	if manifest.Kind() == protocol.BuildCompose {
 		project = filepath.Dir(filepath.Join(src, manifest.From.Value))
 	}
-	err = writeDeployEnv(filepath.Join(project, ".env"), filepath.Join(dir, ".env"), commit, start.Tag)
-	return appSource{app: start.App, src: src, manifest: manifest, commit: commit, tag: start.Tag}, name, err
+	err = writeDeployEnv(filepath.Join(project, ".env"), filepath.Join(dir, ".env"), commit)
+	return appSource{app: start.App, src: src, manifest: manifest, commit: commit}, name, err
 }
 
-func checkSameFollow(start protocol.DeployStart, want *protocol.ManifestFollow, now Follow, name string) error {
-	next, err := manifestFollow(start, want)
-	if err != nil || next == nil || next.sameTarget(&now) {
-		return err
-	}
-	return fmt.Errorf("%s now follows %s of %s, but this server deploys it from %s of %s. To switch, run `%s app deploy` once in your folder", name, next.from(), next.Repo, now.from(), now.Repo, build.Name)
-}
-
-func writeDeployEnv(committed, deployEnv, commit, tag string) error {
+func writeDeployEnv(committed, deployEnv, commit string) error {
 	body, err := os.ReadFile(committed)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -389,9 +359,6 @@ func writeDeployEnv(committed, deployEnv, commit, tag string) error {
 		body = append(body, '\n')
 	}
 	body = append(body, protocol.CommitVar+"="+commit+"\n"...)
-	if tag != "" {
-		body = append(body, protocol.TagVar+"="+tag+"\n"...)
-	}
 	return writeWhole(deployEnv, body)
 }
 
@@ -558,7 +525,6 @@ func (a *apps) markDeployLive(d *deployRun, containers map[string][]string) erro
 		}
 		state.Domains = d.manifest.domains
 		state.Networks = d.networks
-		state.Follow = d.manifest.followFrom(state.Follow, d.record.Commit, d.start.Tree)
 		return nil
 	})
 }

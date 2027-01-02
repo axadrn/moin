@@ -52,7 +52,6 @@ domains:
 backups: hourly
 keep: 7d
 files: true
-follow: off              # or deploy on every git push
 ```
 
 Not sure what to pick, or do you need a database? See [Which build](/docs/deploy#which-build).
@@ -103,14 +102,6 @@ moin server secure --server my-server
 ```
 
 SSH moves into your private Tailscale network and a firewall closes every other port except 80 and 443. If the new way in does not work, port 22 opens again after 2 minutes. See [Close SSH](/docs/security#close-ssh).
-
-## 7. Optional: connect moin cloud
-
-A dead server cannot tell you that it died. [moin cloud](/docs/cloud) checks from outside every minute, and keeps a locked copy of your database backups:
-
-```bash
-moin cloud connect --server my-server
-```
 
 ## Troubleshooting
 

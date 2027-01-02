@@ -6,7 +6,7 @@ group: "Docs"
 order: 4
 ---
 
-Your app is [deployed](/docs/deploy). This is how you run it. Everything here also works in the TUI (`moin`) and in `moin web`.
+Your app is [deployed](/docs/deploy). This is how you run it. Everything here also works in the TUI (`moin`).
 
 ## Env vars
 
@@ -147,7 +147,7 @@ A stopped app stays stopped after a reboot. `rm` keeps the volumes and the backu
 ```
 
 - **Healthy** means the Docker `HEALTHCHECK` passes, or the port answers for 10 seconds.
-- **One deploy at a time.** Your server deploys one app after the other, by hand or by `follow`. The next one waits. Restarts and rollbacks do not wait.
+- **One deploy at a time.** Your server deploys one app after the other, by hand or from CI. The next one waits. Restarts and rollbacks do not wait.
 - **Both versions run for a moment.** So a migration must work with the old code too.
 - **Some changes restart in place:** shared networks, `ports`, `container_name`, and changes to a second service.
 - **A deploy only moves forward.** If your folder does not have the commit that runs live, moin stops, so old code or another app never replaces it. After a rebase on purpose, pass `--force`.

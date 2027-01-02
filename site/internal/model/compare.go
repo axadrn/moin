@@ -65,7 +65,7 @@ type Competitor struct {
 var CompareGroups = []string{"Security", "Your data", "Every day"}
 
 var CompareRows = []CompareRow{
-	{"Security", "Only you can command your server", yes("You, over SSH", "Your key, over SSH. "+build.Name+" cloud cannot.", "/docs/security#who-can-command-your-server")},
+	{"Security", "Only you can command your server", yes("You, over SSH", "Your key, over SSH. No dashboard holds one.", "/docs/security#who-can-command-your-server")},
 	{"Security", "Can close every public TCP port", yes("One command + tunnel", "SSH starts open. "+build.Name+" server secure closes public SSH with Tailscale, and a Cloudflare Tunnel closes 80 and 443.", "/docs/security#no-open-ports")},
 	{"Security", "The web proxy can't control Docker", yes("No Docker access", "The proxy reads route files read-only. It never touches the Docker socket.", "/docs/security#the-proxy")},
 	{"Security", "A break-in stays on one server", yes("That one server", "No dashboard. "+build.Name+" gives no server a key to another server.", "/docs/security#if-a-server-is-hacked")},
@@ -75,9 +75,9 @@ var CompareRows = []CompareRow{
 	{"Security", "Security advisories, last two years", plain("None", "None published.", "https://github.com/"+Repo+"/security/advisories")},
 	{"Your data", "Database backups", yes("6 databases + optional app files", "SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse found automatically, plus optional app files and volumes.", "/docs/backups#supported-engines")},
 	{"Your data", "Restored and checked every day", yes("Every day", "Boots a fresh database, restores the newest backup, and reads it to prove it works.", "/docs/backups")},
-	{"Your data", "A backup a hacked server can't delete", plain(fmt.Sprintf("Locked bucket, or %d GB in %s cloud", CloudBackupGB, build.Name), fmt.Sprintf("Lock your own bucket and %s checks the lock. Or %s cloud keeps %d GB of database backups locked for %d days so even root cannot erase them.", build.Name, build.Name, CloudBackupGB, CloudLockDays), "/docs/backups#lock-your-bucket")},
+	{"Your data", "A backup a hacked server can't delete", plain("Locked bucket", fmt.Sprintf("Lock your own bucket in Compliance mode and %s checks the lock, so even root cannot erase backups before the lock expires.", build.Name), "/docs/backups#lock-your-bucket")},
 	{"Every day", "Zero-downtime deploys", yes("Built in, with health checks", "Boots the new container, checks health before switching traffic, and leaves the old app untouched if it fails. Some changes, like shared networks or several services, restart briefly.", "/docs/apps#how-a-deploy-works")},
-	{"Every day", "Notices when a server is gone", yes(build.Name+" cloud (1-min checks)", "1-minute external checks alert you within minutes when your server or domain goes down.", "/docs/cloud")},
+	{"Every day", "Notices when something breaks", yes("Server-side alerts", "Telegram, Slack, Discord, email, or signed webhook alerts for failed backups, restore checks, crashes, full disks, and expiring certificates.", "/docs/alerts")},
 	{"Every day", "What you write", yes("One "+build.Name+".yml", "It says how your app is built: Railpack, a Dockerfile, compose.yml, or an image from your CI.", "/docs/deploy")},
 	{"Every day", "Where it builds", yes("On your server", "Code goes over SSH. No Docker on your computer, no image registry.", "/docs/deploy")},
 	{"Every day", "Several servers, no downtime", plain("One server per app", build.Name+" is built for one server. For many servers, look at uncloud or Kamal.", "")},

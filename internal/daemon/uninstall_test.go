@@ -117,29 +117,3 @@ esac
 		t.Fatalf("removeAppAndVolumes err = %v, want volume delete error", err)
 	}
 }
-
-func TestUninstallClearsFollow(t *testing.T) {
-	config := filepath.Join(t.TempDir(), "config.yml")
-	t.Setenv("MOIN_CONFIG", config)
-	if err := os.WriteFile(config, []byte("name: my-server\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	fakeFirewall(t)
-	dir := t.TempDir()
-	a := newApps(dir)
-	if err := writeState(a.appFile("shop"), App{
-		Follow: &Follow{Repo: "https://github.com/acme/shop", Branch: "main"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Uninstall(context.Background(), dir, false, func(string, ...any) {}); err != nil {
-		t.Fatalf("Uninstall = %v", err)
-	}
-	state, err := a.load("shop")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.Follow != nil {
-		t.Fatalf("state.Follow = %+v, want nil", state.Follow)
-	}
-}

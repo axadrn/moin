@@ -22,10 +22,20 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/netutil"
-	"github.com/axadrn/moin/internal/report"
 )
 
-type Destination = report.Alert
+type Destination struct {
+	Kind     string `yaml:"kind" json:"kind"`
+	URL      string `yaml:"url,omitempty" json:"url,omitempty"`
+	Token    string `yaml:"token,omitempty" json:"token,omitempty"`
+	ChatID   string `yaml:"chat_id,omitempty" json:"chat_id,omitempty"`
+	To       string `yaml:"to,omitempty" json:"to,omitempty"`
+	SMTP     string `yaml:"smtp,omitempty" json:"smtp,omitempty"`
+	User     string `yaml:"user,omitempty" json:"user,omitempty"`
+	Password string `yaml:"password,omitempty" json:"password,omitempty"`
+	From     string `yaml:"from,omitempty" json:"from,omitempty"`
+	Secret   string `yaml:"secret,omitempty" json:"secret,omitempty"`
+}
 
 type Message struct {
 	Event  string `json:"event"`

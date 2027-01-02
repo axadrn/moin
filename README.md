@@ -18,7 +18,6 @@ domains: [shop.example.com]
 backups: hourly
 keep: 7d
 files: true
-follow: off
 ```
 
 ```bash

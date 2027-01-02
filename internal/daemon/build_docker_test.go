@@ -31,7 +31,7 @@ func resolveFiles(t *testing.T, manifest protocol.Manifest, files, env map[strin
 	if _, err := a.saveEnv("shop", func(e map[string]string) { maps.Copy(e, env) }); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeDeployEnv(filepath.Join(src, ".env"), filepath.Join(a.deployDir("shop", 1), ".env"), testCommit, ""); err != nil {
+	if err := writeDeployEnv(filepath.Join(src, ".env"), filepath.Join(a.deployDir("shop", 1), ".env"), testCommit); err != nil {
 		t.Fatal(err)
 	}
 	config, detected, err := a.resolve(t.Context(), appSource{app: "shop", src: src, manifest: manifest, commit: testCommit})
@@ -187,37 +187,5 @@ func TestResolveImageTakesItsPort(t *testing.T) {
 	web := resolvedService(t, config, "web")
 	if web["image"] != manifest.ImageRef() || web["build"] != nil || detected.Port != 80 || detected.Image != manifest.ImageRef() {
 		t.Fatalf("web = %v, detected = %+v", web, detected)
-	}
-}
-
-func TestCommitImagesAreTheOnesTheDeployPulls(t *testing.T) {
-	manifest := "app: shop\nserver: prod\nfrom:\n  compose: compose.yml\ndomains: []\nbackups: off\nfollow: off\n"
-	tests := map[string]struct {
-		compose string
-		want    []string
-	}{
-		"env of the server and of the commit": {"services:\n  api:\n    image: ghcr.io/${OWNER}/api:$MOIN_COMMIT\n  db:\n    image: postgres:18\n  worker:\n    image: ${REGISTRY}/worker:${MOIN_COMMIT}\n", []string{"ghcr.io/you/api:" + testCommit, "ghcr.io/me/worker:" + testCommit}},
-		"a default in the name":               {"services:\n  web:\n    image: ${OTHER:-ghcr.io/you}/shop:${MOIN_COMMIT}\n", []string{"ghcr.io/you/shop:" + testCommit}},
-		"built on the server":                 {"services:\n  web:\n    build: .\n    image: shop:${MOIN_COMMIT}\n", nil},
-		"a variable nobody set":               {"services:\n  web:\n    image: ${MISSING}/shop:${MOIN_COMMIT}\n", nil},
-	}
-	for name, test := range tests {
-		t.Run(name, func(t *testing.T) {
-			a := newApps(filepath.Join(t.TempDir(), "apps"))
-			if _, err := a.saveEnv("shop", func(env map[string]string) { env["OWNER"] = "you" }); err != nil {
-				t.Fatal(err)
-			}
-			repo := newTestRepo(t)
-			repo.write("moin.yml", manifest)
-			repo.write("compose.yml", test.compose)
-			repo.write(".env", "REGISTRY=ghcr.io/me\n")
-			repo.commit("one")
-			archive := filepath.Join(t.TempDir(), "source.tar.gz")
-			repo.git("archive", "--format=tar.gz", "--output="+archive, "HEAD")
-			got := a.commitImages(t.Context(), protocol.DeployStart{App: "shop", SourceFile: archive}, testCommit)
-			if !slices.Equal(got, test.want) {
-				t.Fatalf("images = %v, want %v", got, test.want)
-			}
-		})
 	}
 }

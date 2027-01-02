@@ -1,15 +1,10 @@
 package cli
 
 import (
-	"bytes"
-	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -39,29 +34,6 @@ type databaseBackups struct {
 	Backups []storedBackup `json:"backups"`
 }
 
-func inCloud(ctx context.Context, server, from, app string, said io.Writer) []storedBackup {
-	session, err := loadCloudSession()
-	if err != nil {
-		return nil
-	}
-	var list []struct {
-		ID       string    `json:"id"`
-		Database string    `json:"database"`
-		MadeAt   time.Time `json:"made_at"`
-		Size     int64     `json:"size"`
-	}
-	query := url.Values{"server": {cmp.Or(from, server)}, "app": {app}}.Encode()
-	if _, err := session.call(ctx, http.MethodGet, "/api/cloud/backups?"+query, nil, &list); err != nil {
-		printError(said, err)
-		return nil
-	}
-	backups := []storedBackup{}
-	for _, backup := range list {
-		backups = append(backups, storedBackup{ID: backup.ID, Where: cloudName, At: backup.MadeAt, Size: backup.Size, Database: backup.Database})
-	}
-	return backups
-}
-
 func bucketBackups(databases []protocol.DatabaseBackup) []databaseBackups {
 	list := make([]databaseBackups, 0, len(databases))
 	for _, database := range databases {
@@ -81,14 +53,6 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 		return nil, err
 	}
 	list := bucketBackups(databases)
-	for _, backup := range inCloud(ctx, server, from, app, said) {
-		index := slices.IndexFunc(list, func(entry databaseBackups) bool { return entry.Database == backup.Database })
-		if index < 0 {
-			list = append(list, databaseBackups{DatabaseBackup: protocol.DatabaseBackup{Database: backup.Database}})
-			index = len(list) - 1
-		}
-		list[index].Backups = append(list[index].Backups, backup)
-	}
 	for _, entry := range list {
 		slices.SortStableFunc(entry.Backups, func(a, b storedBackup) int { return b.At.Compare(a.At) })
 	}
@@ -145,20 +109,10 @@ func resolveRestoreTarget(ctx context.Context, c *Call, server, app, database, f
 }
 
 func restoreQuestion(app string, chosen storedBackup) string {
-	if chosen.Where == cloudName {
-		return fmt.Sprintf("Put the data of %s back to the backup %s in %s, taken %s? The app stops for a moment.", app, chosen.ID, chosen.Where, human.Date(chosen.At))
-	}
 	return fmt.Sprintf("Put the data of %s back to %s? The app stops for a moment.", app, chosen.ID)
 }
 
 func runRestore(ctx context.Context, server, app, name, from, keyFile string, chosen storedBackup, stdin io.Reader) (daemon.Restored, error) {
-	if chosen.Where == cloudName {
-		key, err := yourKey(ctx, keyFile, stdin)
-		if err != nil {
-			return daemon.Restored{}, err
-		}
-		return restoreFromCloud(ctx, server, app, name, chosen, key)
-	}
 	var key *age.HybridIdentity
 	var err error
 	if keyFile != "" {
@@ -230,49 +184,6 @@ func restoreBackup(ctx context.Context, server, app, database, to, from string, 
 	return restored, err
 }
 
-func restoreFromCloud(ctx context.Context, server, app, database string, chosen storedBackup, key *age.HybridIdentity) (daemon.Restored, error) {
-	session, err := loadCloudSession()
-	if err != nil {
-		return daemon.Restored{}, err
-	}
-	var download struct {
-		URL string `json:"url"`
-	}
-	if _, err := session.call(ctx, http.MethodPost, "/api/cloud/backups/"+url.PathEscape(chosen.ID)+"/download", nil, &download); err != nil {
-		return daemon.Restored{}, err
-	}
-	body, err := json.Marshal(daemon.CloudRestore{App: app, Database: database, Backup: chosen.ID, URL: download.URL, Key: key.String()})
-	if err != nil {
-		return daemon.Restored{}, err
-	}
-	var restored daemon.Restored
-	err = sshJSON(ctx, server, []string{"cloud-restore", app}, bytes.NewReader(body), &restored)
-	return restored, err
-}
-
 func pickBackup(ctx context.Context, server, app, name, from, to string) (database string, chosen storedBackup) {
-	for _, backup := range inCloud(ctx, server, from, app, os.Stderr) {
-		if backup.ID == to && (name == "" || backup.Database == name) {
-			return backup.Database, backup
-		}
-	}
 	return name, storedBackup{ID: to, Where: inBucket}
-}
-
-func onServerCloudRestore(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newOnServerFlags("on-server cloud-restore", "on-server cloud-restore <app>")
-	app, err := onServerApp(flags, args)
-	if err != nil {
-		return err
-	}
-	var restore daemon.CloudRestore
-	if err := json.NewDecoder(io.LimitReader(stdin, 64<<10)).Decode(&restore); err != nil {
-		return fmt.Errorf("on-server cloud-restore reads the restore as JSON on stdin: %w", err)
-	}
-	if restore.App != "" && restore.App != app {
-		return fmt.Errorf("cloud-restore app %q does not match %q", app, restore.App)
-	}
-	restore.App = app
-	value, err := daemon.CloudRestoreOnServer(ctx, dir, restore, os.Stderr)
-	return respond(stdout, value, err)
 }

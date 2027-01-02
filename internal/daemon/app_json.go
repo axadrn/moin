@@ -19,7 +19,6 @@ type App struct {
 	Domains        []Domain            `json:"domains,omitempty"`
 	Networks       []Network           `json:"networks,omitempty"`
 	Password       *Password           `json:"password,omitempty"`
-	Follow         *Follow             `json:"follow,omitempty"`
 }
 
 func markPending(state *App, kind string) {

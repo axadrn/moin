@@ -2,13 +2,11 @@ package protocol
 
 import (
 	"bytes"
-	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,10 +27,8 @@ const (
 var Builds = []string{BuildRailpack, BuildDockerfile, BuildCompose, BuildImage}
 
 const CommitVar = "MOIN_COMMIT"
-const TagVar = "MOIN_TAG"
 
 const commitPlace = "${" + CommitVar + "}"
-const tagPlace = "${" + TagVar + "}"
 
 type Manifest struct {
 	App            string              `yaml:"app" json:"app"`
@@ -45,7 +41,6 @@ type Manifest struct {
 	Backups        string              `yaml:"backups" json:"backups"`
 	Keep           string              `yaml:"keep,omitempty" json:"keep,omitempty"`
 	Files          *bool               `yaml:"files,omitempty" json:"files,omitempty"`
-	Follow         *ManifestFollow     `yaml:"follow" json:"follow"`
 }
 
 type Source struct {
@@ -99,52 +94,11 @@ func (m Manifest) ImageRef() string {
 	return ""
 }
 
-func (m Manifest) ImageUsesTag() bool { return strings.Contains(m.ImageRef(), tagPlace) }
-
 type Volumes []string
 
 func (v Volumes) IsZero() bool { return v == nil }
 
-type ManifestFollow struct {
-	Repo   string `yaml:"repo" json:"repo,omitempty"`
-	Branch string `yaml:"branch,omitempty" json:"branch,omitempty"`
-	Tag    string `yaml:"tag,omitempty" json:"tag,omitempty"`
-}
-
 const off = "off"
-
-func (f ManifestFollow) Off() bool { return f == ManifestFollow{} }
-
-func (f ManifestFollow) MarshalYAML() (any, error) {
-	if f.Off() {
-		return off, nil
-	}
-	type fields ManifestFollow
-	return fields(f), nil
-}
-
-func (f *ManifestFollow) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind == yaml.ScalarNode && node.Value == off {
-		*f = ManifestFollow{}
-		return nil
-	}
-	if node.Kind != yaml.MappingNode {
-		return errors.New("follow: write off, or repo with branch or tag")
-	}
-	for i := 0; i < len(node.Content); i += 2 {
-		if name := node.Content[i].Value; name != "repo" && name != "branch" && name != "tag" {
-			return fmt.Errorf("follow: %s is not a field: it takes repo with branch or tag", name)
-		}
-	}
-	type fields ManifestFollow
-	if err := node.Decode((*fields)(f)); err != nil {
-		return err
-	}
-	if f.Off() {
-		return errors.New("follow: write off, or repo with branch or tag")
-	}
-	return nil
-}
 
 func ParseManifest(data []byte) (Manifest, error) {
 	if len(data) > MaxManifestBytes {
@@ -213,7 +167,7 @@ func normalizeAndValidateManifest(m Manifest) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("server: %w", err)
 	}
 	for _, clean := range []func(*Manifest) error{
-		cleanManifestBuild, cleanManifestVolumes, cleanManifestDomains, cleanManifestBackups, cleanManifestNetworks, cleanManifestFollow,
+		cleanManifestBuild, cleanManifestVolumes, cleanManifestDomains, cleanManifestBackups, cleanManifestNetworks,
 	} {
 		if err := clean(&m); err != nil {
 			return Manifest{}, err
@@ -237,7 +191,6 @@ func checkManifestComplete(m Manifest) error {
 		{m.Backups == "", "backups", "backups: hourly, daily, 15m or off"},
 		{backedUp && m.Keep == "", "keep", "keep: 7d"},
 		{backedUp && m.Files == nil, "files", "files: true to back up files too, or files: false"},
-		{m.Follow == nil, "follow", "follow: off, or follow: with repo and branch or tag"},
 	} {
 		if field.missing {
 			return fmt.Errorf("%s: is missing. Write `%s`", field.name, field.example)
@@ -279,9 +232,9 @@ func CheckImage(image string) error {
 	if image == "" || strings.HasPrefix(image, "-") || strings.ContainsAny(image, " \t\r\n") {
 		return fmt.Errorf("%q is not an image, like ghcr.io/you/shop:%s", image, commitPlace)
 	}
-	rest := strings.ReplaceAll(strings.ReplaceAll(image, commitPlace, ""), tagPlace, "")
+	rest := strings.ReplaceAll(image, commitPlace, "")
 	if strings.Contains(rest, "$") {
-		return fmt.Errorf("%q takes only %s and %s as variables", image, commitPlace, tagPlace)
+		return fmt.Errorf("%q takes only %s as a variable", image, commitPlace)
 	}
 	return nil
 }
@@ -346,9 +299,8 @@ func cleanVolume(raw string) (volume, target string, err error) {
 	return strings.Join(parts, ":"), target, nil
 }
 
-func (m Manifest) ImageOf(commit, tag string) string {
-	image := strings.ReplaceAll(m.ImageRef(), commitPlace, commit)
-	return strings.ReplaceAll(image, tagPlace, tag)
+func (m Manifest) ImageOf(commit string) string {
+	return strings.ReplaceAll(m.ImageRef(), commitPlace, commit)
 }
 
 func VolumeName(volume string) string {
@@ -496,104 +448,6 @@ func cleanManifestNetworks(m *Manifest) error {
 		m.Networks[i] = n
 	}
 	return nil
-}
-
-func cleanManifestFollow(m *Manifest) error {
-	if m.Follow.Off() {
-		if m.ImageUsesTag() {
-			return errors.New("image: ${" + TagVar + "} needs follow: with a tag, like tag: v*")
-		}
-		return nil
-	}
-	f := *m.Follow
-	f.Repo, f.Branch, f.Tag = strings.TrimSpace(f.Repo), strings.TrimSpace(f.Branch), strings.TrimSpace(f.Tag)
-	m.Follow = &f
-	if f.Repo == "" {
-		return errors.New("follow: repo is missing, like repo: git@github.com:you/shop.git")
-	}
-	if (f.Branch == "") == (f.Tag == "") {
-		return errors.New("follow: write branch or tag, one of them, like branch: main or tag: v*")
-	}
-	if strings.ContainsAny(f.Repo+f.Branch, " \t\r\n") {
-		return errors.New("follow: repo and branch must not contain whitespace")
-	}
-	if f.Tag == "" {
-		if m.ImageUsesTag() {
-			return errors.New("image: ${" + TagVar + "} needs follow: with a tag, like tag: v*")
-		}
-		return nil
-	}
-	if err := CheckTag(f.Tag); err != nil {
-		return fmt.Errorf("follow: %w", err)
-	}
-	return nil
-}
-
-func CheckTag(pattern string) error {
-	if !tagPattern.MatchString(pattern) {
-		return fmt.Errorf("tag %q needs one * for the version number, like v*", pattern)
-	}
-	return nil
-}
-
-var tagPattern = regexp.MustCompile(`^[A-Za-z0-9._/-]*\*[A-Za-z0-9._/-]*$`)
-
-var versionPattern = regexp.MustCompile(`^[0-9]{1,18}(\.[0-9]{1,18})*$`)
-
-func tagVersion(pattern, tag string) (string, bool) {
-	before, after, _ := strings.Cut(pattern, "*")
-	if len(tag) < len(before)+len(after) || !strings.HasPrefix(tag, before) || !strings.HasSuffix(tag, after) {
-		return "", false
-	}
-	version := tag[len(before) : len(tag)-len(after)]
-	return version, versionPattern.MatchString(version)
-}
-
-func NewestTag(pattern string, tags []string) string {
-	newest := ""
-	for _, tag := range tags {
-		if _, ok := tagVersion(pattern, tag); ok && (newest == "" || TagIsNewer(pattern, tag, newest)) {
-			newest = tag
-		}
-	}
-	return newest
-}
-
-func NewestRemoteTag(pattern, lsRemote string) (tag, commit string) {
-	commits := map[string]string{}
-	for line := range strings.Lines(lsRemote) {
-		id, name, _ := strings.Cut(strings.TrimSpace(line), "\trefs/tags/")
-		name, peeled := strings.CutSuffix(name, "^{}")
-		if _, seen := commits[name]; peeled || !seen {
-			commits[name] = id
-		}
-	}
-	tag = NewestTag(pattern, slices.Collect(maps.Keys(commits)))
-	return tag, commits[tag]
-}
-
-func TagIsNewer(pattern, tag, than string) bool {
-	version, ok := tagVersion(pattern, tag)
-	old, oldOK := tagVersion(pattern, than)
-	return ok && (!oldOK || compareVersions(version, old) > 0)
-}
-
-func compareVersions(a, b string) int {
-	left, right := strings.Split(a, "."), strings.Split(b, ".")
-	for i := range max(len(left), len(right)) {
-		if order := cmp.Compare(versionPart(left, i), versionPart(right, i)); order != 0 {
-			return order
-		}
-	}
-	return 0
-}
-
-func versionPart(parts []string, i int) int {
-	if i >= len(parts) {
-		return 0
-	}
-	number, _ := strconv.Atoi(parts[i])
-	return number
 }
 
 func IsManifestFile(name, base string) bool {

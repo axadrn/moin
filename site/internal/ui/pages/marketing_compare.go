@@ -68,7 +68,7 @@ var homeCompareLabels = []string{
 	"Restored and checked every day",
 	"Signed releases, checked",
 	"Zero-downtime deploys",
-	"Notices when a server is gone",
+	"Notices when something breaks",
 }
 
 func homeCompareRows() []int {

@@ -1,0 +1,67 @@
+package pages
+
+import (
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
+)
+
+var homeFreeFeatures = []string{
+	"Zero-downtime deploys and 1-command rollback",
+	"Declarative " + build.Name + ".yml in Git",
+	"Encrypted S3 backups, test-restored daily",
+	"Isolated Traefik HTTPS and nftables firewall",
+	"CLI with --json, 4-tab TUI, and local web UI",
+	"Apache-2.0 open source, zero lock-in",
+}
+
+templ HomePricing() {
+	<section id="pricing" class="moin-band">
+		@components.BandHead(components.BandHeadProps{
+			Title: "Free to deploy. Free forever.",
+			Line:  "Open source on your own Linux VPS. No account, no card, no paid tier.",
+		})
+		<div class="moin-pricing">
+			@pricingFree()
+		</div>
+		@components.More(components.MoreProps{Href: "/kill-your-saas-subscriptions", Text: "Add up your own bills and see what you save"})
+	</section>
+}
+
+templ pricingFree() {
+	<div class="moin-pricing-frame" data-free>
+		<div class="moin-pricing-lead">
+			<div class="moin-row" data-between data-gap="2">
+				<h3 class="moin-heading">{ build.Name }</h3>
+				<span class="moin-pricing-tag">Open source · Apache-2.0</span>
+			</div>
+			<div class="moin-pricing-bar" aria-hidden="true">
+				<span class="moin-small moin-muted">Self-hosted on your own Linux VPS</span>
+			</div>
+			<div class="moin-pricing-price">
+				<div class="moin-row" data-baseline data-gap="2">
+					<span class="moin-statement moin-digits">$0</span>
+					<span class="moin-text moin-muted">/ forever</span>
+				</div>
+				<p class="moin-small moin-muted">Use instead of Coolify, Dokploy, or Kamal.</p>
+			</div>
+			<div class="moin-pricing-foot">
+				<div class="moin-pricing-cta">
+					@components.Button(components.ButtonProps{Href: "/docs/getting-started"}) {
+						{ "Install " + build.Name + " for free" }
+					}
+				</div>
+				<p class="moin-small moin-muted">No account. No card. Pay only for your VPS.</p>
+			</div>
+		</div>
+		<div class="moin-pricing-body">
+			<ul class="moin-pricing-list">
+				for _, item := range homeFreeFeatures {
+					<li class="moin-pricing-check moin-text">
+						@components.Icon("check")
+						<span>{ item }</span>
+					</li>
+				}
+			</ul>
+		</div>
+	</div>
+}

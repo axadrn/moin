@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 	"time"
@@ -43,7 +42,6 @@ func Run(ctx context.Context, dir string) error {
 	go b.loop(ctx)
 	go a.cleanups(ctx)
 	go keepSecurity(ctx, a)
-	go newFollower(a, b, io.Discard).loop(ctx)
 	newWatch(a, b).loop(ctx)
 	return nil
 }

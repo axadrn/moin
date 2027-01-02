@@ -354,29 +354,6 @@ func TestHelpScrollsAndClosesOnQEscQuestion(t *testing.T) {
 	}
 }
 
-func TestDetailPaneScrollsWithPgUpPgDown(t *testing.T) {
-	m := testModel()
-	m.width, m.height = 100, 18
-	m.tab = cloudTab
-	m.selectedCloud = ""
-	before := ansi.Strip(m.View().Content)
-	if m.detail.max == 0 {
-		t.Fatal("expected Cloud Account detail pane to exceed height 18")
-	}
-	m.pressed("pgdown")
-	if !m.detail.pinned || m.detail.offset == 0 {
-		t.Fatalf("pgdown did not scroll detail pane: %+v", m.detail)
-	}
-	after := ansi.Strip(m.View().Content)
-	if after == before {
-		t.Fatal("pgdown did not change rendered detail pane")
-	}
-	m.pressed("pgup")
-	if m.detail.offset != 0 {
-		t.Fatalf("pgup did not scroll back to top: %+v", m.detail)
-	}
-}
-
 func TestPollKeepsSelectedActionByLabel(t *testing.T) {
 	m := testModel()
 	m.tab = appsTab
@@ -538,33 +515,30 @@ func TestContextDocsShortcut(t *testing.T) {
 		tab    tab
 		appTab appSubTab
 		srvTab serverSubTab
-		cloud  string
 		want   string
 	}{
-		{appsTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps"},
-		{appsTab, appEnvSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps#env-vars"},
-		{appsTab, appDomainsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps#domains"},
-		{appsTab, appBackupsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/backups"},
-		{appsTab, appDeploysSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/apps#every-deploy"},
-		{appsTab, appSettingsSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/deploy#every-field"},
-		{serversTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/security"},
-		{serversTab, appOverviewSubTab, serverTopSubTab, "", "https://" + build.Name + ".run/docs/cli"},
-		{serversTab, appOverviewSubTab, serverHistorySubTab, "", "https://" + build.Name + ".run/docs/teams"},
-		{serversTab, appOverviewSubTab, serverAccessSubTab, "", "https://" + build.Name + ".run/docs/teams"},
-		{serversTab, appOverviewSubTab, serverSettingsSubTab, "", "https://" + build.Name + ".run/docs/config"},
-		{backupsTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/backups"},
-		{catalogTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/catalog"},
-		{cloudTab, appOverviewSubTab, serverOverviewSubTab, "", "https://" + build.Name + ".run/docs/cloud"},
+		{appsTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/apps"},
+		{appsTab, appEnvSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/apps#env-vars"},
+		{appsTab, appDomainsSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/apps#domains"},
+		{appsTab, appBackupsSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/backups"},
+		{appsTab, appDeploysSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/apps#every-deploy"},
+		{appsTab, appSettingsSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#every-field"},
+		{serversTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/security"},
+		{serversTab, appOverviewSubTab, serverTopSubTab, "https://" + build.Name + ".run/docs/cli"},
+		{serversTab, appOverviewSubTab, serverHistorySubTab, "https://" + build.Name + ".run/docs/teams"},
+		{serversTab, appOverviewSubTab, serverAccessSubTab, "https://" + build.Name + ".run/docs/teams"},
+		{serversTab, appOverviewSubTab, serverSettingsSubTab, "https://" + build.Name + ".run/docs/config"},
+		{backupsTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/backups"},
+		{catalogTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/catalog"},
 	}
 	for _, tc := range cases {
 		m.tab = tc.tab
 		m.appTab = tc.appTab
 		m.serverTab = tc.srvTab
-		m.selectedCloud = tc.cloud
 		opened = ""
 		m.pressed("D")
 		if opened != tc.want {
-			t.Errorf("D on (%d,%d,%d,%q) opened %q, want %q", tc.tab, tc.appTab, tc.srvTab, tc.cloud, opened, tc.want)
+			t.Errorf("D on (%d,%d,%d) opened %q, want %q", tc.tab, tc.appTab, tc.srvTab, opened, tc.want)
 		}
 	}
 }
@@ -899,7 +873,7 @@ func TestAppShortcutsScopedToAppsTab(t *testing.T) {
 	}
 
 	keys := []string{"o", "r", "b", "d", "n", "c", "R", "C"}
-	for _, tabCase := range []tab{serversTab, catalogTab, cloudTab} {
+	for _, tabCase := range []tab{serversTab, catalogTab} {
 		for _, focus := range []bool{false, true} {
 			m.tab = tabCase
 			m.focusDetail = focus
@@ -948,12 +922,6 @@ func TestAppShortcutsScopedToAppsTab(t *testing.T) {
 		{
 			id:    2,
 			job:   &job{command: runner.Command{Words: []string{"history"}, Reads: true}, flags: map[string]string{"server": "prod-01"}},
-			ended: true,
-			found: -1,
-		},
-		{
-			id:    3,
-			job:   &job{command: runner.Command{Words: []string{"cloud", "billing"}, Reads: true}, flags: map[string]string{}},
 			ended: true,
 			found: -1,
 		},
@@ -1241,7 +1209,7 @@ func TestFooterAndHelpAccuracy(t *testing.T) {
 			t.Errorf("tab %d detail footer missing ←→ tabs: %q", tabCase, got)
 		}
 	}
-	for _, tabCase := range []tab{backupsTab, catalogTab, cloudTab} {
+	for _, tabCase := range []tab{backupsTab, catalogTab} {
 		m.tab = tabCase
 		got := ansi.Strip(strings.Join(m.keys(100), " "))
 		if strings.Contains(got, "←→") {

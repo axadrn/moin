@@ -31,9 +31,6 @@ keep: 30d
 files: true
 from:
   compose: compose.yml
-follow:
-  repo: git@github.com:me/shop.git
-  branch: main
 `
 	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
@@ -49,9 +46,6 @@ follow:
 	}
 	if domains, _ := a.domainList("shop"); len(domains) != 0 {
 		t.Fatalf("prepareManifest mutated app.json domains before commit: %+v", domains)
-	}
-	if _, ok := a.following("shop"); ok {
-		t.Fatal("prepareManifest mutated follow before commit")
 	}
 	if cfg, _ := LoadConfig(); cfg.Backups.Apps["shop"] != (Schedule{}) {
 		t.Fatalf("prepareManifest mutated config.yml before commit: %+v", cfg.Backups.Apps["shop"])
@@ -76,10 +70,6 @@ follow:
 	if sched.Every != "15m" || sched.Keep != "30d" || !sched.Files || sched.Off {
 		t.Fatalf("schedule = %+v", sched)
 	}
-	f, ok := a.following("shop")
-	if !ok || f.Branch != "main" {
-		t.Fatalf("follow = %+v, ok=%v", f, ok)
-	}
 
 	manifest2 := `app: shop
 server: prod-01
@@ -87,7 +77,6 @@ from: railpack
 volumes: []
 domains: []
 backups: off
-follow: off
 `
 	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest2), 0o600); err != nil {
 		t.Fatal(err)
@@ -99,9 +88,6 @@ follow: off
 	domains, _ = a.domainList("shop")
 	if len(domains) != 0 {
 		t.Fatalf("expected domains cleared, got %+v", domains)
-	}
-	if _, ok := a.following("shop"); ok {
-		t.Fatal("expected follow cleared")
 	}
 	cfg, _ = LoadConfig()
 	if !cfg.backupsOff("shop") {
@@ -115,11 +101,11 @@ follow: off
 func TestPrepareManifestCustomFileAndPathGuard(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := t.TempDir()
-	staging := "app: shop-staging\nserver: staging\ndomains:\n  - staging.example.com\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
+	staging := "app: shop-staging\nserver: staging\ndomains:\n  - staging.example.com\nfrom: railpack\nvolumes: []\nbackups: off\n"
 	if err := os.WriteFile(filepath.Join(src, "staging.yml"), []byte(staging), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte("app: shop\nserver: prod\ndomains: []\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte("app: shop\nserver: prod\ndomains: []\nfrom: railpack\nvolumes: []\nbackups: off\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	d := &deployRun{
@@ -140,26 +126,6 @@ func TestPrepareManifestCustomFileAndPathGuard(t *testing.T) {
 	}
 }
 
-func TestPrepareManifestFollowDefaultsToMonorepoFolder(t *testing.T) {
-	a := newApps(t.TempDir())
-	src := t.TempDir()
-	manifest := "app: web\nserver: prod\ndomains: []\nfrom: railpack\nvolumes: []\nbackups: off\nfollow:\n  repo: git@github.com:me/mono.git\n  branch: main\n"
-	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	d := &deployRun{
-		start:    protocol.DeployStart{App: "web", Folder: "apps/web"},
-		config:   map[string]any{"services": map[string]any{"web": map[string]any{}}},
-		detected: protocol.Detected{Service: "web", Port: 8080},
-	}
-	if err := prepareFrom(a, d, src); err != nil {
-		t.Fatalf("prepareManifest: %v", err)
-	}
-	if d.manifest.follow == nil || d.manifest.follow.Path != "apps/web" {
-		t.Fatalf("follow = %+v, want Path=apps/web", d.manifest.follow)
-	}
-}
-
 func TestPrepareManifestRejectsDomainOwnedByAnotherApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -167,7 +133,7 @@ func TestPrepareManifestRejectsDomainOwnedByAnotherApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
-	manifest := "app: shop\nserver: prod-01\ndomains:\n  - taken.example.com\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
+	manifest := "app: shop\nserver: prod-01\ndomains:\n  - taken.example.com\nfrom: railpack\nvolumes: []\nbackups: off\n"
 	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +149,7 @@ func TestPrepareManifestRejectsDomainOwnedByAnotherApp(t *testing.T) {
 }
 
 func TestFetchSourceRefusesTheManifestOfAnotherAppAndAMissingOne(t *testing.T) {
-	other := "app: other\nserver: prod-01\ndomains: []\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
+	other := "app: other\nserver: prod-01\ndomains: []\nfrom: railpack\nvolumes: []\nbackups: off\n"
 	for name, tc := range map[string]struct {
 		files map[string]string
 		want  string
@@ -202,7 +168,7 @@ func TestFetchSourceRefusesTheManifestOfAnotherAppAndAMissingOne(t *testing.T) {
 func TestPrepareManifestKnowsNetworksBeforeTheFirstStart(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := t.TempDir()
-	manifest := "app: shop\nserver: prod\ndomains: []\nnetworks:\n  - shared\nfrom: railpack\nvolumes: []\nbackups: off\nfollow: off\n"
+	manifest := "app: shop\nserver: prod\ndomains: []\nnetworks:\n  - shared\nfrom: railpack\nvolumes: []\nbackups: off\n"
 	if err := os.WriteFile(filepath.Join(src, manifestFileName()), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -219,52 +185,6 @@ func TestPrepareManifestKnowsNetworksBeforeTheFirstStart(t *testing.T) {
 	}
 	if saved := a.networkList("shop"); len(saved) != 0 {
 		t.Fatalf("prepare saved networks before the deploy was live: %+v", saved)
-	}
-}
-
-func TestManifestFollowRefusesUnsafeSources(t *testing.T) {
-	for _, want := range []protocol.ManifestFollow{
-		{Repo: "https://ada:s3cret@github.com/you/shop.git", Branch: "main"},
-		{Repo: "git:s3cret@github.com:you/shop.git", Branch: "main"},
-		{Repo: "-oProxyCommand=x", Branch: "main"},
-		{Repo: "file:///tmp/repo", Branch: "main"},
-		{Repo: "ssh://-oProxyCommand=x/you/shop", Branch: "main"},
-		{Repo: "git@github.com:you/shop.git", Branch: "--upload-pack=x"},
-	} {
-		if follow, err := manifestFollow(protocol.DeployStart{App: "shop"}, &want); err == nil {
-			t.Errorf("manifestFollow(%+v) = %+v, want an error", want, follow)
-		}
-	}
-}
-
-func TestManifestFollowKeepsTheManifestFile(t *testing.T) {
-	want := &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"}
-	follow, err := manifestFollow(protocol.DeployStart{App: "shop", Manifest: "staging.yml"}, want)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if follow.Manifest != "staging.yml" {
-		t.Fatalf("Manifest = %q, want staging.yml", follow.Manifest)
-	}
-}
-
-func TestDeployWithoutFollowClearsFollow(t *testing.T) {
-	t.Setenv(strings.ToUpper(build.Name)+"_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
-	a := newApps(t.TempDir())
-	if err := writeState(a.appFile("blog"), App{Current: 1, Follow: &Follow{Repo: "git@github.com:you/blog.git", Branch: "main"}}); err != nil {
-		t.Fatal(err)
-	}
-	goLive(t, a, &deployRun{
-		start:    protocol.DeployStart{App: "blog", Number: 2},
-		dir:      a.deployDir("blog", 2),
-		manifest: &preparedManifest{},
-	})
-	state, err := a.load("blog")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.Follow != nil {
-		t.Fatalf("follow = %+v, want nil", state.Follow)
 	}
 }
 
@@ -302,7 +222,6 @@ func TestMarkDeployLiveSavesTheManifestWithTheVersion(t *testing.T) {
 		networks: []Network{{Name: "shared"}},
 		manifest: &preparedManifest{
 			domains: []Domain{{Domain: "new.example.com"}},
-			follow:  &Follow{Repo: "git@github.com:you/shop.git", Branch: "main"},
 		},
 	}
 	if err := a.markDeployLive(d, map[string][]string{"web": {"shop-web-2"}}); err != nil {
@@ -315,15 +234,15 @@ func TestMarkDeployLiveSavesTheManifestWithTheVersion(t *testing.T) {
 	if state.Current != 2 || !slices.Equal(state.Containers["web"], []string{"shop-web-2"}) {
 		t.Fatalf("state = %+v, want v2 with its container", state)
 	}
-	if !slices.Equal(state.Domains, d.manifest.domains) || !slices.Equal(state.Networks, d.networks) || state.Follow == nil || state.Follow.Commit != "aaa1111" {
-		t.Fatalf("state = %+v, want the domains, networks and follow of the manifest", state)
+	if !slices.Equal(state.Domains, d.manifest.domains) || !slices.Equal(state.Networks, d.networks) {
+		t.Fatalf("state = %+v, want the domains and networks of the manifest", state)
 	}
 }
 
 func TestMarkDeployLiveWithoutManifestKeepsTheSettings(t *testing.T) {
 	a := newApps(t.TempDir())
 	domains := []Domain{{Domain: "shop.example.com"}}
-	if err := writeState(a.appFile("shop"), App{Current: 1, Domains: domains, Follow: &Follow{Repo: "git@github.com:you/shop.git", Branch: "main"}}); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 1, Domains: domains}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.markDeployLive(&deployRun{start: protocol.DeployStart{App: "shop", Number: 2}}, nil); err != nil {
@@ -333,7 +252,7 @@ func TestMarkDeployLiveWithoutManifestKeepsTheSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Current != 2 || !slices.Equal(state.Domains, domains) || state.Follow == nil {
+	if state.Current != 2 || !slices.Equal(state.Domains, domains) {
 		t.Fatalf("a restart or rollback changed the settings: %+v", state)
 	}
 }
@@ -363,7 +282,7 @@ func TestRestoreSwapStateBringsBackTheManifestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.record = &recorder{}
-	d.manifest = &preparedManifest{domains: []Domain{{Domain: "new.example.com"}}, follow: &Follow{Repo: "git@github.com:you/shop.git", Branch: "main"}}
+	d.manifest = &preparedManifest{domains: []Domain{{Domain: "new.example.com"}}}
 	if err := a.markDeployLive(d, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +293,7 @@ func TestRestoreSwapStateBringsBackTheManifestSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Current != 1 || !slices.Equal(state.Domains, before.Domains) || state.Follow != nil {
+	if state.Current != 1 || !slices.Equal(state.Domains, before.Domains) {
 		t.Fatalf("state = %+v, want the state of v1", state)
 	}
 }
@@ -450,15 +369,4 @@ func sourceFile(t *testing.T, files map[string]string) string {
 		t.Fatal(err)
 	}
 	return file
-}
-
-func TestFollowStartsWithTheFolderThatIsLive(t *testing.T) {
-	inFolder := &preparedManifest{follow: &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main", Path: "apps/web"}}
-	if next := inFolder.followFrom(nil, "one", "tree"); next.Commit != "one" || next.Tree != "tree" {
-		t.Fatalf("follow = %+v, want the commit and the tree of the folder", next)
-	}
-	atRoot := &preparedManifest{follow: &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main"}}
-	if next := atRoot.followFrom(nil, "one", "tree"); next.Tree != "" {
-		t.Fatalf("follow = %+v, want every commit of the root deployed", next)
-	}
 }

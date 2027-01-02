@@ -47,9 +47,6 @@ func completeManifest(m protocol.Manifest) protocol.Manifest {
 		m.Domains = []string{}
 	}
 	m.Backups = cmp.Or(m.Backups, "off")
-	if m.Follow == nil {
-		m.Follow = &protocol.ManifestFollow{}
-	}
 	return m
 }
 
@@ -96,20 +93,6 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	writeTestManifest(t, filepath.Join(shop, build.Name+".yml"), protocol.Manifest{App: "blog", Server: "web-1"})
 	git(shop, "add", ".")
 	commit(shop, "shop")
-
-	followedRepo := t.TempDir()
-	git(followedRepo, "init", "-q", "-b", "main")
-	writeTestManifest(t, filepath.Join(followedRepo, build.Name+".yml"), protocol.Manifest{
-		App:    "blog",
-		Server: "web-1",
-		Follow: &protocol.ManifestFollow{Repo: "git@github.com:you/blog.git", Branch: "main"},
-	})
-	git(followedRepo, "add", ".")
-	followedHead := commit(followedRepo, "follow")
-	remote := t.TempDir()
-	git(remote, "init", "-q", "--bare")
-	git(followedRepo, "push", "-q", remote, "main")
-	git(followedRepo, "config", "url."+remote+".insteadOf", "git@github.com:you/blog.git")
 
 	mono := t.TempDir()
 	git(mono, "init", "-q", "-b", "main")
@@ -173,11 +156,6 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		{name: "over an app without a commit", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2}, stop: true},
 		{name: "over an app without a commit with --force", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2}, args: []string{"--force"}},
 		{name: "the first deploy", folder: shop, app: daemon.AppStatus{Name: "other"}},
-		{name: "a followed app deploys the commit of its branch", folder: followedRepo, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Folder: ".", Repo: "git@github.com:you/blog.git", Branch: "main", Manifest: build.Name + ".yml"}, sends: "--followed"},
-		{name: "a followed app of another repo is another app", folder: followedRepo, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Folder: ".", Repo: "git@github.com:you/other.git", Branch: "main"}, stop: true},
-		{name: "follow in a new commit starts following", folder: followedRepo, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: followedHead, Folder: "."}, sends: "--folder ."},
-		{name: "follow off in a newer commit stops following", folder: blog, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Folder: ".", Repo: "git@github.com:you/blog.git", Branch: "main"}, sends: "--folder ."},
-		{name: "follow off without the live commit", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Folder: ".", Repo: "git@github.com:you/blog.git", Branch: "main"}, stop: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			os.Remove(runs)
@@ -324,46 +302,6 @@ func TestDeployManifestGuards(t *testing.T) {
 		}
 	})
 
-	t.Run("followed branch without the commit rejected", func(t *testing.T) {
-		os.Remove(runs)
-		dir, remote := t.TempDir(), t.TempDir()
-		git := initTestGitRepo(t, dir)
-		git("commit", "-q", "--allow-empty", "--no-verify", "-m", "one")
-		initTestGitRepo(t, remote)("config", "receive.denyCurrentBranch", "ignore")
-		git("remote", "add", "origin", remote)
-		git("push", "-q", "origin", "main")
-		git("config", "url."+remote+".insteadOf", "git@github.com:you/shop.git")
-		writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{
-			App:    "shop",
-			Server: "web-1",
-			Follow: &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"},
-		})
-		git("add", ".")
-		git("commit", "-q", "--no-verify", "-m", "follow")
-		git("push", "-q", "-u", "origin", "main:feature")
-		t.Chdir(dir)
-		if err := os.WriteFile(deployResp, []byte(`{"app":"shop","deploy":2}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		err := run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), io.Discard)
-		if err == nil || !strings.Contains(err.Error(), "git push") {
-			t.Fatalf("unpushed follow err = %v, want to push first", err)
-		}
-		if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "'deploy'") {
-			t.Fatalf("it deployed before the commit was pushed: %s", ran)
-		}
-		git("push", "-q", "origin", "main")
-		if err := run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), io.Discard); err != nil {
-			t.Fatalf("deploy after the push: %v", err)
-		}
-		git("config", "url."+filepath.Join(remote, "gone")+".insteadOf", "git@github.com:you/shop.git")
-		git("config", "--unset", "url."+remote+".insteadOf")
-		if err := run(t.Context(), []string{"app", "deploy"}, strings.NewReader(""), io.Discard); err != nil {
-			t.Fatalf("deploy when this computer cannot read the repo: %v", err)
-		}
-	})
-
 	t.Run("app flag mismatch rejected", func(t *testing.T) {
 		os.Remove(runs)
 		dir := t.TempDir()
@@ -446,7 +384,7 @@ func TestDeployManifestGuards(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.App != "shop" || got.Server != "web-1" || got.Volumes[0] != "./data:/app/data" || !*got.Files || !got.Follow.Off() {
+		if got.App != "shop" || got.Server != "web-1" || got.Volumes[0] != "./data:/app/data" || !*got.Files {
 			t.Fatalf("initialized manifest = %+v", got)
 		}
 		if !strings.Contains(yesOut.String(), "git add") || !strings.Contains(yesOut.String(), build.Name+" app deploy") {
@@ -564,34 +502,6 @@ func TestDeployJSONWithoutASuccessIsAnEmptyList(t *testing.T) {
 	}
 }
 
-func TestDeployNeedsTheCommitTheServerWillFollow(t *testing.T) {
-	dir, remote := t.TempDir(), t.TempDir()
-	git := initTestGitRepo(t, dir)
-	initTestGitRepo(t, remote)("config", "receive.denyCurrentBranch", "ignore")
-	git("config", "url."+remote+".insteadOf", "git@github.com:you/shop.git")
-	p := project{dir: dir, file: "moin.yml", manifest: protocol.Manifest{App: "shop", Server: "web-1", Follow: &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Tag: "v*"}}}
-	commit := func(message string) { git("commit", "-q", "--allow-empty", "--no-verify", "-m", message) }
-	check := func(want string) {
-		t.Helper()
-		err := checkFollowed(t.Context(), p, io.Discard)
-		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
-			t.Fatalf("err = %v, want %q", err, want)
-		}
-	}
-	commit("one")
-	check("git tag v1.0.0 && git push origin v1.0.0")
-	git("tag", "-a", "v1.0.0", "-m", "first")
-	git("push", "-q", remote, "v1.0.0")
-	check("")
-	commit("two")
-	check("the newest one, v1.0.0, is not the commit here")
-	p.manifest.Follow = &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"}
-	git("push", "-q", remote, "main")
-	check("")
-	git("reset", "-q", "--hard", "HEAD~1")
-	check("git pull")
-}
-
 func TestInstallScript(t *testing.T) {
 	for _, tool := range []string{"sh", "sha256sum"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -635,47 +545,5 @@ func TestInstallScript(t *testing.T) {
 				t.Errorf("%s.new is still there: %v", binary, err)
 			}
 		})
-	}
-}
-
-func TestDeployNamesNoMissingBackupWhenMoinCloudTakesThem(t *testing.T) {
-	for _, test := range []struct{ answer, want, never string }{
-		{`{"cloud":true}`, "See its backups", "No backup yet"},
-		{`{"cloud":false}`, "No backup yet", "See its backups"},
-		{`{"cloud":false,"name":"shop","bucket":"shop-backups"}`, "See its backups", "No backup yet"},
-	} {
-		fakeSSH(t, test.answer)
-		var out bytes.Buffer
-		result := daemon.Result{App: "shop", Deploy: 2, Addresses: []string{"https://shop.example.com"}, Databases: []string{"Postgres"}}
-		if err := finishDeploy(context.Background(), "prod", result, strings.NewReader(""), &out); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(out.String(), test.want) || strings.Contains(out.String(), test.never) {
-			t.Errorf("%s says %q, want %q and never %q", test.answer, out.String(), test.want, test.never)
-		}
-	}
-}
-
-func TestDeployPicksTheTagForMoinTagImage(t *testing.T) {
-	dir := t.TempDir()
-	git := initTestGitRepo(t, dir)
-	if err := os.WriteFile(filepath.Join(dir, "moin.yml"), []byte("app: shop\nserver: web-1\nfrom:\n  image: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	git("add", ".")
-	git("commit", "-q", "-m", "init")
-	manifest, err := protocol.ParseManifest([]byte("app: shop\nserver: web-1\nfrom:\n  image: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := project{dir: dir, file: "moin.yml", manifest: manifest}
-	if _, err := p.headTag(t.Context()); err == nil || !strings.Contains(err.Error(), "MOIN_TAG") {
-		t.Fatalf("untagged HEAD err = %v, want MOIN_TAG named", err)
-	}
-	git("tag", "v1.0.0")
-	git("tag", "v1.10.0")
-	tag, err := p.headTag(t.Context())
-	if err != nil || tag != "v1.10.0" {
-		t.Fatalf("headTag = %q, %v, want v1.10.0", tag, err)
 	}
 }

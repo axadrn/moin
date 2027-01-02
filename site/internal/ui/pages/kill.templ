@@ -1,7 +1,6 @@
 package pages
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/axadrn/moin/internal/build"
@@ -21,10 +20,10 @@ templ killBill(s KillSwap) {
 templ Kill(swaps []KillSwap, apps int) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Kill your SaaS subscriptions",
-		Description: "Tick what you pay for. See what you save with " + build.Name + " and " + build.Name + " cloud.",
+		Description: "Tick what you pay for. See what you save with " + build.Name + ".",
 		Path:        "/kill-your-saas-subscriptions",
 	}) {
-		<main class="moin-page" data-kill data-kill-connect={ killConnectCommand() }>
+		<main class="moin-page" data-kill>
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: "Kill your SaaS subscriptions.", Line: "You pay every month for tools you can run yourself. Tick your bills and copy the commands."})
 				@marketing.Receipt() {
@@ -64,10 +63,6 @@ templ Kill(swaps []KillSwap, apps int) {
 							<span class="moin-strong moin-digits">$0</span>
 						</p>
 						<p class="moin-row moin-text" data-between>
-							<span class="moin-strong">{ build.Name } cloud</span>
-							<span class="moin-strong moin-digits">{ fmt.Sprintf("$%d a year", model.CloudYearlyUSD) }</span>
-						</p>
-						<p class="moin-row moin-text" data-between>
 							<span class="moin-muted">Your server</span>
 							<span class="moin-muted moin-digits">from about $5 a month</span>
 						</p>
@@ -82,13 +77,13 @@ templ Kill(swaps []KillSwap, apps int) {
 						<div class="moin-swap">
 							<div class="moin-stack" data-gap="1">
 								<p class="moin-strong">First time?</p>
-								<p class="moin-small moin-muted">Install { build.Name } and add your server. For { build.Name } cloud, run { build.Name } cloud connect --server my-server first.</p>
+								<p class="moin-small moin-muted">Install { build.Name } and add your server.</p>
 							</div>
 							@components.Command(components.CommandProps{Text: homeInstall(model.Site), Terminal: true})
 							@components.Command(components.CommandProps{Text: build.Name + " server add root@<ip> --name my-server", Terminal: true})
 						</div>
 						for _, s := range swaps {
-							<div id={ "swap-" + s.ID } class="moin-swap" data-command={ s.Command } data-cloud?={ s.App == "" } hidden?={ !s.Ticked }>
+							<div id={ "swap-" + s.ID } class="moin-swap" data-command={ s.Command } hidden?={ !s.Ticked }>
 								<div class="moin-stack" data-gap="1">
 									<div class="moin-swap-head">
 										<p class="moin-strong">

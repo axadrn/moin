@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/axadrn/moin/internal/alert"
@@ -86,44 +85,6 @@ func TestAlertOnceAndWhenOver(t *testing.T) {
 	}
 	if hook.got[0].Event != "disk" || hook.got[1].Event != "disk" {
 		t.Fatalf("events: %+v", hook.got)
-	}
-}
-
-func TestWatchSkipsReportWhenDockerInspectFails(t *testing.T) {
-	journal(t)
-	var reports atomic.Int32
-	cloudServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reports.Add(1)
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer cloudServer.Close()
-
-	configPath := filepath.Join(t.TempDir(), "config.yml")
-	t.Setenv("MOIN_CONFIG", configPath)
-	configBody := "name: prod\ncloud:\n  url: " + cloudServer.URL + "\n  token: secret\n"
-	if err := os.WriteFile(configPath, []byte(configBody), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	fakeCommand(t, "docker", `case "$1" in
-ps) echo "cid1"; echo "cid2" ;;
-inspect) echo "Error: No such object: cid2" >&2; exit 1 ;;
-esac
-`)
-	a := newApps(t.TempDir())
-	liveApp(t, a, "shop")
-	b := newBackups(a)
-	w := newWatch(a, b)
-	w.look(t.Context())
-	if got := reports.Load(); got != 0 {
-		t.Fatalf("cloud received %d reports after failed docker inspect, want 0", got)
-	}
-	err := w.send(t.Context(), Config{Name: "prod"}, Cloud{URL: cloudServer.URL, Token: "secret"})
-	if err == nil {
-		t.Fatal("send succeeded after failed docker inspect")
-	}
-	if got := reports.Load(); got != 0 {
-		t.Fatalf("cloud received %d reports after failed send, want 0", got)
 	}
 }
 

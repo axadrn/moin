@@ -10,10 +10,8 @@ type DeployStart struct {
 	Number     int      `json:"number"`
 	SourceFile string   `json:"-"`
 	Folder     string   `json:"-"`
-	Tree       string   `json:"-"`
 	Manifest   string   `json:"-"`
 	Message    string   `json:"-"`
-	Tag        string   `json:"-"`
 	FromNumber int      `json:"from_number,omitempty"`
 	Domains    *Domains `json:"domains,omitempty"`
 	NoBackup   bool     `json:"no_backup,omitempty"`

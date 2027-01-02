@@ -10,29 +10,6 @@ tasks:
     cmds:
       - go tool templ generate --watch --log-level=warn --cmd="go -C site run ./cmd/site" --proxy="http://127.0.0.1:8090" --proxyport="7331" --open-browser=false
 
-  dev:cloud:
-    desc: Run local moin cloud API on http://127.0.0.1:8091 (bridges DEV_SERVER if set)
-    env:
-      APP_ENV: development
-      APP_URL: http://127.0.0.1:8091
-      PORT: "8091"
-      DATABASE_FILE: "{{.ROOT_DIR}}/.dev/cloud.db"
-    cmds:
-      - |
-        mkdir -p .dev
-        if [ -n "${DEV_SERVER:-}" ]; then
-          ssh -N -R 127.0.0.1:8091:127.0.0.1:8091 \
-            -o ExitOnForwardFailure=yes \
-            -o ServerAliveInterval=15 \
-            -o ServerAliveCountMax=3 \
-            -o ControlMaster=no \
-            -o ControlPath=none \
-            "$DEV_SERVER" &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true' EXIT INT TERM
-        fi
-        go -C cloud run ./cmd/cloud
-
   dev:server:
     desc: Build dev moin into .dev/moin and sync it to DEV_SERVER (isolated config)
     silent: true
@@ -60,13 +37,6 @@ tasks:
     cmds:
       - XDG_CONFIG_HOME="$PWD/.dev/config" ./.dev/moin
 
-  dev:web:
-    desc: Build, sync to DEV_SERVER, and run moin web with isolated config
-    deps:
-      - dev:server
-    cmds:
-      - XDG_CONFIG_HOME="$PWD/.dev/config" ./.dev/moin web
-
   dev:reset:
     desc: Remove local .dev build, isolated config, and dev database
     cmds:
@@ -83,17 +53,12 @@ tasks:
     cmds:
       - go build ./...
       - go vet ./...
-      - go test -count=1 -race . ./protocol/... ./internal/... ./site/... ./cloud/...
+      - go test -count=1 -race . ./protocol/... ./internal/... ./site/...
 
   e2e:
-    desc: Run core E2E (CLI, web UI, TUI) on 2 throwaway servers (or SERVERS="ip1 ip2")
+    desc: Run core E2E (CLI, TUI) on 2 throwaway servers (or SERVERS="ip1 ip2")
     cmds:
       - scripts/e2e/run.sh
-
-  e2e:cloud:
-    desc: Run moin cloud E2E on 2 throwaway servers (or SERVERS="ip1 ip2")
-    cmds:
-      - scripts/e2e/cloud.sh
 
   e2e:catalog:
     desc: Deploy every catalog app on 2 throwaway servers (or name some, like task e2e:catalog -- umami n8n)

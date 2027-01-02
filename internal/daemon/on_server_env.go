@@ -84,7 +84,7 @@ func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved
 			safe, _, _ := strings.Cut(name, "=")
 			return EnvSaved{}, fmt.Errorf("%q is not an env name: letters, digits and _, like DATABASE_URL", safe)
 		}
-		if name == protocol.CommitVar || name == protocol.TagVar {
+		if name == protocol.CommitVar {
 			return EnvSaved{}, fmt.Errorf("%s is set by the server on each deploy, so it cannot be an env var here", name)
 		}
 		if strings.IndexByte(value, 0) >= 0 {

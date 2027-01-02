@@ -19,7 +19,7 @@ func changeBackupState(b *backups, database protocol.Database, change func(*stat
 
 func backupAge(b *backups, database protocol.Database, age time.Duration) {
 	at := time.Now().Add(-age)
-	changeBackupState(b, database, func(s *state) { s.LastBackup, s.CloudTried = at, at })
+	changeBackupState(b, database, func(s *state) { s.LastBackup = at })
 }
 
 func backupProblems(t *testing.T, b *backups, database protocol.Database) map[string]bool {
@@ -48,29 +48,6 @@ func stopShop(t *testing.T, b *backups) {
 	}
 }
 
-func TestBackupBeforeADeployDoesNotDelayTheCloudCopy(t *testing.T) {
-	journal(t)
-	b, database := shopWithSQLite(t)
-	cloud := newFakeCloud(t)
-	bucket := withFakeBucket(t, b, Config{Cloud: &cloud.config, Backups: Backups{Apps: map[string]Schedule{"shop": {Every: "1d"}}}})
-	ctx := context.Background()
-	b.backupIfDue(ctx, "shop", database)
-	for range 3 {
-		backupAge(b, database, day)
-		if _, err := b.backupBefore(ctx, "shop", t.Logf); err != nil {
-			t.Fatal(err)
-		}
-		b.backupIfDue(ctx, "shop", database)
-	}
-	if len(cloud.started) != 4 || len(bucket.objects) != 7 {
-		t.Fatalf("moin cloud got %d backups, want 4; the bucket %d, want 7", len(cloud.started), len(bucket.objects))
-	}
-	b.backupIfDue(ctx, "shop", database)
-	if len(cloud.started) != 4 || len(bucket.objects) != 7 {
-		t.Fatalf("a backup that was not due: cloud %d, bucket %d", len(cloud.started), len(bucket.objects))
-	}
-}
-
 func TestBackupBeforeADeployStillPrunesOldBackups(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -88,55 +65,18 @@ func TestBackupBeforeADeployStillPrunesOldBackups(t *testing.T) {
 	}
 }
 
-func TestCloudGetsAtMostOneBackupAnHour(t *testing.T) {
-	journal(t)
-	b, database := shopWithSQLite(t)
-	cloud := newFakeCloud(t)
-	bucket := withFakeBucket(t, b, Config{Cloud: &cloud.config, Backups: Backups{Apps: map[string]Schedule{"shop": {Every: "15m"}}}})
-	backupAge(b, database, 20*time.Minute)
-	b.backupIfDue(context.Background(), "shop", database)
-	if len(cloud.started) != 0 || len(bucket.objects) != 1 {
-		t.Fatalf("20 minutes after the last: cloud %d, bucket %d, want 0 and 1", len(cloud.started), len(bucket.objects))
-	}
-
-	b.configure(Config{Name: "prod", Cloud: &cloud.config, Backups: Backups{Apps: map[string]Schedule{"shop": {Every: "15m"}}}})
-	cloud.tooSoon = true
-	changeBackupState(b, database, func(s *state) { s.LastBackup, s.CloudTried = time.Now().Add(-40*time.Minute), time.Time{} })
-	b.backupIfDue(context.Background(), "shop", database)
-	changeBackupState(b, database, func(s *state) {
-		if s.BackupError != "" {
-			t.Errorf("asked moin cloud 40 minutes after the last backup: %s", s.BackupError)
-		}
-	})
-	backupAge(b, database, 90*time.Minute)
-	if open := backupProblems(t, b, database); len(open) != 0 {
-		t.Fatalf("a cloud-only server with 15m has problems: %v", open)
-	}
-	cloud.tooSoon = false
-	backupAge(b, database, time.Hour)
-	b.backupIfDue(context.Background(), "shop", database)
-	if len(cloud.started) != 1 {
-		t.Fatalf("an hour after the last: %d backups, want 1", len(cloud.started))
-	}
-	backupAge(b, database, 3*time.Hour)
-	if open := backupProblems(t, b, database); !open["backup/shop/"+database.Path] {
-		t.Fatalf("no problem when the cloud backups are 3 hours old: %v", open)
-	}
-}
-
 func TestBackupsOffClosesEveryBackupProblem(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
-	config := Config{Name: "prod", Bucket: &Bucket{Bucket: "b"}, Cloud: &Cloud{}}
+	config := Config{Name: "prod", Bucket: &Bucket{Bucket: "b"}}
 	b.configure(config)
 	long := time.Now().Add(-80 * time.Hour)
 	changeBackupState(b, database, func(s *state) {
 		s.LastBackup, s.BackupError, s.FailingSince = long, "disk full", long
 		s.CheckedAt, s.CheckError = long, "did not restore"
-		s.CloudError, s.CloudFailingSince = "no answer", long
 	})
-	if open := backupProblems(t, b, database); len(open) != 4 {
-		t.Fatalf("problems with backups on: %v, want 4", open)
+	if open := backupProblems(t, b, database); len(open) != 3 {
+		t.Fatalf("problems with backups on: %v, want 3", open)
 	}
 	config.Backups = Backups{Apps: map[string]Schedule{"shop": {Off: true}}}
 	b.configure(config)
@@ -315,29 +255,4 @@ func TestBackupsOffRunsNoRestoreCheck(t *testing.T) {
 			t.Error("an app with backups: off ran a restore check")
 		}
 	})
-}
-
-func TestEndedCloudPlanSaysWhyThereIsNoBackup(t *testing.T) {
-	journal(t)
-	b, database := shopWithSQLite(t)
-	cloud := newFakeCloud(t)
-	b.load = func() (Config, error) { return Config{Name: "prod-1", Cloud: &cloud.config}, nil }
-	b.configure(Config{Name: "prod-1", Cloud: &cloud.config})
-	ctx := t.Context()
-	b.backupIfDue(ctx, "shop", database)
-	if status := b.status(ctx, "shop", database, false); status.Error != "" || status.BackedUpAt == nil {
-		t.Fatalf("status with a plan = %+v, want a backup and no error", status)
-	}
-	backupAge(b, database, 2*time.Hour)
-	cloud.taking = false
-	b.backupIfDue(ctx, "shop", database)
-	if status := b.status(ctx, "shop", database, false); status.Error != refusedByCloud("prod-1") {
-		t.Fatalf("status without a plan = %q, want the reason", status.Error)
-	}
-	cloud.taking = true
-	backupAge(b, database, 2*time.Hour)
-	b.backupIfDue(ctx, "shop", database)
-	if status := b.status(ctx, "shop", database, false); status.Error != "" {
-		t.Fatalf("status after paying = %q, want no error", status.Error)
-	}
 }

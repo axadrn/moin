@@ -95,57 +95,41 @@ func TestTUIRendersCleanlyAtNarrowAndWideWidths(t *testing.T) {
 		tab       tab
 		appTab    appSubTab
 		serverTab serverSubTab
-		cloud     string
 	}
 	cases := []screenCase{
-		{"apps/overview", appsTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"apps/env", appsTab, appEnvSubTab, serverOverviewSubTab, ""},
-		{"apps/domains", appsTab, appDomainsSubTab, serverOverviewSubTab, ""},
-		{"apps/backups", appsTab, appBackupsSubTab, serverOverviewSubTab, ""},
-		{"apps/deploys", appsTab, appDeploysSubTab, serverOverviewSubTab, ""},
-		{"apps/settings", appsTab, appSettingsSubTab, serverOverviewSubTab, ""},
-		{"servers/overview", serversTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"servers/top", serversTab, appOverviewSubTab, serverTopSubTab, ""},
-		{"servers/history", serversTab, appOverviewSubTab, serverHistorySubTab, ""},
-		{"servers/access", serversTab, appOverviewSubTab, serverAccessSubTab, ""},
-		{"servers/settings", serversTab, appOverviewSubTab, serverSettingsSubTab, ""},
-		{"backups", backupsTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"catalog", catalogTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"cloud/account", cloudTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"cloud/server", cloudTab, appOverviewSubTab, serverOverviewSubTab, "prod-01"},
+		{"apps/overview", appsTab, appOverviewSubTab, serverOverviewSubTab},
+		{"apps/env", appsTab, appEnvSubTab, serverOverviewSubTab},
+		{"apps/domains", appsTab, appDomainsSubTab, serverOverviewSubTab},
+		{"apps/backups", appsTab, appBackupsSubTab, serverOverviewSubTab},
+		{"apps/deploys", appsTab, appDeploysSubTab, serverOverviewSubTab},
+		{"apps/settings", appsTab, appSettingsSubTab, serverOverviewSubTab},
+		{"servers/overview", serversTab, appOverviewSubTab, serverOverviewSubTab},
+		{"servers/top", serversTab, appOverviewSubTab, serverTopSubTab},
+		{"servers/history", serversTab, appOverviewSubTab, serverHistorySubTab},
+		{"servers/access", serversTab, appOverviewSubTab, serverAccessSubTab},
+		{"servers/settings", serversTab, appOverviewSubTab, serverSettingsSubTab},
+		{"backups", backupsTab, appOverviewSubTab, serverOverviewSubTab},
+		{"catalog", catalogTab, appOverviewSubTab, serverOverviewSubTab},
 	}
 
 	for _, sz := range sizes {
 		empty := newModel(context.Background(), CLI{})
 		empty.width, empty.height = sz.w, sz.h
 		empty.catalogLoaded = true
-		empty.cloudLoaded = true
 
 		full := populatedRenderModel()
 		full.width, full.height = sz.w, sz.h
 
 		for _, tc := range cases {
 			for _, focus := range []bool{false, true} {
-				empty.tab, empty.appTab, empty.serverTab, empty.selectedCloud, empty.focusDetail = tc.tab, tc.appTab, tc.serverTab, tc.cloud, focus
+				empty.tab, empty.appTab, empty.serverTab, empty.focusDetail = tc.tab, tc.appTab, tc.serverTab, focus
 				assertScreenClean(t, "empty/"+tc.name, empty)
 
-				full.tab, full.appTab, full.serverTab, full.selectedCloud, full.focusDetail = tc.tab, tc.appTab, tc.serverTab, tc.cloud, focus
+				full.tab, full.appTab, full.serverTab, full.focusDetail = tc.tab, tc.appTab, tc.serverTab, focus
 				assertScreenClean(t, "full/"+tc.name, full)
 			}
 		}
 
-		full.tab = cloudTab
-		full.selectedCloud = ""
-		accountFacts := ansi.Strip(strings.Join(full.cloudFacts(sz.w), "\n"))
-		if !strings.Contains(accountFacts, "LAST REPORT") || strings.Contains(accountFacts, "HEARTBEAT") {
-			t.Errorf("%dx%d cloud account facts must show LAST REPORT instead of HEARTBEAT:\n%s", sz.w, sz.h, accountFacts)
-		}
-
-		full.selectedCloud = "prod-01"
-		serverFacts := ansi.Strip(strings.Join(full.cloudFacts(sz.w), "\n"))
-		if !strings.Contains(serverFacts, "Last report") || strings.Contains(strings.ToLower(serverFacts), "heartbeat") {
-			t.Errorf("%dx%d cloud server facts must show Last report instead of Heartbeat:\n%s", sz.w, sz.h, serverFacts)
-		}
 	}
 }
 
@@ -173,7 +157,6 @@ func TestTUIEmptyServerListAllowsAddServer(t *testing.T) {
 		{Code: 'k', Text: "k"},
 		{Code: tea.KeyEnter},
 		{Code: tea.KeyEscape},
-		{Code: tea.KeyTab},
 		{Code: 'j', Text: "j"},
 		{Code: 'k', Text: "k"},
 		{Code: tea.KeyTab},

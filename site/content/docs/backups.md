@@ -11,7 +11,7 @@ moin backs up every database on its own. Once a day it restores the newest backu
 ```text
 ┌───────────────────┐  ┌──────────────┐  ┌──────────────────┐  ┌──────────────────┐
 │ Databases         │─▶│ Encrypt with │─▶│ Daily throwaway  │─▶│ Your S3 bucket   │
-│ (auto-detected)   │  │ age (PQ)     │  │ container test   │  │ or moin cloud R2 │
+│ (auto-detected)   │  │ age (PQ)     │  │ container test   │  │ your S3 bucket   │
 └───────────────────┘  └──────────────┘  └──────────────────┘  └──────────────────┘
 ┌───────────────────┐  ┌──────────────┐  ┌──────────────────┐  ┌──────────────────┐
 │ App files         │─▶│ Encrypt with │─▶│ Daily archive    │─▶│ Your S3 bucket   │
@@ -42,14 +42,7 @@ echo "$SECRET_KEY" | moin backup set --server prod-1 \
 
 Omit `--endpoint` for AWS S3 (`--region` defaults to `us-east-1`; optional `--path` sets a folder prefix). Credentials are stored root-only (`0600`) in `/etc/moin/config.yml`.
 
-Want locked off-site database backups without configuring your own S3 bucket, or as a second un-deletable copy? Connect [moin cloud](/docs/cloud#a-backup-your-server-cant-delete):
-
-```bash
-moin cloud connect --server prod-1
-moin backup set --server prod-1 --new-key
-```
-
-Without an S3 bucket or `moin cloud`, nothing is backed up and moin flags every database app with `!`.
+Want locked off-site database backups? Lock your S3 bucket in Compliance mode ([Lock your bucket](#lock-your-bucket)). Without an S3 bucket, nothing is backed up and moin flags every database app with `!`.
 
 ### How often
 
@@ -69,7 +62,7 @@ A database must be on a [volume](/docs/apps#volumes) first. The volume keeps it 
 
 ### How moin detects databases
 
-You configure nothing. moin follows two rules:
+You configure nothing. moin uses two rules:
 
 1. **Compose image allowlist:** Any service in `compose.yml` running an official image for **PostgreSQL**, **MySQL**, **MariaDB**, **MongoDB**, or **ClickHouse** is automatically backed up using its native dump tool inside the container.
 2. **100-byte SQLite header check:** moin scans every volume of the app and checks the first 100 bytes of each file for the SQLite header. The file name does not matter.
@@ -102,7 +95,7 @@ moin backup restore --app ghost --server prod-1 --db files --to <backup>
 
 - **Included:** bind-mounted directories inside the app (like `./uploads` or `./data/content`) and named Docker volumes on app services.
 - **Excluded:** database service volumes, SQLite files (`.db`, `-wal`, `-shm`, `-journal`, backed up separately via `VACUUM INTO`), `:ro` mounts, `tmpfs`, single-file mounts, host folders in `mounts:`, and escaping symlinks.
-- **Storage & check:** uploaded to your S3 bucket only (never `moin cloud`) as `.tar.gz.age` on your app's schedule, verified daily by decrypting and reading every tar entry. Restoring clears target folders/volumes first while leaving SQLite files untouched and saving an undo copy.
+- **Storage & check:** uploaded to your S3 bucket as `.tar.gz.age` on your app's schedule, verified daily by decrypting and reading every tar entry. Restoring clears target folders/volumes first while leaving SQLite files untouched and saving an undo copy.
 
 ## Restore
 
@@ -132,7 +125,7 @@ Streams the encrypted archive over SSH and decrypts on your computer so your pri
 
 ### When the server is gone
 
-Add a fresh VPS, set the env vars, deploy, attach the same S3 bucket (or `moin cloud`), and restore with `--from <old-server>`. First write `server: prod-2` into `moin.yml` and commit it:
+Add a fresh VPS, set the env vars, deploy, attach the same S3 bucket, and restore with `--from <old-server>`. First write `server: prod-2` into `moin.yml` and commit it:
 
 ```bash
 moin server add root@198.51.100.4 --name prod-2

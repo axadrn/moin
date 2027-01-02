@@ -36,7 +36,7 @@ func compareCell(cell model.CompareCell) components.CompareCell {
 }
 
 var compareSummaries = map[string]string{
-	"coolify": "Coolify keeps a key to your servers. " + build.Name + " cloud never gets one.",
+	"coolify": "Coolify keeps a key to your servers. " + build.Name + " never gets one.",
 	"dokploy": "Dokploy logs in to your servers. With " + build.Name + " only you do.",
 	"kamal":   "Kamal ships to many servers. " + build.Name + " tests your backups every day.",
 	"uncloud": "uncloud joins many machines. " + build.Name + " tests your backups every day.",

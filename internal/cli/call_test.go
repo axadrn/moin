@@ -38,7 +38,6 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"password", secret, "--server", "prod"},
 		{"password", "set", "--app", "shop", "--user", secret},
 		{"password", "--app", "shop", "--user", secret},
-		{"follow", "--app", "shop", "--image", secret},
 		{"init", secret, "--app", secret, "--server", secret, "--yes"},
 		{"env", "set", "--app", "shop", "--", "-FOO=" + secret},
 		{"env", "set", "--app", "shop", "--server", "prod", "--", "-FOO=" + secret},

@@ -21,14 +21,13 @@ type appSource struct {
 	src      string
 	manifest protocol.Manifest
 	commit   string
-	tag      string
 	file     string
 	folder   string
 }
 
 func (a *apps) resolve(ctx context.Context, from appSource) (map[string]any, protocol.Detected, error) {
 	manifest := from.manifest
-	detected := protocol.Detected{Kind: manifest.Kind(), File: manifest.SourceFile(), Volumes: manifest.Volumes, Image: manifest.ImageOf(from.commit, from.tag)}
+	detected := protocol.Detected{Kind: manifest.Kind(), File: manifest.SourceFile(), Volumes: manifest.Volumes, Image: manifest.ImageOf(from.commit)}
 	if file := manifest.SourceFile(); file != "" {
 		if err := checkBuildFile(from.src, file); err != nil {
 			return nil, detected, err
@@ -100,7 +99,7 @@ func (a *apps) generateCompose(ctx context.Context, from appSource) (builder str
 		port = cmp.Or(exposedPort(filepath.Join(from.src, manifest.From.Value)), defaultPort)
 		service["build"] = map[string]any{"context": ".", "dockerfile": manifest.From.Value}
 	case protocol.BuildImage:
-		image := manifest.ImageOf(from.commit, from.tag)
+		image := manifest.ImageOf(from.commit)
 		if _, err := pullImage(ctx, image); err != nil {
 			return "", fmt.Errorf("pull %s: %w", image, err)
 		}

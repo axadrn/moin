@@ -55,7 +55,7 @@ func BackupOnServer(ctx context.Context, dir, app string, out io.Writer) ([]Back
 	b := newBackups(a)
 	if !b.on() {
 		name := b.config().Name
-		return nil, fmt.Errorf("`%s backup add` backs up into a bucket, and %s has none: set one with `%s`. Without one, the backups on its schedule go to %s cloud, when it watches %s", build.Name, name, serverCommand(name, "backup", "set", "--bucket", "<name>"), build.Name, name)
+		return nil, fmt.Errorf("`%s backup add` backs up into a bucket, and %s has none: set one with `%s`", build.Name, name, serverCommand(name, "backup", "set", "--bucket", "<name>"))
 	}
 	databases := b.databases(ctx, app)
 	if len(databases) == 0 {
@@ -225,7 +225,6 @@ func SetBucketOnServer(ctx context.Context, bucket Bucket) (*Bucket, error) {
 type BucketCheck struct {
 	*Bucket
 	Error   string     `json:"error,omitempty"`
-	Cloud   bool       `json:"cloud"`
 	Checked *time.Time `json:"checked,omitempty"`
 }
 
@@ -234,11 +233,7 @@ func CheckBucketOnServer(ctx context.Context, dir string) (BucketCheck, error) {
 	if err != nil {
 		return BucketCheck{}, err
 	}
-	check := BucketCheck{}
-	if cloud := config.Cloud; cloud != nil {
-		check.Cloud = takesBackups(ctx, *cloud)
-	}
-	check.Checked = lastChecked(newBackups(newApps(dir)).statuses(ctx))
+	check := BucketCheck{Checked: lastChecked(newBackups(newApps(dir)).statuses(ctx))}
 	if config.Bucket == nil {
 		return check, nil
 	}
@@ -430,34 +425,6 @@ func RemoveAlertOnServer(number int) error {
 			return fmt.Errorf("there is no alert %d: the server has %d", number, len(config.Alerts))
 		}
 		config.Alerts = slices.Delete(config.Alerts, number-1, number)
-		return nil
-	})
-}
-
-func ConnectCloudOnServer(ctx context.Context, dir string, cloud Cloud) error {
-	if cloud.Token == "" {
-		return errors.New("no token of " + build.Name + " cloud for this server")
-	}
-	if strings.TrimRight(cloud.URL, "/") != build.CloudURL() {
-		return fmt.Errorf("this server reports only to %s cloud at %s, not to %s", build.Name, build.CloudURL(), cloud.URL)
-	}
-	config, err := readConfig()
-	if err != nil {
-		return err
-	}
-	a := newApps(dir)
-	if err := newWatch(a, newBackups(a)).send(ctx, config, cloud); err != nil {
-		return fmt.Errorf("%s cloud did not take a report, so the server does not report there: %w", build.Name, err)
-	}
-	return changeConfig(func(config *Config) error {
-		config.Cloud = &cloud
-		return nil
-	})
-}
-
-func DisconnectCloudOnServer() error {
-	return changeConfig(func(config *Config) error {
-		config.Cloud = nil
 		return nil
 	})
 }

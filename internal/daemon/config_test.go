@@ -50,20 +50,6 @@ func TestChangeConfig(t *testing.T) {
 	}
 }
 
-func TestConfigCloudURL(t *testing.T) {
-	t.Setenv(build.Env("CLOUD_URL"), "https://cloud.example.com")
-	useConfig(t, "cloud:\n  url: https://other.example.com\n  token: secret\n")
-	if _, err := readConfig(); err == nil {
-		t.Fatal("accepted cloud with another url")
-	}
-	for _, url := range []string{build.CloudURL(), build.CloudURL() + "/"} {
-		useConfig(t, "cloud:\n  url: "+url+"\n  token: secret\n")
-		if _, err := readConfig(); err != nil {
-			t.Fatalf("refused %s: %v", url, err)
-		}
-	}
-}
-
 func TestDaemonRefusesUnreadableConfig(t *testing.T) {
 	for _, body := range []string{
 		"watchers:\n  - url: https://cloud.example.com\n    token: secret\n",

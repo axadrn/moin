@@ -387,7 +387,7 @@ func (m *model) matchedServerApps(s server) []daemon.AppStatus {
 	}
 	var matched []daemon.AppStatus
 	for _, app := range s.status.Apps {
-		if m.matchesFilter(app.Name, s.name, app.Origin) {
+		if m.matchesFilter(app.Name, s.name) {
 			matched = append(matched, app)
 		}
 	}
@@ -425,8 +425,6 @@ func (m *model) listLines(width int) []listRow {
 		return append(prefix, m.serverRows(width)...)
 	case catalogTab:
 		return append(prefix, m.catalogRows(width)...)
-	case cloudTab:
-		return append(prefix, m.cloudRows(width)...)
 	}
 	nameWidth := 0
 	for _, key := range m.apps() {
@@ -487,9 +485,6 @@ func (m *model) serverRows(width int) []listRow {
 		case !sv.Online:
 			tags = append(tags, terminal.Badge(terminal.StatusFailed, singleLine(sv.Error)))
 		default:
-			if sv.Cloud {
-				tags = append(tags, terminal.Muted.Render("cloud"))
-			}
 			if sv.Tailscale {
 				tags = append(tags, terminal.Muted.Render("private network"))
 			} else {
@@ -540,64 +535,6 @@ func catalogRowLabel(entry state.CatalogEntry, width int) string {
 		return title
 	}
 	return terminal.Spread(title, terminal.Muted.Render(entry.Name), width)
-}
-
-func (m *model) cloudRows(width int) []listRow {
-	rowW := max(width-2, 10)
-	rows := []listRow{
-		m.rowTarget(m.selectedCloud == "", terminal.Spread("Account & Plan", cloudBadge(m.cloud, m.cloudLoaded), rowW), width, rowTarget{kind: rowCloud, cloud: ""}),
-	}
-	serverRows := m.cloudServerRows(width)
-	if len(serverRows) == 0 {
-		return rows
-	}
-	rows = append(rows, listRow{}, listRow{text: terminal.Muted.Bold(true).Render("Servers")})
-	return append(rows, serverRows...)
-}
-
-func (m *model) cloudServerRows(width int) []listRow {
-	rowW := max(width-2, 10)
-	var rows []listRow
-	if len(m.cloud.Servers) > 0 {
-		for _, s := range m.cloud.Servers {
-			if !m.matchesFilter(s.Name) {
-				continue
-			}
-			tag := terminal.Muted.Render("off")
-			switch {
-			case s.Silent:
-				tag = terminal.Failed("silent")
-			case s.Error != "":
-				tag = terminal.Failed("problem")
-			case s.Cloud:
-				tag = terminal.Done("live")
-			}
-			rows = append(rows, m.rowTarget(m.selectedCloud == s.Name, terminal.Spread(s.Name, tag, rowW), width, rowTarget{kind: rowCloud, cloud: s.Name}))
-		}
-		return rows
-	}
-	for _, s := range m.servers {
-		if !m.matchesFilter(s.name) {
-			continue
-		}
-		tag := terminal.Muted.Render("off")
-		if s.answered && s.status.Cloud {
-			tag = terminal.Done("live")
-		}
-		rows = append(rows, m.rowTarget(m.selectedCloud == s.name, terminal.Spread(s.name, tag, rowW), width, rowTarget{kind: rowCloud, cloud: s.name}))
-	}
-	return rows
-}
-
-func cloudBadge(c state.CloudView, loaded bool) string {
-	switch {
-	case !loaded:
-		return terminal.Muted.Render("…")
-	case c.SignedIn:
-		return terminal.Done(state.CloudPlanShort(c))
-	default:
-		return terminal.Muted.Render("signed out")
-	}
 }
 
 func (m *model) rowTarget(selected bool, text string, width int, target rowTarget) listRow {
@@ -713,8 +650,6 @@ func (m *model) sidePane(width int) []listRow {
 		return append(m.serverFactsRows(width), m.actionRows(m.serverActions(), width)...)
 	case catalogTab:
 		return append(plainRows(m.catalogFacts(width)), m.actionRows(m.catalogActions(), width)...)
-	case cloudTab:
-		return append(plainRows(m.cloudFacts(width)), m.actionRows(m.cloudActions(), width)...)
 	}
 	app, ok := m.appStatus(m.selected)
 	if !ok {
@@ -944,9 +879,6 @@ func setupFacts(app daemon.AppStatus) []string {
 	for _, each := range state.AppSetup(app) {
 		lines = append(lines, fact(each.Name, each.Value))
 	}
-	if app.Problem != "" {
-		lines = append(lines, fact("", terminal.Warning.Render(singleLine(app.Problem))))
-	}
 	return lines
 }
 
@@ -964,14 +896,9 @@ func (m *model) appOverviewFacts(app daemon.AppStatus, width int) []string {
 	if len(app.Addresses) > 0 {
 		urlText = lipgloss.NewStyle().Hyperlink(app.Addresses[0]).Render(app.Addresses[0])
 	}
-	source := app.Origin
-	if source == "computer" {
-		source = terminal.Muted.Render(source)
-	}
 	lines = append(lines,
 		fact("Server", m.selected.server),
 		fact("URL", urlText),
-		fact("Source", source),
 	)
 	s, _ := m.serverNamed(m.selected.server)
 	return append(lines, needSection(s.status.AllNeeds(s.name), width)...)
@@ -1191,7 +1118,6 @@ func (m *model) serverAccessFacts() []string {
 		fact("Keys", joinOrMuted(keyNames, "none")),
 		fact("Alerts", joinOrMuted(entry.value.Alerts, "none")),
 		fact("Registries", joinOrMuted(regNames, "public only")),
-		fact("Git hosts", joinOrMuted(entry.value.GitHosts, "public repos only")),
 		fact("Networks", joinOrMuted(netNames, "not shared")),
 		fact("", terminal.Muted.Render("Edit networks in "+build.Name+".yml and deploy.")),
 	}
@@ -1231,7 +1157,7 @@ func (m *model) serverSettingsFacts(sv state.ServerView) []string {
 		keyText = terminal.Warning.Render("key not saved yet")
 	}
 	lines = append(lines,
-		fact("Destination", state.BackupDestination(entry.value, sv.Cloud)),
+		fact("Destination", state.BackupDestination(entry.value)),
 		fact("Bucket", bucketText),
 		fact("Key", keyText),
 	)
@@ -1261,14 +1187,9 @@ func (m *model) serverOverviewFacts(s server, sv state.ServerView, width int) []
 	if tunnelLabel == "on" {
 		tunnelText = terminal.Done("on")
 	}
-	cloudText := terminal.Muted.Render("off")
-	if sv.Cloud {
-		cloudText = terminal.Done("on") + terminal.Muted.Render(" ("+build.Name+" cloud)")
-	}
 	lines := []string{
 		fact("Tailscale", tailscaleText),
 		fact("Tunnel", tunnelText),
-		fact("Cloud", cloudText),
 		fact("Apps", apps),
 	}
 	if sv.Outdated {
@@ -1342,9 +1263,6 @@ func backupDatabaseLines(bv state.BackupView, width int) []string {
 	}
 	if bv.Error != "" {
 		lines = append(lines, terminal.Hang(terminal.Failed(""), bv.Error, width)...)
-	}
-	if bv.CloudError != "" {
-		lines = append(lines, terminal.Hang(terminal.Warn(""), build.Name+" cloud: "+bv.CloudError, width)...)
 	}
 	if len(bv.Snapshots) == 0 {
 		lines = append(lines, terminal.Badge(terminal.StatusWarn, "no backup yet")+terminal.Muted.Render(" · c takes one now"))
@@ -1420,186 +1338,6 @@ func (m *model) catalogFacts(width int) []string {
 	lines = append(lines, "")
 	guidance := "Writes a folder with a compose.yml and a " + build.Name + ".yml. Commit it, then run " + build.Name + " app deploy."
 	return append(lines, terminal.Wrap(terminal.Muted.Render(guidance), width)...)
-}
-
-func (m *model) cloudFacts(width int) []string {
-	if !m.cloudLoaded {
-		return []string{
-			terminal.Bold.Render(build.Name + " cloud"),
-			rule(width),
-			"",
-			terminal.Spinner(m.frame) + " Checking " + build.Name + " cloud…",
-		}
-	}
-	if srv, ok := m.selectedCloudServer(); ok {
-		return m.cloudServerFacts(srv, width)
-	}
-	lines := []string{
-		terminal.Bold.Render(build.Name + " cloud · Account & Plan"),
-		rule(width),
-		"",
-	}
-	if m.cloud.Error != "" {
-		lines = append(lines, terminal.Failed(singleLine(m.cloud.Error)), "")
-	}
-	lines = append(lines, terminal.Bold.Render("Account & Plan"))
-	lines = append(lines, m.cloudAccountLines(width)...)
-	lines = append(lines, "", terminal.Bold.Render("Connected servers"))
-	if len(m.cloud.Servers) == 0 {
-		lines = append(lines, terminal.Muted.Render("No servers yet."))
-	} else {
-		rows := make([][]string, 0, len(m.cloud.Servers))
-		for _, s := range m.cloud.Servers {
-			rows = append(rows, []string{
-				s.Name,
-				cloudServerStatusText(s),
-				terminal.Muted.Render(state.CloudDomainSummary(s.Domains)),
-			})
-		}
-		lines = append(lines, strings.Split(terminal.Table([]string{"SERVER", "LAST REPORT", "UPTIME"}, rows, width), "\n")...)
-	}
-	lines = append(lines, cloudOutagesLines(m.cloud.SignedIn, m.cloud.Error, m.cloud.Outages, "All clear. Every server and site is up.", width)...)
-	if m.cloud.SignedIn {
-		lines = append(lines, cloudBackupsSummaryLines(m.cloud.Backups, m.cloud.KeepBackups, width)...)
-	}
-	return lines
-}
-
-func (m *model) cloudAccountLines(width int) []string {
-	if !m.cloud.SignedIn {
-		msg := cmp.Or(m.cloud.Message, "Not signed in to "+build.Name+" cloud.")
-		return terminal.Wrap(terminal.Muted.Render(msg), width)
-	}
-	lines := []string{
-		fact("Signed in as", m.cloud.Mail),
-		fact("Plan", state.CloudPlanLabel(m.cloud)),
-	}
-	used := cmp.Or(m.cloud.StorageBytes, m.cloud.Storage)
-	limit := cmp.Or(m.cloud.StorageLimitBytes, m.cloud.StorageLimit)
-	if limit <= 0 {
-		return lines
-	}
-	storage := human.Size(float64(used)) + " / " + human.Size(float64(limit))
-	if m.cloud.KeepBackups > 0 {
-		storage += terminal.Muted.Render(fmt.Sprintf(" · %dd lock", m.cloud.KeepBackups))
-	}
-	return append(lines, fact("Locked storage", storage))
-}
-
-func cloudDomainRow(dom state.GroupedCloudDomain, width int) []string {
-	name := dom.Name
-	if dom.HasWWW {
-		name += " " + terminal.Muted.Render("+ www")
-	}
-	status := terminal.Failed(dom.Note)
-	if dom.OK {
-		status = terminal.Done(dom.Note)
-	}
-	uptime := "–"
-	switch {
-	case dom.Uptime != nil && width >= 100:
-		uptime = state.FormatUptimeWindows(dom.Uptime)
-	case dom.Uptime != nil:
-		uptime = state.FormatUptime(dom.Uptime)
-	}
-	return []string{name, status, terminal.Muted.Render(uptime)}
-}
-
-func (m *model) cloudServerFacts(srv state.CloudServerView, width int) []string {
-	grouped := state.GroupCloudDomains(srv.Domains)
-	lines := []string{
-		terminal.Bold.Render(srv.Name + " · Server offline alerts"),
-		rule(width),
-		"",
-	}
-	if m.cloud.Error != "" {
-		lines = append(lines, terminal.Failed(singleLine(m.cloud.Error)), "")
-	}
-	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Checks in with "+build.Name+" cloud every minute. If this server goes down or loses network, you'll hear within minutes."), width)...)
-	lines = append(lines, "", fact("Last report", cloudServerStatusText(srv)))
-	if srv.Version != "" {
-		lines = append(lines, fact("Version", srv.Version))
-	}
-	lines = append(lines, fact("Sites checked", strconv.Itoa(len(grouped))))
-	lines = append(lines, "", terminal.Bold.Render("Uptime alerts"))
-	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Checked every minute from outside your server. Alerts you if a site stops answering."), width)...)
-	if len(grouped) == 0 {
-		lines = append(lines, terminal.Muted.Render("No public sites on this server yet."))
-	} else {
-		rows := make([][]string, 0, len(grouped))
-		for _, dom := range grouped {
-			rows = append(rows, cloudDomainRow(dom, width))
-		}
-		lines = append(lines, strings.Split(terminal.Table([]string{"SITE", "LAST CHECK", "UPTIME"}, rows, width), "\n")...)
-	}
-	lines = append(lines, cloudOutagesLines(m.cloud.SignedIn, m.cloud.Error, state.FilterCloudOutages(m.cloud.Outages, srv.Name), "All clear. No outages on "+srv.Name+".", width)...)
-	lines = append(lines, cloudBackupsSummaryLines(state.FilterCloudBackups(m.cloud.Backups, srv.Name), m.cloud.KeepBackups, width)...)
-	return lines
-}
-
-func cloudServerStatusText(s state.CloudServerView) string {
-	switch {
-	case s.Error != "":
-		return terminal.Failed(singleLine(s.Error))
-	case s.Silent:
-		return terminal.Failed(state.CloudServerState(s))
-	case s.Cloud:
-		return terminal.Done(state.CloudServerState(s))
-	default:
-		return terminal.Muted.Render("not connected")
-	}
-}
-
-func outageDetail(o state.CloudOutageView, now time.Time) string {
-	detail := state.CloudOutageTarget(o.Server, o.Domain)
-	if o.Reason != "" {
-		detail += " · " + o.Reason
-	}
-	var ended time.Time
-	if !o.Active && o.EndedAt != nil {
-		ended = *o.EndedAt
-	}
-	if when := state.OutageTime(o.StartedAt, ended, now); when != "" {
-		return detail + " (" + when + ")"
-	}
-	return detail
-}
-
-func cloudOutagesLines(signedIn bool, errText string, outages []state.CloudOutageView, emptyText string, width int) []string {
-	lines := []string{"", terminal.Bold.Render("Outages")}
-	if !signedIn || errText != "" {
-		return append(lines, terminal.Muted.Render("Could not check."))
-	}
-	if len(outages) == 0 {
-		return append(lines, terminal.Muted.Render(emptyText))
-	}
-	now := time.Now()
-	for _, wantActive := range []bool{true, false} {
-		for _, o := range outages {
-			if o.Active != wantActive {
-				continue
-			}
-			prefix := terminal.Done("resolved")
-			if o.Active {
-				prefix = terminal.Failed("")
-			}
-			lines = append(lines, terminal.Hang(prefix, outageDetail(o, now), width)...)
-		}
-	}
-	return lines
-}
-
-func cloudBackupsSummaryLines(backups []state.CloudBackupView, keepDays, width int) []string {
-	lines := []string{"", terminal.Bold.Render("Locked off-site backups")}
-	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Encrypted database copies stored safely in "+build.Name+" cloud. Even someone with full server access cannot delete them. View and restore them in the Backups tab."), width)...)
-	lines = append(lines,
-		fact("Stored copies", strconv.Itoa(len(backups))),
-		fact("Databases", strconv.Itoa(state.CountCloudBackupApps(backups))),
-	)
-	if keepDays > 0 {
-		lines = append(lines, fact("Lock period", strconv.Itoa(keepDays)+" days"))
-	}
-	return lines
 }
 
 func (m *model) backupChip(key appKey) string {

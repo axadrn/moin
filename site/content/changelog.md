@@ -3,45 +3,59 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v3.0.0
+
+January 2, 2027
+
+**In short:** moin is now a focused, cloud-free SSH deploy tool: no hosted cloud, no follow polling, no local web UI, and no Omarchy plugin.
+
+### Changed
+- **One deploy path**: the CLI and TUI deploy apps over SSH or Tailscale SSH with `moin app deploy`; CI calls the same command over SSH.
+- **Smaller server**: the daemon only handles deploys, proxies, backups, restore checks, alerts, stats, and history. It reads no Git repository and talks to no moin cloud.
+- **Docs and legal pages**: cover only the open-source tool and website; cloud accounts, billing, trials, and the free-year offer are gone.
+
+### Removed
+- **moin cloud**: `moin cloud`, cloud reports, cloud backups, cloud pricing, and the `cloud.moin.run` service are removed. Use your own S3 bucket with `moin backup set --bucket`.
+- **`follow:` auto-deploy**: manifests no longer take `follow:`, `MOIN_COMMIT` is used for CI images, and `${MOIN_TAG}` / `MOIN_TAG` are removed. `moin follow` and `moin git` are gone.
+- **`moin web`**: the local web UI is removed. Use the CLI or the TUI (`moin`).
+- **Omarchy plugin**: removed from moin and the Omarchy marketplace.
+
+### Upgrade
+1. Run `moin update` on your computer and every server together.
+2. Remove `follow:` from every `moin.yml`; use `moin app deploy` locally or from CI over SSH/Tailscale SSH.
+3. If you used moin cloud, set your own S3 bucket with `moin backup set --bucket`; cloud backups and alerts are gone.
+4. Remove `moin cloud` / `moin git` scripts; use `moin app deploy` instead.
+
 ## v2.1.0
 
 January 1, 2027
 
-**In short:** One `from:` line in `moin.yml` says how your app builds, private repos deploy with read-only git host tokens, `${MOIN_TAG}` deploys images named by release tags, and `moin stats` streams live resource usage.
+**In short:** One `from:` line in `moin.yml` says how your app builds, and `moin stats` streams live resource usage.
 
 ### New
 - **One `from:` source line in `moin.yml`**: Write `from: railpack`, or a block with one of `dockerfile:`, `image:`, or `compose:`. This replaces `build`, `build_file`, and the flat `image` field. [Which build](/docs/deploy#which-build)
-- **Images named by release tags**: Write `${MOIN_TAG}` in `from.image` or `compose.yml` with `follow: tag: v*`. The server waits for the image named after the tag that triggered the deploy, the same way `${MOIN_COMMIT}` works. [Images from your CI](/docs/deploy#image-from-your-ci)
-- **Git host tokens**: Save one read-only token per git host per server with `moin git add <host> --server <server>`, list hosts with `moin git`, and remove one with `moin git rm <host> --server <server>`. Public repos need none, and private repos clone over HTTPS. Enter `username:token` when your host needs another username than `x-access-token`. [Auto-deploy](/docs/deploy#auto-deploy)
-- **Live `moin stats`**: Replaces `moin top`. Streams CPU, load, memory, disk, and per-app usage live without clearing the screen, with small CPU curves, `--json` for one snapshot, and app disk refreshed every 5 minutes. The TUI and `moin web` read the same snapshot. [CLI](/docs/cli)
+- **Live `moin stats`**: Replaces `moin top`. Streams CPU, load, memory, disk, and per-app usage live without clearing the screen, with small CPU curves, `--json` for one snapshot, and app disk refreshed every 5 minutes. The TUI read the same snapshot. [CLI](/docs/cli)
 
 ### Changed
 - **`moin init` writes in the current folder**: Normal init no longer takes `--dir`.
 - **Catalog apps get their own folder**: `moin init --catalog <name>` creates `<name>/` and prints the commit hint for that folder. `--dir <folder>` picks another folder and works only with `--catalog`; `.` means here. (#436)
-- **`follow:` polls faster**: The server looks for new commits and tags every 5 seconds instead of 15.
 - **Any image tag is allowed**: The server pulls the named image on deploy and records its digest. It never checks the registry for a new image under the same tag.
-- **TUI and `moin web` follow the new model**: They show git host tokens, `from:` sources, `MOIN_TAG`, and live stats.
-- **Git token changes in audit history**: `moin git add`, `moin git rm`, and `deploy --tag` are recorded in `moin history`.
-- **Git follow reads HTTPS only**: HTTPS and SSH repo URLs in `moin.yml` are read over HTTPS, keeping `.git` in the path. Repos compare the same regardless of host case and `.git` suffix.
+- **TUI keep up**: They show `from:` sources and live stats.
 
 ### Fixed
-- **`follow:` works with git servers without shallow clones**: The server falls back to a full clone when the host does not support shallow HTTP.
 - **`moin stats` recovers from dropped SSH streams**: It reconnects and keeps showing the last values.
 - **Catalog commit hints work inside another Git repository**: `moin init --catalog` prints a `cd <folder>` hint when the app has its own folder.
 
 ### Removed
 - **`build`, `build_file`, and flat `image` in `moin.yml`**: Use `from:` instead.
-- **Per-app SSH deploy keys for `follow:`**: Use read-only git host tokens with `moin git`.
 - **`moin top` and `--watch`**: Use `moin stats`, which streams live by default.
 - **`moin init --dir` without `--catalog`**: Normal `moin init` writes the current folder.
 
 ### Upgrade
 1. Run `moin update` on your computer and every server.
 2. Change every `moin.yml` to `from:`: `build: railpack` becomes `from: railpack`; `build: dockerfile` with `build_file: X` becomes `from:` with `dockerfile: X`; `build: compose` with `build_file: X` becomes `from:` with `compose: X`; `build: image` with `image: X` becomes `from:` with `image: X`. Keep `volumes` as it is, except with `from: compose` where volumes live in `compose.yml`.
-3. For each private followed repo, run `moin git add <host> --server <server>` with a read-only token. Remove the old moin deploy keys (titled `moin on <server>`) from your Git host's repository settings; the server also stops using them.
-4. For images your CI names after a release tag, write `${MOIN_TAG}` in the image name and use `follow: tag: v*`.
-5. Use `moin stats` instead of `moin top`; `--watch` is gone because live is the default.
-6. Commit the updated `moin.yml`, then run `moin app deploy` once per app.
+3. Use `moin stats` instead of `moin top`; `--watch` is gone because live is the default.
+4. Commit the updated `moin.yml`, then run `moin app deploy` once per app.
 
 ## v2.0.0
 
@@ -53,106 +67,87 @@ December 29, 2026
 - **One `moin.yml` per app**: `moin init` asks for everything and writes it. Every line that applies must be there, and a deploy stops and names what is missing. [Every field](/docs/deploy#every-field)
 - **You pick the build**: `railpack`, `dockerfile`, `compose`, or `image`. moin never falls back to another one. [Which build](/docs/deploy#which-build)
 - **Volumes without a compose file**: Name the folders that survive a deploy right in `moin.yml`. [Volumes](/docs/apps#volumes)
-- **Deploy on a version tag**: `follow` takes a branch or a tag like `v*`. Your server looks for new commits every 15 seconds. [Auto-deploy](/docs/deploy#auto-deploy)
 - **Images from your CI**: Write `${MOIN_COMMIT}` into the image name. The server waits until your CI has pushed the image of that commit. Code, `compose.yml`, `moin.yml`, and image always belong together. [Image from your CI](/docs/deploy#image-from-your-ci) (#433)
 - **Environments**: Add a `moin.staging.yml`, `moin.dev.yml`, or `moin.test.yml`. Each gets its own domain, database, and secrets. [Environments](/docs/deploy#environments)
 - **Many apps at once**: `moin app deploy` finds every app in your folder and asks which one. `--all` deploys them all. [Many apps in one repo](/docs/deploy#many-apps-in-one-repo)
-- **Set up and deploy everywhere**: The TUI and `moin web` run `moin init` and `moin app deploy` for the folder you started them in, and show what applies to each app: build, file, volumes, branch or tag, and commit.
+- **Set up and deploy everywhere**: The TUI run `moin init` and `moin app deploy` for the folder you started them in, and show what applies to each app: build, file, volumes, branch or tag, and commit.
 - **Switch to moin**: A short guide moves your app from Coolify, Dokploy, Kamal, CapRover, or Dokku, with its env vars, data, and domain. [Switch to moin](/docs/switch)
 - **Ordered `domains` 301 redirects**: Listing both apex and `www` in `domains` now redirects automatically with 301 toward whichever domain you put first (`example.com` to `www.example.com`, or `www.example.com` to `example.com`).
 
 ### Changed
 - **`env_file: .env` works**: `compose.yml` runs as it is. `${NAME}` gets that value from `moin env`, and `env_file: .env` gets all of them. A variable without a value stops the deploy.
-- **One deploy at a time**: Your server deploys one app after the other, by hand or by `follow`. The next one waits and says for which app.
+- **One deploy at a time**: Your server deploys one app after the other, by hand or from CI. The next one waits and says for which app.
 - **Railpack builds stay the same**: The deploy stops when your repo does not say which language version it needs, and shows the lines to add.
 - **Clear developer language across site and docs**: Site and docs now name Linux VPS providers, SSH, Docker, Railpack, Traefik, nftables, S3, and all 6 supported database engines (SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse) directly.
 - **Visible `what-moin-runs` docs**: [What moin runs](/docs/what-moin-runs) is now linked in the main Docs navigation so you can inspect every underlying command moin executes on your computer and server.
 - **Catalog apps are plain files**: `moin init --catalog <name>` writes `compose.yml` and `moin.yml` into your repo, for all 51 apps. You commit and deploy them like any other app. [Catalog](/docs/catalog)
-- **Read-only declarative views in TUI and `moin web`**: Both the terminal UI and local `moin web` display domains, networks, follow settings, and backup schedules read-only from `moin.yml`.
+- **Read-only declarative views in TUI**: Both the terminal UI and local `TUI` display domains, networks, and backup schedules read-only from `moin.yml`.
 
 ### Fixed
 - **Networks before the first start**: An app that needs another app over a private network now joins it before it starts, so its first deploy can go live.
-- **`backups: off` is shown as off**: `moin backup`, the TUI, and `moin web` no longer show a schedule for an app whose backups are off.
-- **Follow keeps your manifest file**: An app deployed with `--file moin.staging.yml` keeps using that file on every push.
+- **`backups: off` is shown as off**: `moin backup`, the TUI, no longer show a schedule for an app whose backups are off.
 - **No deploy without your volumes**: `moin app deploy` stops when `compose.yml` has uncommitted changes, so an app never goes live without the volumes you just added.
-- **No surprise with `follow:`**: `moin app deploy` stops when the branch in `follow:` does not have your commit yet.
-- **`moin.yml` survives a crash**: Domains, networks, and `follow` are saved together with the new version, and the backup schedule is applied even when the server restarts in the middle of a deploy.
+- **`moin.yml` survives a crash**: Domains and networks are saved together with the new version, and the backup schedule is applied even when the server restarts in the middle of a deploy.
 - **A domain belongs to one app**: When two apps deploy the same domain at the same time, the second deploy fails and its old version keeps running.
 - **Your own Docker networks stay**: A failed deploy no longer removes a network that moin did not create.
 - **Rollback to a version with fewer services**: `moin app rollback` skips domains of a service the old version does not have, instead of refusing.
-- **Cloud copies stay on schedule**: A backup before a deploy no longer delays the scheduled copy in `moin cloud`, and old backups are still cleaned up.
 - **`backups: off` means off**: It closes open backup alerts and also skips the backup before a deploy.
 - **Fewer false backup alerts**: An app stopped with `moin app stop`, a bucket lock longer than `keep`, and `backups: 15m` without your own bucket no longer raise alerts.
 - **`moin history` with `--file`**: Deploys with another manifest file show up under the right app.
-- **Backups say why they stopped**: When your `moin cloud` trial or plan is over, `moin backup` says so instead of only calling the backups late.
 - **GlitchTip uploads**: GlitchTip from the catalog can now write its uploads.
 - **Pinned Traefik to `traefik:v3.8.3`**: Servers now pull `traefik:v3.8.3` on `moin update` so they receive security patches instead of staying stuck on an end-of-life `v3.6` image.
 
 ### Removed
-- **Following an image tag**: `moin app deploy --image` and `follow` on an image are gone. Use `build: image` with `follow` on your repo.
 - **`moin server create`**: Create your VPS directly at Hetzner, DigitalOcean, Vultr, Linode, Scaleway, UpCloud, or any 64-bit Linux host, then run `moin server add <user@host>`.
 - **`moin preview`**: Branch preview deploys are removed; deploy staging or review environments with a separate manifest and `moin app deploy --file moin.staging.yml`.
 - **`moin app sql`**: Removed in favor of running native database clients with `moin app exec --app <app> --server <server> -- <command>`.
-- **`moin cloud status` and `moin cloud heartbeat`**: Removed public status pages and cron heartbeats so `moin cloud` stays focused on 1-minute uptime checks, server offline alerts, and un-deletable off-site backups.
 - **`moin app update`**: Edit the image tag in your app's `compose.yml` and run `moin app deploy`.
-- **Imperative app settings commands**: Removed `moin domain add`/`rm`, `moin network add`/`rm`, `moin follow add`/`rm`, `moin backup files`, and per-app `moin backup set --every`/`--keep`; set them in `moin.yml` and run `moin app deploy` (read-only `moin domain`, `moin network`, and `moin follow` remain).
+- **Imperative app settings commands**: Removed `moin domain add`/`rm`, `moin network add`/`rm`, `moin backup files`, and per-app `moin backup set --every`/`--keep`; set them in `moin.yml` and run `moin app deploy` (read-only `moin domain` and `moin network` remain).
 - **`docs/basics` and `docs/guides`**: Removed the extra Basics and Guides doc tabs and folded essential reference material into the main Docs section.
 
 ### Upgrade
 1. Run `moin update` on your computer to upgrade the CLI and every server (including the `traefik:v3.8.3` proxy update).
-2. Run `moin init` in the folder of each app. Use the app name and server it has now. Take over the settings it has now: `volumes` from `moin app compose`, `domains` from `moin domain`, `networks` from `moin network`, `follow` from `moin follow`, and `backups`, `keep`, and `files` from `moin backup`. What `moin.yml` says replaces them. For an app without a compose file that kept data in `/data`, write `./data:/data`. If it reads `DATA_DIR`, set that yourself now: `echo /data | moin env set DATA_DIR --app <app> --server <server>`.
-3. Commit and push `moin.yml`, then run `moin app deploy` once per app, also when the app follows a branch. Until then the running version stays live, and the server does not deploy new commits of it.
-4. An app that followed an image: set `build: image` with `image: ghcr.io/you/shop:${MOIN_COMMIT}`, and let your CI push the image with the full commit ID as its tag. Until you deploy it, `moin follow` shows nothing for it, and you may get one alert. Wait until your CI has pushed the image, then deploy it once with `moin app deploy --app <app> --server <server> --force`, because it did not come from Git before.
-5. An app from the old catalog has no repository yet. Run `moin init --catalog <name> --app <app> --server <server>`, compare `compose.yml` with `moin app compose --app <app> --server <server>`, keep the volumes and the image version it has now, commit, and run `moin app deploy --app <app> --force`.
+2. Run `moin init` in the folder of each app. Use the app name and server it has now. Take over the settings it has now: `volumes` from `moin app compose`, `domains` from `moin domain`, `networks` from `moin network`, and `backups`, `keep`, and `files` from `moin backup`. What `moin.yml` says replaces them. For an app without a compose file that kept data in `/data`, write `./data:/data`. If it reads `DATA_DIR`, set that yourself now: `echo /data | moin env set DATA_DIR --app <app> --server <server>`.
+3. Commit and push `moin.yml`, then run `moin app deploy` once per app. Until then the running version stays live.
+4. An app from the old catalog has no repository yet. Run `moin init --catalog <name> --app <app> --server <server>`, compare `compose.yml` with `moin app compose --app <app> --server <server>`, keep the volumes and the image version it has now, commit, and run `moin app deploy --app <app> --force`.
 
 ## v1.0.0
 
 December 26, 2026
 
-**In short:** moin leaves beta with zero-downtime deploys, public status pages, cron heartbeats, 90-day uptime, `moin top`, `moin history`, branch previews, app file backups, `moin server create`, and post-quantum encrypted backups.
+**In short:** moin leaves beta with zero-downtime deploys, `moin top`, `moin history`, branch previews, app file backups, `moin server create`, and post-quantum encrypted backups.
 
 ### New
 - **Zero-downtime deploys**: For running web apps (including multi-service apps when only the main service changes), moin starts the new container beside the old one, waits until healthy, confirms the proxy switched to the new route, drains open requests (up to 10 seconds), and stops the old one. If the new one fails, the old container stays live. (#38)
-- **Public status pages**: Share a plain HTML, zero-JS status page at `status.moin.run/<slug>` showing only the domains you pick, with 90-day uptime and incidents, managed with `moin cloud status`, the TUI, and `moin web`. (#427)
-- **Cron heartbeats**: Give any scheduled job a secret URL at `cloud.moin.run/hb/<token>` with `moin cloud heartbeat add` and get alerted (including via the `heartbeat` webhook event) when a run is late and its grace time is over. (#428)
-- **90-day domain uptime**: moin cloud tracks 24h, 7d, 30d, and 90d uptime percentages for every watched domain across the CLI, TUI, `moin web`, and public status pages. (#330)
 - **Branch preview deploys**: `moin preview add --domain preview.example.com` deploys up to 10 non-base git branches, each to its own HTTPS URL, and removes each one when its branch is deleted. (#37)
 - **Create servers from your terminal**: `moin server create` spins up a fresh server in your own Hetzner, DigitalOcean, Vultr, Linode, Scaleway, or UpCloud account and installs moin. Your API token stays on your computer and moin never deletes servers. (#396)
-- **Live resource usage**: `moin top` (`--watch`, `--json`) shows live CPU, load, memory, and disk usage per server and app across the CLI, TUI, and `moin web`. (#328)
+- **Live resource usage**: `moin top` (`--watch`, `--json`) shows live CPU, load, memory, and disk usage per server and app across the CLI, TUI,. (#328)
 - **Server audit history**: `moin history` shows who changed what on every server, and moin backs up each server's `state.db` hourly with post-quantum encryption to your bucket. (#325)
 - **Encrypted app file and volume backups**: Turn on opt-in `.tar.gz.age` backups of non-database bind mounts and named Docker volumes per app with `moin backup files on`, checked daily and restored with `--db files`. (#51)
-- **Bulk `.env` paste**: Paste a whole `.env` block privately with `moin env set --file -`, **Bulk .env** in the TUI, or the **Single / Bulk .env** switch in `moin web`.
-- **Monorepo subfolder follows**: Pass `--path <dir>` to `moin follow add` to watch and deploy only one folder inside a monorepo. (#301)
-- **App deploy source**: `moin` and `moin app` show a `SOURCE` column (`follows <branch|image>`, `catalog`, or `laptop`) so you always know where each app came from. (#300)
+- **Bulk `.env` paste**: Paste a whole `.env` block privately with `moin env set --file -`, **Bulk .env** in the TUI, or the **Single / Bulk .env** switch in `TUI`.
 
 ### Changed
 - **Safer MongoDB and ClickHouse backups**: MongoDB backups keep every collection in step at one point in time, and ClickHouse backups and daily restore checks now handle replicated tables too. (#181)
 - **Broader database detection**: Database auto-detection now recognizes Bitnami Postgres, MySQL, MariaDB, MongoDB, and TimescaleDB images out of the box. (#353)
-- **Post-quantum encrypted cloud backups**: `cloud.moin.run` now backs up its own database every 5 minutes with post-quantum encryption and tests a restore every day. (#323)
 - **Clearer SSH logs**: Commands moin runs on your server now show a clearer name in server SSH logs. (#339)
 
 ### Upgrade
 - **From `v1.0.0-beta.53`**: run `moin update`.
-- **Breaking change from `v1.0.0-beta.51` or `v1.0.0-beta.52` with `moin cloud`**: those releases saved `https://moin.run` or `https://api.moin.run` in `/etc/moin/config.yml`, while `v1.0.0` only reports to `https://cloud.moin.run`. Before updating, run `moin cloud disconnect --server <server>` (or change `cloud.url` in `/etc/moin/config.yml` to `https://cloud.moin.run`), then run `moin update` and `moin cloud connect --server <server>`.
-- **Breaking change from older betas (before `v1.0.0-beta.51`)**: download the `v1.0.0-beta.53` binary from GitHub Releases, run `./moin-<os>-<arch> server update --server <server>` for each old server so old folders and volumes migrate first, then run `moin update` (and `moin cloud connect --server <server>` if that server used `moin cloud`).
+- **Breaking change from older betas (before `v1.0.0-beta.51`)**: download the `v1.0.0-beta.53` binary from GitHub Releases, run `./moin-<os>-<arch> server update --server <server>` for each old server so old folders and volumes migrate first, then run `moin update`.
 
 ## v1.0.0-beta.53
 
 December 25, 2026
 
-**In short:** Full-width active and hover highlights in the TUI, 1:1 Cloud and Backups views across TUI and `moin web`, and `moin cloud` unified on `cloud.moin.run`.
+**In short:** Full-width active and hover highlights in the TUI and cleaner Backups views across TUI.
 
 ### New
-- **Yearly and monthly pricing switch**: Switch between `$49/year` (save `$35`) and `$7/month` right on the landing page. (#422)
 - **Contributing guide and isolated dev workflow**: Develop against any throwaway Ubuntu server with `DEV_SERVER=root@<ip>` without touching your real `~/.config/moin` or production servers. [Contributing](/docs/contributing) (#424)
 
 ### Changed
-- **Unified Cloud and Backups views**: Both the TUI and `moin web` now separate `Account & Plan` from per-server `Silence alerts` and `Uptime alerts` (grouping `www.` onto the root domain), replace the duplicate cloud backup table with a clear summary pointing to Backups, and use `Your S3` and `Cloud (locked)` filter labels. (#419)
 - **Full-width TUI highlights and hover**: The TUI replaces the left selection bar with full-width active highlights and live mouse hover across sidebars, actions, tabs, sub-tabs, and the `ctrl+k` palette. (#419)
-- **`moin cloud` on `cloud.moin.run`**: Standardized the cloud host to `cloud.moin.run` and locked release builds to it so releases cannot be redirected by an environment variable. (#423)
 
 ### Fixed
-- **Centered cloud sign-in screens**: All headings, hints, and expandable sign-in prompts on `cloud.moin.run` are centered cleanly. (#419)
 
 ### Upgrade
 `moin update`
@@ -161,22 +156,18 @@ December 25, 2026
 
 December 24, 2026
 
-**In short:** Run moin from a local browser with `moin web`, hand coding agents `moin.run/skill.md`, and get cleaner alerts when an entire server goes offline.
+**In short:** Run moin from a local browser with `TUI`, hand coding agents `moin.run/skill.md`, and get cleaner alerts when an entire server goes offline.
 
 ### New
-- **Local web UI**: `moin web` opens a browser UI on `127.0.0.1` with a one-time URL token, full parity with the CLI and TUI, and zero open ports on your server. (#412, #414)
+- **Local web UI**: `TUI` opens a browser UI on `127.0.0.1` with a one-time URL token, full parity with the CLI and TUI, and zero open ports on your server. (#412, #414)
 - **Coding agent skill**: Download `https://moin.run/skill.md` for Claude Code, Codex, Antigravity, OpenCode, or Cursor so agents use safe flags and `--json` automatically. (#417)
 - **Force-remove unreachable servers**: `moin server rm --force --server <server>` drops a dead or deleted server from your local list without an SSH connection. (#415)
-- **Monochrome catalog icons**: All 51 catalog apps carry unified monochrome icons that adapt cleanly to light and dark mode across the site and `moin web`. (#415)
+- **Monochrome catalog icons**: All 51 catalog apps carry unified monochrome icons that adapt cleanly to light and dark mode across the site. (#415)
 
 ### Changed
-- **Shared UI and redesigned site**: The public site and `moin web` share one component library, with a redesigned landing page, clearer `$49/year` launch pricing, and plain-language docs. (#414, #417)
-- **Stateless public site and cloud API**: `moin.run` runs as a stateless site while `moin cloud` runs as a dedicated API at `api.moin.run`. (#414)
-- **Free year for contributors**: Show your deploy, report a bug, or get a pull request merged to claim a free year of moin cloud. (#413)
+- **Shared UI and redesigned site**: The public site share one component library, with a redesigned landing page and plain-language docs. (#414, #417)
 
 ### Fixed
-- **Disconnect removed servers from moin cloud**: `moin cloud disconnect` works even after a server has already been deleted. (#410)
-- **Grouped server-down alerts**: When an entire server goes offline, moin cloud skips individual domain failures and sends one grouped alert instead of a flood. (#411)
 
 ### Upgrade
 `moin update`
@@ -187,7 +178,7 @@ December 22, 2026
 
 **In short:** One way to type every command, one word for each thing, and one version on your computer and every server: a big update, so read Upgrade first.
 
-Run `moin update` right away. Until then, backups to moin cloud stop, and moin cloud shows your servers as outdated.
+Run `moin update` right away so your CLI and servers stay on one version.
 
 ### New
 - **One command updates everything**: `moin update` updates the CLI, then every server, one after the other. A server it can't reach is skipped and named at the end. `moin server update --server <server>` still updates one. (#379)
@@ -202,19 +193,18 @@ Run `moin update` right away. Until then, backups to moin cloud stop, and moin c
 ### Changed
 - **One grammar**: Every command is `moin <thing> <action>`, the thing singular. `moin deploy` is `moin app deploy`. `moin servers` is `moin server`. `moin backups` is `moin backup`. Every flag stays. Every command is in [CLI](/docs/cli). (#368)
 - **One version**: Your CLI and your servers run the same moin. A server on another version refuses every command but the update. (#383)
-- **One word per thing**: deploy, not release. backup, not copy. moin cloud, not watcher. domain, problem, env. Your computer, not laptop. (#385, #386, #391, #393, #394)
-- **Scripts and webhooks**: In `--json`, `release` is `deploy`, and `watchers` is `cloud`, true or false. `moin help --json` lists each command with its actions. The webhook events `cloud-copy` and `watchers` are `cloud-backup` and `cloud`. (#366, #386, #393, #394)
+- **One word per thing**: deploy, not release. backup, not copy. domain, problem, env. Your computer, not laptop. (#385, #386, #391, #393, #394)
+- **Scripts and webhooks**: In `--json`, `release` is `deploy`. `moin help --json` lists each command with its actions. (#366, #386, #393, #394)
 - **One name rule**: Servers, apps, SSH keys and networks take lowercase letters, digits and dashes. 1 to 63 characters. A letter or digit at each end. [Names](/docs/cli#names) (#399)
 - **Plain app names in Docker**: An app's images, volumes and routes carry its own name, like `my-app_data`. No `moin-` in front. (#400)
 - **Your bucket's folder is `backups/`**: Backups go to `backups/`, not `copies/`. (#398)
 - **Go apps without a Dockerfile**: Railpack builds them, like every other language. (#402)
-- **One date format**: Every date reads `Nov 30, 2026, 09:13 UTC`. In the CLI, alerts, mails and moin cloud. (#384)
+- **One date format**: Every date reads `Nov 30, 2026, 09:13 UTC`. In the CLI and alerts. (#384)
 
 ### Fixed
 - **A backup before a catalog update**: `moin app update` backs up the databases first, as the docs promise. A failed backup stops the update. (#374)
 
 ### Removed
-- **Your own watcher**: moin cloud is the one. Without it, point any uptime monitor at your domains. (#363)
 - **Knocks**: `moin knocks` and the Knocks card are gone. The firewall still closes every port. (#360)
 - **Redis and Valkey backups**: They hold a cache or a queue that your app fills again. (#362)
 - **Renames, the picker switch and `alerts test`**: A server's name stays. Remove a key and add it with a new name. moin always asks on a terminal. `moin alert add` sends a test alert. (#361)
@@ -258,7 +248,7 @@ December 14, 2026
 ### Changed
 - **One look for every question**: The CLI and the terminal UI ask the same way. Every yes or no is one key. A secret takes a paste. The alert kind, the database of `moin sql` and the deploy of `moin rollback` are picked from a list.
 - **Updates over SSH**: `moin update --server <server>` sends moin to the server over SSH, like `moin servers add` does. The server never needs to reach GitHub.
-- **A watcher saves no secrets**: Your own watcher and moin cloud keep the alert channels only in memory. Your own watcher keeps what it knows in `watcher.db`. (#346)
+- **A watcher saves no secrets**: Your own watcher keeps the alert channels only in memory. It keeps what it knows in `watcher.db`. (#346)
 - **Confirming your backup key**: It says your key opens every copy of the server. An old key you paste is named as your old key. (#322)
 
 ### Upgrade
@@ -276,7 +266,7 @@ December 5, 2026
 - **Pick the server and the app**: Leave out `--server` or `--app` on a terminal, and moin asks. Then it shows the full command for next time. `moin deploy` offers `+ New app`. `moin config set --picker off` turns it off. [CLI](/docs/cli#when-you-leave-out---server-or---app)
 - **Networks**: `moin networks add shop --app shop-api --server web-1` connects apps on one server. It works right away, with no restart. There each app answers to its name, like `shop-api`. [Several apps on one server](/docs/apps#private-networks) (#299)
 - **Post-quantum backups**: Every new copy is encrypted with a post-quantum key, ML-KEM-768 with X25519. A copy taken today stays closed, even for a quantum computer later. [Encryption](/docs/backups#encryption)
-- **Rename a server**: `moin servers rename web-2 --server web-1` renames it for your whole team. On the server, in Tailscale, at its watchers and in moin cloud. Copies from before stay where they are and still restore.
+- **Rename a server**: `moin servers rename web-2 --server web-1` renames it for your whole team. On the server and in Tailscale. Copies from before stay where they are and still restore.
 - **A deploy only moves forward**: `moin deploy` stops when your folder lacks the commit that runs live, or would replace a catalog app or an image. So another app's code never replaces an app by mistake. `--force` deploys anyway. [Deploy](/docs/apps#how-a-deploy-works)
 - **Outdated servers**: `moin`, `moin servers`, the terminal UI and the watcher's pages mark a server that runs an older moin. They show the command that updates it.
 - **Every command as JSON**: `moin help --json` lists every command with its flags, for scripts and AI agents.
@@ -293,12 +283,12 @@ December 5, 2026
 - **The bucket and your key are backups settings**: `moin backups --server <server>` shows where the copies go. `moin backups set --server <server> --bucket <name>` sets the bucket. `moin backups confirm --server <server>` confirms your backup key. `moin backups --json` is one object, with `servers` and `apps`.
 - **The backup schedule is per app**: `moin backups set --app <app> --server <server> --every 1h --keep 30d`. A schedule you set for a whole server moves into each app that has none of its own.
 - **One way to change the env**: `moin env set <NAME>` sets one. `moin env set --file .env` sets many and keeps the others. `moin env rm <NAME>` removes one. A value never leaves your server.
-- **Password and follow use set and rm**: `moin password` and `moin follow` only show now. `moin password set` and `moin follow set` change it. `rm` removes it, and asks first.
+- **Password uses set and rm**: `moin password` only shows now. `moin password set` changes it. `rm` removes it, and asks first.
 - **Every SSH key has a name**: `moin keys add anna.pub --name anna --server web-1` needs the person it is for. A key from before keeps its comment as its name. `moin keys rename` gives a key another name. `moin keys --json` has `name` where it had `comment`. [Teams](/docs/teams)
 - **Old spellings get no hints**: An old command or flag gets the same stop as any unknown one. Removed says what replaced each.
 - **Docker 28 or newer**: moin needs Docker 28 on the server. `moin servers add` and `moin update --server` stop on an older one, and change nothing. [FAQ](/docs/faq#do-i-need-docker-on-my-computer)
 - **No shared network**: Apps no longer share the proxy's network. Apps that talked over it stop. Connect them with `moin networks add`. `moin update --server` moves your running apps by itself.
-- **Env per service**: Each service of your `compose.yml` gets only the env vars it names, like `STRIPE_KEY: ${STRIPE_KEY}` or `- STRIPE_KEY`. As in plain Docker Compose. An app without its own `compose.yml`, and a catalog app's main service, still get them all. [Env vars](/docs/apps#env-vars)
+- **Env per service**: Each service of your `compose.yml` gets only the env vars it names, like `API_KEY: ${API_KEY}` or `- API_KEY`. As in plain Docker Compose. An app without its own `compose.yml`, and a catalog app's main service, still get them all. [Env vars](/docs/apps#env-vars)
 - **Every image pinned**: Each deploy keeps the image of every service, not only the main one. A rollback or a restart runs exactly what ran, even when a tag like `:main` or `postgres:17` moved. A new deploy takes each tag as it is on the server. [Roll back](/docs/apps#rollbacks)
 - **New backup keys**: Your backup key and the server's key are post-quantum now: `AGE-SECRET-KEY-PQ-1…` and `age1pq1…`. `moin update --server` makes your new key with you once, on a terminal. A script gives one with `--public-key age1pq1…`.
 - **Copies from before open only by hand**: moin no longer opens them. Open one with `age -d -i <your old key file> <copy>`, with age 1.3 or newer. Keep your old key until those copies expire.
@@ -327,7 +317,7 @@ December 5, 2026
 - **`moin backup` and `moin restore`**: `moin backup` is `moin backups add`. `moin backup download` is `moin backups download --copy <copy>`. `moin restore` is `moin backups restore --to <copy>`. `moin backups --every` is `moin backups set --app <app> --server <server> --every`.
 - **`moin bucket`**: `moin bucket` is `moin backups --server <server>`. `moin bucket set` is `moin backups set --server <server> --bucket <name>`. `moin bucket key` is `moin backups set --server <server> --new-key`. `moin bucket confirm` is `moin backups confirm --server <server>`.
 - **`moin env edit` and `moin env push`**: Use `moin env set --file <file>` and `moin env rm <NAME>`.
-- **`moin password off` and `moin follow --off`**: Use `moin password rm` and `moin follow rm`. A script that piped a password into `moin password` uses `moin password set`. `moin follow --branch main` is `moin follow set --repo <url> --branch main`.
+- **`moin password off`**: Use `moin password rm`. A script that piped a password into `moin password` uses `moin password set`.
 - **`--yes` on deploy**: `moin deploy` asks nothing, so it takes no `--yes`.
 - **apps.json**: moin no longer reads `~/.config/moin/apps.json`. Delete it.
 - **Flowise**: Its makers ended it on August 31, 2026. Use n8n or Activepieces from the catalog for AI flows.
@@ -335,7 +325,7 @@ December 5, 2026
 
 ### Upgrade
 1. Docker older than 28 on a server? Update it there first: `curl -fsSL https://get.docker.com | sh`.
-2. A service of your `compose.yml` uses an env var it does not name? Add it to its `environment`, like `STRIPE_KEY: ${STRIPE_KEY}`. Otherwise that service loses the value at its next deploy or restart.
+2. A service of your `compose.yml` uses an env var it does not name? Add it to its `environment`, like `API_KEY: ${API_KEY}`. Otherwise that service loses the value at its next deploy or restart.
 3. `moin update`, for your CLI. Every teammate updates theirs too.
 4. `moin update --server <server>` on a terminal, for each server. When it shows your new backup key, put it in your password manager. Keep the old one. In a script: `age-keygen -pq -o key.txt`, then `moin update --server <server> --public-key <age1pq1…>`.
 5. Take a fresh backup of each app right after: `moin backups add --app <app> --server <server>`.
@@ -359,10 +349,10 @@ Nothing to do. `moin update`, then `moin update my-server` as always.
 
 November 30, 2026
 
-**In short:** Your own watcher shows the same pages as moin cloud. It signs you in with a password page. And every page reads calmer.
+**In short:** Your own watcher signs you in with a password page. And every page reads calmer.
 
 ### New
-- **The same pages everywhere**: Your own watcher shows the same overview, server pages and alerts as moin cloud.
+- **The same pages everywhere**: Your own watcher shows the overview, server pages and alerts.
 - **Sign in with a password**: Your own watcher asks for its password on a page. No user name. Sign out is in the bar.
 - **Change a token**: The docs and `moin watcher token` say how, in four steps.
 
@@ -370,7 +360,7 @@ November 30, 2026
 - **A calm overview**: One row per server. One dot. "All good" or how many issues.
 - **What needs you**: One line per server on the overview. The full list is on the server's page, each with what to do.
 - **Shorter words**: Alerts, backups and restore checks read in short sentences.
-- **Pages reload**: moin cloud's pages reload every minute, like the watcher's.
+- **Pages reload**: Watcher pages reload every minute.
 
 ### Upgrade
 `moin update`, then `moin update my-server`. Your own watcher: `moin update` on its machine, then `systemctl restart moin-watcher`.
@@ -424,11 +414,11 @@ November 29, 2026
 
 November 29, 2026
 
-**In short:** A cleaner terminal UI that shows moin cloud copies and wraps long warnings, the same server warnings in moin cloud and self-hosted watchers, more named knock ports, and a sidebar with an active table of contents on every docs page.
+**In short:** A cleaner terminal UI that wraps long warnings, the same server warnings in self-hosted watchers, more named knock ports, and a sidebar with an active table of contents on every docs page.
 
 ### New
 - **Docs sidebar and table of contents**: Every docs page now has a sticky navigation sidebar on the left and an active "On this page" table of contents on the right, with matching slide-over drawers on phones and tablets.
-- **Same warnings everywhere**: Unconfirmed or missing backup keys, open public SSH, and publicly published app ports now appear under Needs you in moin cloud and self-hosted watchers, matching the CLI and terminal UI.
+- **Same warnings everywhere**: Unconfirmed or missing backup keys, open public SSH, and publicly published app ports now appear under Needs you in self-hosted watchers, matching the CLI and terminal UI.
 - **More named knock ports**: `moin knocks` and the landing page now name HTTP / HTTPS (80, 443 on servers behind a tunnel or without public web ports), n8n (5678), ClickHouse (8123), Portainer (9443), SIP (5060), and WinRM (5985, 5986).
 
 ### Changed
@@ -436,7 +426,6 @@ November 29, 2026
 - **Crashed vs. stopped**: Apps that stop on their own now say `crashed` across the CLI, terminal UI, and watcher pages; apps you stopped with `moin stop` stay muted `stopped` and never raise a warning.
 
 ### Fixed
-- **moin cloud backups in the terminal UI**: The terminal UI now lists copies stored in moin cloud alongside bucket copies instead of showing `! no copy yet` on cloud-only servers, and points cloud restores to the `moin restore` command.
 - **No cut-off warnings in the terminal UI**: Long warnings and error messages in the detail pane now wrap cleanly instead of clipping at the right edge.
 - **Updated database list in the terminal UI**: Apps without a database now list all supported engines, including MySQL, MariaDB, MongoDB, ClickHouse, and Redis.
 - **Docs samples**: Updated backup download formats and CLI output samples in the docs. (#186)
@@ -448,11 +437,11 @@ November 29, 2026
 
 November 28, 2026
 
-**In short:** A clean first run: `moin update` updates the CLI again, `moin watcher connect` checks the watcher before it says ✓, and a server whose copies go to moin cloud confirms its key and says where its copies are.
+**In short:** A clean first run: `moin update` updates the CLI again, `moin watcher connect` checks the watcher before it says ✓, and a server confirms its backup key and says where its copies are.
 
 ### Changed
 - **Watcher connect tries first**: `moin watcher connect my-server <url> <token>` sends a first report. A wrong token or an `http://` address on the internet is refused, and nothing is saved.
-- **Where the copies go**: `moin bucket my-server` names your bucket and moin cloud, says when the daily check last restored every database, and shows your backup key also without a bucket. (#201)
+- **Where the copies go**: `moin bucket my-server` names your bucket, says when the daily check last restored every database, and shows your backup key also without a bucket. (#201)
 - **Every app's backups**: `moin backups` outside an app's folder lists the backups of every app. With `-s my-server`, the apps of that server. `--json` is a list now, one entry per app, also for one app.
 - **Stopped or crashed**: An app you stopped with `moin stop` is `stopped`, grey, with `moin start` under the table. An app that does not run without that is `crashed`, with its logs.
 - **An image without compose.yml**: `moin deploy my-server --image …` in a repo without a `compose.yml` runs the image as the one service `web`, on the port it exposes. Nothing is built.
@@ -465,7 +454,6 @@ November 28, 2026
 - **moin update**: `moin update` downloads the new CLI again. It failed with `context canceled`.
 - **No moin yet**: A command to a server without moin says so, and how to set it up, instead of `exit status 127`.
 - **Keys with a passphrase**: A server that does not answer `moin` because your key is locked hints at `ssh-add`.
-- **Follow an image without using up pulls**: `moin follow --image` asks the registry with HEAD, which Docker Hub does not count as a pull. (#187)
 - **Port 80 taken**: A server with nginx, Apache or Caddy on port 80 says so before the proxy starts.
 - **Docker's reason**: A step that fails gives Docker's last line, not `exit status 1` or the first line of a pull.
 - **.env not in the commit**: `env_file: .env` with `.env` in `.gitignore` fails before anything starts, and says to send it with `moin env push`.
@@ -479,7 +467,7 @@ November 28, 2026
 - **Scripts and agents**: `moin watcher connect my-server` off a terminal stops at once when the laptop is not signed in, instead of waiting 10 minutes.
 - **An older server**: A server that does not know a command or flag of a newer CLI says to run `moin update my-server`.
 - **No moin backup without a bucket**: `moin backup` on a server without a bucket names the server and says where its scheduled copies go.
-- **Restore from a gone server**: A copy of another server, restored without your key, names the exact command that opens it, with `-s`, `--from` and `--key`. The docs of moin cloud name `--key` too.
+- **Restore from a gone server**: A copy of another server, restored without your key, names the exact command that opens it, with `-s`, `--from` and `--key`.
 - **Env before a failed first deploy**: The `moin env push` a failed first deploy names finds the server, without `-s`.
 - **Rollback in scripts**: `moin rollback my-app -y` goes back to the release before.
 - **Empty logs**: `moin logs my-app` of an app without lines says so.
@@ -532,12 +520,11 @@ November 28, 2026
 - **Every deploy and its log**: `moin deploys my-app` lists each deploy: from where, which commit or image, failed or not, how long it took. `moin deploys my-app v12` prints its log, also of a deploy nobody watched. A failed automatic deploy's alert names that command, and `moin rollback` shows the commit of each release. (#180)
 - **Download a backup**: `moin backup download my-app` brings the newest copy to your laptop as a plain database file. Your backup key opens it there. No link is made. (#180)
 - **Backup schedule from the CLI**: `moin backups my-app --every 15m --keep 30d` sets how often an app is copied and how long each copy stays. `-s my-server` without an app sets the server's. `moin backups my-app` shows it. (#180)
-- **Sessions in moin cloud**: Settings lists every browser and CLI signed in to your account, with when each was last used. Sign out one, or all. `moin watcher logout` signs this laptop out. (#180)
 - **Domains for other services**: `moin domains add my-app api.example.com --service api` sends a domain to another service of your `compose.yml`, on its own port. `moin domains` shows which service each one reaches. (#180)
 - **A catalog app with its domain**: `moin deploy my-server --catalog umami --domain stats.example.com` starts the app with its domain, so it knows its own address. A domain added later becomes its address too. (#180)
 - **Update a catalog app**: `moin update umami` takes a copy, then starts the newest images of its version. `--version 2.15.1` picks one. `moin apps` shows the version. (#180)
 - **Signed webhooks**: `moin alerts add my-server webhook --url …` prints a secret. Every post carries `X-Moin-Signature`, and an `event` field says what it is about. A webhook added before stays unsigned: remove it and add it again. (#180)
-- **The server's own problems on the watcher**: A disk almost full or an app that keeps crashing shows under "Needs you" on your watcher and on moin cloud, not only in the alert. (#180)
+- **The server's own problems on the watcher**: A disk almost full or an app that keeps crashing shows under "Needs you" on your watcher, not only in the alert. (#180)
 - **Remove an app**: `moin apps rm my-app` removes it after you say yes. Its volumes and copies stay. (#180)
 - **A server without apps**: `moin servers add my-server` sets moin up on a server with no app, for the firewall, the knocks and the reports. `moin secure my-server` there closes every port and asks for no tunnel.
 
@@ -547,12 +534,10 @@ November 28, 2026
 
 ### Fixed
 - **www goes to your domain**: An app with `example.com` and `www.example.com` sends www to `example.com` again, for good. The path and the query stay.
-- **Stopped on purpose**: An app you stopped with `moin stop` shows grey on the watcher and on moin cloud, not as a problem. (#180)
+- **Stopped on purpose**: An app you stopped with `moin stop` shows grey on the watcher, not as a problem. (#180)
 - **Logs fill no disk**: Each service keeps three log files of 10 MB at most, from its next deploy or restart. (#180)
 - **http to https behind a Cloudflare Tunnel**: A visitor on `http://` goes to `https://`, with the path and the query. (#180)
 - **No false alarms behind a tunnel**: A server behind a Cloudflare Tunnel no longer reports the instant addresses of its apps, which nobody can reach there. So the watcher stops mailing that they are down.
-- **Back to moin cloud**: The header of the site shows `Sign in` next to `Get started`. Signed in, it shows `moin cloud` instead, a link to your workspace.
-- **No bucket warning with moin cloud**: A server whose copies go to moin cloud no longer says "no bucket yet", and never asks for one. (#180)
 - **No maintenance databases**: Postgres's own `postgres`, `template0` and `template1` are not backed up as a second database of the app. (#180)
 - **Connect adds the server**: `moin watcher connect my-server` on a laptop that never deployed there adds the server, so `moin watcher` shows it. (#180)
 
@@ -583,8 +568,6 @@ The hub was the one place every server trusted. Whoever took it over could reach
 - **Knocks**: Once public SSH is closed, `moin knocks` shows what the firewall dropped, by port.
 - **The team is SSH keys**: `moin keys add my-server anna.pub` lets Anna in. `moin keys rm my-server anna@laptop` takes her out.
 - **Images from your registry**: `moin deploy my-server --image ghcr.io/you/my-app:1.4` makes the server pull the image your CI built.
-- **Deploy after your tests pass**: `moin follow my-app --image ghcr.io/you/my-app:main` deploys each new image your CI pushes under that tag. CI needs no key to your server.
-- **Follow a branch**: `moin follow my-app --branch main` deploys each new commit, read with a deploy key the server makes.
 - **Private registries**: `moin registry set my-server ghcr.io you` logs the server in. The token is asked, and stays on the server.
 - **Encrypted backups**: Every copy is encrypted on the server before it leaves, for the server's key and for yours.
 - **Checked every day**: Once a day, the server restores a fresh copy into a throwaway database before it uploads it. A copy that does not restore is an alert.
@@ -595,15 +578,10 @@ The hub was the one place every server trusted. Whoever took it over could reach
 - **Alerts by email**: `moin alerts add my-server email --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com` sends them through your own SMTP server. The password is asked, never a flag.
 - **Every watcher alerts there too**: The server tells its watchers where its alerts go. A silent server or a domain down from outside reaches the same places.
 - **Your own watcher**: `moin watcher run`, on another machine. It alerts when a server goes silent, or a domain is down from outside.
-- **moin cloud**: The watcher we run for you, with alerts by mail too. `moin watcher connect my-server` signs you in the first time. `moin watcher` shows your plan and the days left of the trial. 30 days free from the first report, then $7 a month or $49 a year. (#174)
-- **A copy nobody can delete**: moin cloud keeps a copy of each database, at most one an hour, each for 14 days. Your server can add one, never delete one.
-- **Copies from day one**: During the trial with 5 GB. With a subscription or the free year with 50 GB.
-- **All copies in one list**: `moin backups my-app` shows the bucket's copies and moin cloud's in one table. `moin restore my-app` puts back either.
-- **moin cloud on the web**: [moin cloud](/docs/cloud) shows what needs you, your servers, the alerts, the copies, the last restore checks and your plan. It can't command a server.
 - **Security. Side by side.**: Each comparison on [moin.run/compare](/compare) has a Security group: who can command the server, the open ports, what one break-in reaches. Every answer has its source.
 
 ### Changed
-- **Nobody else can command your server**: Only who has SSH to it as root. Not a watcher, not moin cloud, not us.
+- **Nobody else can command your server**: Only who has SSH to it as root. Not a watcher, not us.
 - **Code comes from your laptop**: A deploy sends your committed code over SSH, not from GitHub. `--image my-app:dev` sends a local image instead.
 - **A local image stays yours**: The server pulls it from the registry only when the registry has the very same image. Otherwise it goes over SSH.
 - **The catalog over SSH**: `moin catalog` lists the open source apps. `moin deploy my-server --catalog umami` deploys one.
@@ -613,13 +591,12 @@ The hub was the one place every server trusted. Whoever took it over could reach
 - **A more open license**: moin stays open source, under a license that allows more. [What it allows](/docs/faq#is-moin-open-source)
 
 ### Removed
-- **The hosted hub**: moin.run no longer runs your servers. moin cloud watches them, and holds no key.
+- **The hosted hub**: moin.run no longer runs your servers. Deploys and alerts run on your own server.
 - **Self-hosting a hub**: There is nothing to host. Run your own watcher with `moin watcher run`.
 - **The web app that ran your servers**: The CLI is the interface. `moin` shows everything.
 - **The API and the MCP server**: Scripts and AI agents use the CLI, with `--json`.
-- **`moin cloud …`**: Use `moin watcher connect`, `moin watcher`, `moin backups` and `moin restore`.
 - **Passkeys and teams and roles**: Whoever has SSH to the server is the team. `moin keys add my-server anna.pub`.
-- **`moin login` and CI tokens and the GitHub App**: Deploy from your laptop, or let the server follow a branch or a tag with `moin follow`.
+- **`moin login` and CI tokens and the GitHub App**: Deploy from your computer over SSH.
 - **The old terminal UI**: `moin` opens the new one.
 - **The data grid and the SQL editor and metrics**: `moin exec my-app -- psql`.
 - **The app password**: `moin password` is gone. Use the app's own sign-in, or Cloudflare Access in front of it.
@@ -636,9 +613,8 @@ Read all steps first. Your apps and their data stay. Domains, the bucket and the
 4. In each app's folder: `moin deploy my-server`. It takes the app over, with its data and env. The web pauses for a few seconds. Another folder name: add `--app <name>`. A catalog app: `moin deploy my-server --catalog umami`.
 5. Right after it, add your domains again: `moin domains add my-app my-app.example.com`. Until then only the instant address answers.
 6. Set the rest again: `moin bucket set my-server`, `moin alerts add my-server …`, and `moin secure my-server` for the tunnel and the firewall. Your old copies stay in the bucket, unlisted: plain `.db.gz` and `.dump` files in a folder named by a long ID. Delete it once the new copies cover you.
-7. moin cloud: `moin watcher connect my-server` with the same mail. Your plan comes with you. Early backers keep their free year.
-8. CI that deployed through the hub: remove that step, then `moin follow my-app --branch main`.
-9. A self-hosted hub: in `/opt/moin`, `docker compose down --rmi all`, then `rm -rf /opt/moin /var/lib/moin-hub /etc/moin-hub /etc/moin/rules`.
+7. CI that deployed through the hub: remove that step and deploy over SSH with `moin app deploy`.
+8. A self-hosted hub: in `/opt/moin`, `docker compose down --rmi all`, then `rm -rf /opt/moin /var/lib/moin-hub /etc/moin-hub /etc/moin/rules`.
 
 ## v1.0.0-beta.37
 
@@ -691,7 +667,7 @@ Self-hosted: **Update now**, or `sh update.sh`. Your daemons update by themselve
 
 November 26, 2026
 
-**In short:** Your secrets live only on your server, every login gets the rights you pick, and hosted moin costs $7 a month.
+**In short:** Your secrets live only on your server and every login gets the rights you pick.
 
 ### Why
 Someone who breaks into a hub should find nothing worth stealing. This release moves every secret value to your server, gives every login its own rights, and writes every request of the hub into your server's journal. Some changes break old setups, so read the Upgrade steps first.
@@ -710,7 +686,6 @@ Someone who breaks into a hub should find nothing worth stealing. This release m
 - **A blog**: Guides on servers, backups and deploys at `/blog`. (#128)
 
 ### Changed
-- **$7 a month or $49 a year**: Hosted moin, everything unlimited. The 30 free days start when your first server connects, not at sign-up. (#132)
 - **Sign in with GitHub or a passkey**: Passwords and sign-in links are gone. Everyone signs in once more. (#110)
 - **Secrets live on your server**: Env values, catalog passwords, bucket keys and registry logins stay on your server. The hub sets them and never reads them. Setting one needs the server online. (#112, #113, #123, #130)
 - **compose.yml is plain Docker**: Domains, the password and backups are set in moin only. A compose file with an `x-moin` block stops the deploy and says why. moin finds the port in `ports`, `expose`, `PORT`, then the Dockerfile's `EXPOSE`. (#124)
@@ -805,7 +780,6 @@ November 16, 2026
 ### Changed
 - **Web and SSH and Firewall in plain words**: Each line says in one sentence what it is. Visitors is now Web.
 - **SSH and the firewall always work**: Without Cloudflare or Tailscale too. Only the tunnel and SSH through Tailscale need them.
-- **Hosted moin is for businesses**: Subscribe asks you to confirm you subscribe as a business. (#83)
 - **Settings. GitHub is now Settings and Integrations.**: Same place, with Cloudflare and Tailscale next to it.
 - **API: `ssh` replaces `ssh_tailscale`**: It takes `everyone`, `tailscale` or `off`.
 - **CLI: `--ssh everyone` replaces `--ssh open`**: And `--ssh off` is new.
@@ -938,7 +912,7 @@ November 9, 2026
 - **`backups` in x-moin**: Set `every` and `keep` in `compose.yml`.
 - **What happens when**: A new page says what moin does when a server restarts, a bucket is gone or a copy is broken. We tried each case on real servers.
 - **Rename an app**: Do it in the app's Settings, with `moin apps rename` or through the API. Its data and backups stay. (#17)
-- **Short links**: Links are plain names you can read, like `/app/acme/apps/my-app`. Links inside moin follow a rename. An old bookmark shows "not found".
+- **Short links**: Links are plain names you can read, like `/app/acme/apps/my-app`. Links inside moin move with a rename. An old bookmark shows "not found".
 - **Compare moin**: Each page at `/compare/<name>` shows moin next to Coolify, Dokploy, Kamal, Railway, Render, Fly.io or Heroku, fact by fact.
 - **Charts of your own**: Server and app metrics, drawn by the server.
 - **The catalog has its own place**: Find it at `/catalog`. Each app shows its logo, its source and its versions.
@@ -1001,7 +975,7 @@ November 5, 2026
 - **Calmer navbar**: On a phone, only the logo and the menu show. Apps has no New badge. GitHub stars show from 1,000 on.
 - **Comparison in black and white**: Color only means status now.
 - **`moin login` in a terminal**: It always goes through the browser. To pass a token, use `--token`, stdin or `MOIN_TOKEN`.
-- **Setup in the web**: The terminal UI covers daily work. Team, billing, adding servers, GitHub, the catalog and SQL open the right page in the browser.
+- **Setup in the web**: The terminal UI covers daily work. Team, adding servers, GitHub, the catalog and SQL open the right page in the browser.
 
 ### Fixed
 - **http on your tailnet**: The CLI connects over plain http to short tailnet names like your server's name, not only to IP addresses.
@@ -1099,7 +1073,7 @@ moin is how Hamburg says hello. Hamburg is a container port, and your apps run i
 - **One address for everything**: Write to hello@moin.run.
 
 ### Upgrade
-Hosted: nothing to do. Self-hosted: **Update now**, or `sh update.sh`. Your servers follow by themselves. CLI: `curl -fsSL https://moin.run/cli.sh | sh`.
+Self-hosted: **Update now**, or `sh update.sh`. Your servers update themselves. CLI: `curl -fsSL https://moin.run/cli.sh | sh`.
 
 ## v1.0.0-beta.19
 
@@ -1192,7 +1166,7 @@ November 4, 2026
 
 ### New
 - **One server. One command.**: `curl -fsSL https://raw.githubusercontent.com/axadrn/ops/main/controlplane/deploy/install.sh | sh -s -- --domain ops.example.com --email you@example.com` installs Docker, the hub and the daemon. It serves ops on your domain with a Let's Encrypt certificate. It prints your sign-in link.
-- **Three ways to run ops**: Hosted, one server, or two servers.
+- **Two ways to run ops**: One server, or two servers.
 
 ### Changed
 - **Self-hosted without email or a bucket**: A self-hosted hub starts without them. Sign-in links go to its log. `docker compose -f /opt/ops/compose.yml exec controlplane ./main sign-in-link` prints one. Add email and a bucket any time.
@@ -1384,14 +1358,11 @@ November 3, 2026
 
 ### Changed
 - **TUI keys moved**: They make room for vim. GitHub `g` → `gh`, logs `l` → `L`, rename `n` → `cw`, deploy hook `h` / `H` → `:hook` / `:hook off`. (#11)
-- **Admin is only on the hosted hub**: Self-hosted, you manage people under **Team**. `ADMIN_EMAILS` only says who may sign up.
-- **Free forever is what you tick**: Hosted Admin only. Admin shows each user's plan: trial, trial ended, free forever or paying. It turns free forever on or off.
 
 ### Fixed
 - **A dead server can be removed**: Offline, it goes with its apps. They stay on the machine if it comes back. Online, its apps still go first. (#21)
 
 ### Removed
-- **The waitlist**: Sign-up is open. The first start deletes the `waitlist` table with its addresses. Whoever is in keeps their plan.
 
 ### Upgrade
 Self-hosted: pull the new image and restart. Your servers need no update.
@@ -1417,7 +1388,7 @@ Self-hosted: pull the new image and restart. For GitHub sign-in set `GITHUB_CLIE
 
 November 2, 2026
 
-**In short:** ops is out, as a paid beta: deploy your apps to your own servers, and keep every change of their SQLite database in your own bucket. Hosted is $29 a month or $249 a year per workspace, 30 days free, no card.
+**In short:** ops is out: deploy your apps to your own servers, and keep every change of their SQLite database in your own bucket.
 
 ### New
 - **Deploy**: From your repo, a GitHub branch or commit, or an image from CI. Every push to GitHub can deploy by itself. The commit shows the deploy status. A failed deploy brings the last good one back.

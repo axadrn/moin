@@ -74,7 +74,7 @@ func checksUpdates(args []string) bool {
 		return true
 	}
 	switch args[0] {
-	case "on-server", "daemon", "web", "version", "--version", "update":
+	case "on-server", "daemon", "version", "--version", "update":
 		return false
 	}
 	return true
@@ -116,9 +116,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	}
 	if thing.Name == helpThing.Name {
 		return help(c)
-	}
-	if thing.Name == webThing.Name {
-		return runWeb(ctx, c)
 	}
 	if action.Check != nil {
 		if err := action.Check(c); err != nil {

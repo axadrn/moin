@@ -20,7 +20,6 @@ const (
 	rowApp
 	rowServer
 	rowCatalog
-	rowCloud
 	rowSubTab
 	rowAction
 	rowBackupFilter
@@ -31,7 +30,6 @@ type rowTarget struct {
 	app       appKey
 	server    string
 	catalog   string
-	cloud     string
 	actionIdx int
 	actionKey string
 }
@@ -217,8 +215,6 @@ func (m *model) selectMasterTarget(target rowTarget) tea.Cmd {
 		}
 	case rowCatalog:
 		m.selectedCatalog = target.catalog
-	case rowCloud:
-		m.selectedCloud = target.cloud
 	default:
 		return nil
 	}

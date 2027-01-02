@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -710,63 +708,6 @@ func TestFilesRestoreAndRecoverStopAllServicesIncludingFiles(t *testing.T) {
 	}
 	if got := stopped(logged); !slices.Equal(got, []string{"files", "web"}) {
 		t.Fatalf("Recover stopped %v, want [files web]; log:\n%s", got, logged)
-	}
-}
-
-func TestFilesBackupSkipsCloud(t *testing.T) {
-	b, bindData, _, _ := setupFilesApp(t)
-	ctx := context.Background()
-	if err := os.WriteFile(filepath.Join(bindData, "doc.txt"), []byte("important"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	cloudHit := false
-	cloudSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cloudHit = true
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer cloudSrv.Close()
-
-	bucket := withFakeBucket(t, b, Config{
-		Cloud:   &Cloud{URL: cloudSrv.URL, Token: "tok"},
-		Backups: Backups{Apps: map[string]Schedule{"shop": {Files: true}}},
-	})
-	id := protocol.NewBackupID(time.Now().UTC())
-	if _, err := b.backupTo(ctx, "shop", filesDatabase(), id, true); err != nil {
-		t.Fatalf("backupTo with bucket failed: %v", err)
-	}
-	if cloudHit {
-		t.Fatal("files backup contacted cloud instead of staying bucket-only")
-	}
-	wantSuffix := "/shop/files/backups/" + id + ".tar.gz.age"
-	var stored []byte
-	foundKey := false
-	for key, body := range bucket.objects {
-		if strings.HasSuffix(key, wantSuffix) {
-			foundKey = true
-			stored = body
-		}
-	}
-	if !foundKey {
-		t.Fatalf("bucket missing %s; got keys %v", wantSuffix, bucket.objects)
-	}
-	if !bytes.HasPrefix(stored, []byte("age-encryption.org/v1")) {
-		t.Fatalf("stored backup does not start with age header: %q", stored[:min(len(stored), 32)])
-	}
-	if bytes.Contains(stored, []byte("important")) {
-		t.Fatal("stored backup contains unencrypted plaintext")
-	}
-
-	b.configure(Config{
-		Name:    "prod",
-		Cloud:   &Cloud{URL: cloudSrv.URL, Token: "tok"},
-		Backups: Backups{Apps: map[string]Schedule{"shop": {Files: true}}},
-	})
-	if _, err := b.backupTo(ctx, "shop", filesDatabase(), id, true); err != errNoTaker {
-		t.Fatalf("backupTo without bucket = %v, want errNoTaker", err)
-	}
-	if cloudHit {
-		t.Fatal("files backup without bucket contacted cloud")
 	}
 }
 

@@ -73,7 +73,6 @@ type Overview struct {
 	Apps      []AppView
 	Backups   []BackupView
 	Needs     []NeedView
-	Cloud     CloudView
 	ActiveRun *RunSnapshot
 	CheckedAt time.Time
 	Error     string
@@ -85,7 +84,6 @@ type ServerView struct {
 	Latest       string
 	Outdated     bool
 	OtherVersion bool
-	Cloud        bool
 	PublicSSH    bool
 	Tailscale    bool
 	Tunnel       *bool
@@ -109,9 +107,7 @@ type AppView struct {
 	PendingCount   int
 	Addresses      []string
 	Password       bool
-	Origin         string
 	Setup          []SetupFact
-	Problem        string
 }
 
 func (a AppView) PendingSummary() string {
@@ -155,7 +151,6 @@ type BackupView struct {
 	Target        string
 	CheckLine     string
 	Error         string
-	CloudError    string
 	Count         int
 	LatestID      string
 	LatestAgo     string
@@ -165,73 +160,6 @@ type BackupView struct {
 	Snapshots     []SnapshotView
 	Undos         []UndoView
 	Checks        []CheckView
-}
-
-type CloudUptimeView struct {
-	H24 float64 `json:"24h"`
-	D7  float64 `json:"7d"`
-	D30 float64 `json:"30d"`
-	D90 float64 `json:"90d"`
-}
-
-type CloudDomainView struct {
-	Name       string
-	State      string
-	OK         bool
-	CheckedAt  time.Time
-	Checked    string
-	StatusCode int
-	Uptime     *CloudUptimeView
-}
-
-type CloudBackupView struct {
-	ID       string
-	Server   string
-	App      string
-	Database string
-	Size     int64
-	At       time.Time
-}
-
-type CloudServerView struct {
-	Name     string
-	Cloud    bool
-	Error    string
-	OK       bool
-	Silent   bool
-	State    string
-	Reported string
-	Version  string
-	Apps     int
-	Domains  []CloudDomainView
-}
-
-type CloudOutageView struct {
-	Server    string
-	Domain    string
-	Reason    string
-	StartedAt time.Time
-	EndedAt   *time.Time
-	Active    bool
-}
-
-type CloudView struct {
-	SignedIn          bool
-	Message           string
-	Mail              string
-	Status            string
-	Plan              string
-	TrialDaysLeft     int
-	Billing           string
-	Storage           int64
-	StorageLimit      int64
-	StorageBytes      int64
-	StorageLimitBytes int64
-	KeepBackups       int
-	Servers           []CloudServerView
-	Outages           []CloudOutageView
-	Backups           []CloudBackupView
-	Error             string
 }
 
 type NeedView struct {
@@ -266,7 +194,6 @@ type BucketView struct {
 	Name         string
 	Endpoint     string
 	Locked       bool
-	Cloud        bool
 	Error        string
 	KeyPublic    string
 	KeyConfirmed bool
@@ -350,7 +277,6 @@ type ServerAccess struct {
 	Keys       []KeyView
 	Alerts     []string
 	Registries []RegistryView
-	GitHosts   []string
 	Networks   []NetworkView
 	Errors     []string
 }
