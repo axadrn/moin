@@ -59,7 +59,7 @@ func TestHandlerCSS(t *testing.T) {
 	for _, want := range []string{
 		"@layer moin-theme, moin-layout, moin-components;",
 		"--radius: 0px",
-		"--page-max: 78rem",
+		"--page-max: 68rem",
 		".moin-button",
 		".moin-kbd",
 		".moin-tabs",

@@ -7,8 +7,8 @@ const (
 	Company         = "Berry Good Ideas LLC"
 	Site            = docsurl.Site
 	SupportEmail    = "hello@moin.run"
-	DescriptionLead = "Ship your apps to your own VPS over SSH."
-	DescriptionSub  = "Zero-downtime deploys. Database backups test-restored daily."
+	DescriptionLead = "Apps on your own Linux VPS over SSH."
+	DescriptionSub  = "Encrypted S3 backups tested by restoring them every day."
 	Description     = DescriptionLead + " " + DescriptionSub
 	Repo            = "axadrn/moin"
 )

@@ -16,7 +16,6 @@ func navLinks(path string) []components.BarLink {
 	return []components.BarLink{
 		{Label: "Docs", Href: "/docs", Current: isDocs},
 		{Label: "Catalog", Href: "/catalog", Current: path == "/catalog" || strings.HasPrefix(path, "/catalog/")},
-		{Label: "Pricing", Href: "/#pricing"},
 	}
 }
 
