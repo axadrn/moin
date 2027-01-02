@@ -89,7 +89,7 @@ func TestPublicRoutes(t *testing.T) {
 		t.Errorf("GET / did not render alternating surface sections")
 	}
 	for _, want := range []string{
-		`v2 · Open-source app deployment for your Linux VPS →`,
+		`v3 · Open-source app deployment for your Linux VPS →`,
 		`Deploy anything.`,
 		`Lose nothing.`,
 		`Ship your apps to your own VPS over SSH.`,
@@ -115,17 +115,7 @@ func TestPublicRoutes(t *testing.T) {
 		`Zero hidden mounts`,
 		`Postgres, SQLite, MySQL, MariaDB, MongoDB, ClickHouse`,
 		`Alerts when anything breaks`,
-		`Free to deploy. Free forever.`,
-		`Add up your own bills and see what you save`,
 		`moin-icon-check`,
-		`moin-pricing-lead`,
-		`moin-pricing-body`,
-		`Open source · Apache-2.0`,
-		`Install moin for free`,
-		`$0`,
-		`/ forever`,
-		`No account. No card. Pay only for your VPS.`,
-		`Free and open source under Apache-2.0. No account. No card.`,
 		`href="/docs"`,
 	} {
 		if !strings.Contains(homeBody, want) {
@@ -134,7 +124,6 @@ func TestPublicRoutes(t *testing.T) {
 	}
 	for _, unwanted := range []string{
 		`moin-pill-link`,
-		`moin-pricing-more`,
 		`moin-bill`,
 		`Statuspage`,
 		`Healthchecks.io`,
@@ -159,7 +148,7 @@ func TestPublicRoutes(t *testing.T) {
 	if !strings.Contains(homeBody, `id="site-mobile-nav"`) {
 		t.Errorf("GET / did not render shared mobile menu")
 	}
-	for _, label := range []string{"Docs", "Catalog", "Pricing"} {
+	for _, label := range []string{"Docs", "Catalog"} {
 		if !strings.Contains(homeBody, `>`+label+`</a>`) {
 			t.Errorf("GET / mobile menu missing %q", label)
 		}
@@ -393,8 +382,8 @@ func TestHomeSectionsFollowOnePattern(t *testing.T) {
 	answer := httptest.NewRecorder()
 	handler.ServeHTTP(answer, httptest.NewRequest(http.MethodGet, "/", nil))
 	surfaces := strings.Split(answer.Body.String(), `<div class="moin-surface">`)[1:]
-	if len(surfaces) < 9 {
-		t.Fatalf("the home page has %d sections, want at least 9", len(surfaces))
+	if len(surfaces) < 8 {
+		t.Fatalf("the home page has %d sections, want at least 8", len(surfaces))
 	}
 	for i, surface := range surfaces {
 		if sections := strings.Count(surface, `class="moin-band"`); sections != 1 {

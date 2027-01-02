@@ -57,11 +57,6 @@ templ Home() {
 			</div>
 			<div class="moin-surface">
 				<div class="moin-page">
-					@HomePricing()
-				</div>
-			</div>
-			<div class="moin-surface">
-				<div class="moin-page">
 					@HomeStory()
 				</div>
 			</div>
@@ -103,7 +98,7 @@ templ HomeHero() {
 			<div class="moin-stack" data-gap="6" data-center>
 				<a href="/changelog" class="moin-hero-kicker">
 					@components.Dot(components.DotProps{State: components.StateLive})
-					<span>v2 · Open-source app deployment for your Linux VPS →</span>
+					<span>v3 · Open-source app deployment for your Linux VPS →</span>
 				</a>
 				<div class="moin-hero-mark">
 					@components.Wordmark(components.WordmarkProps{Size: "1em"})
@@ -366,7 +361,6 @@ templ HomeEnd() {
 				@homePrimary()
 				@homeStart()
 			</div>
-			<p class="moin-small moin-muted moin-center">Free and open source under Apache-2.0. No account. No card.</p>
 		</div>
 	</section>
 }
