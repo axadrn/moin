@@ -42,7 +42,6 @@ func TestMissingValuesStopWithoutATerminal(t *testing.T) {
 		{"env", "rm", "--app", "shop", "--server", "web-1"},
 		{"app", "restart", "--server", "web-1"},
 		{"app", "restart", "--app", "shop"},
-		{"cloud", "connect"},
 	} {
 		stdin, _ := io.Pipe()
 		err := run(soon(t), args, stdin, io.Discard)

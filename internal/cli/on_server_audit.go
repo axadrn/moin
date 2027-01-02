@@ -67,10 +67,6 @@ func auditCall(verb string, args []string) (app, action, detail string, mutates 
 		return auditSecure(args)
 	case "tailnet":
 		return auditTailnet(args)
-	case "setup":
-		flags := auditFlags()
-		_ = parseAnywhere(flags, args)
-		return "", "setup", firstArg(flags), true
 	}
 	return "", "", "", false
 }
@@ -192,24 +188,6 @@ func auditRegistry(args []string) (string, string, string, bool) {
 		return "", "registry add", "", true
 	case "rm":
 		return "", "registry rm", argAt(args, 1), true
-	}
-	return "", "", "", false
-}
-
-func auditGit(args []string) (string, string, string, bool) {
-	switch argAt(args, 0) {
-	case "set":
-		return "", "git add", argAt(args, 1), true
-	case "rm":
-		return "", "git rm", argAt(args, 1), true
-	}
-	return "", "", "", false
-}
-
-func auditCloud(args []string) (string, string, string, bool) {
-	sub := argAt(args, 0)
-	if sub == "connect" || sub == "disconnect" {
-		return "", "cloud " + sub, "", true
 	}
 	return "", "", "", false
 }
