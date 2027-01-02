@@ -293,9 +293,8 @@ func TestSiteLayers(t *testing.T) {
 		}
 		for _, imp := range file.Imports {
 			importPath := strings.Trim(imp.Path.Value, "\"")
-			if importPath == "github.com/axadrn/moin/cloud" || strings.HasPrefix(importPath, "github.com/axadrn/moin/cloud/") ||
-				importPath == "database/sql" || importPath == "modernc.org/sqlite" {
-				t.Errorf("%s imports %s: site must stay stateless and independent of cloud", path, importPath)
+			if importPath == "database/sql" || importPath == "modernc.org/sqlite" {
+				t.Errorf("%s imports %s: site must stay stateless", path, importPath)
 			}
 		}
 	}

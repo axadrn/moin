@@ -95,22 +95,21 @@ func TestTUIRendersCleanlyAtNarrowAndWideWidths(t *testing.T) {
 		tab       tab
 		appTab    appSubTab
 		serverTab serverSubTab
-		cloud     string
 	}
 	cases := []screenCase{
-		{"apps/overview", appsTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"apps/env", appsTab, appEnvSubTab, serverOverviewSubTab, ""},
-		{"apps/domains", appsTab, appDomainsSubTab, serverOverviewSubTab, ""},
-		{"apps/backups", appsTab, appBackupsSubTab, serverOverviewSubTab, ""},
-		{"apps/deploys", appsTab, appDeploysSubTab, serverOverviewSubTab, ""},
-		{"apps/settings", appsTab, appSettingsSubTab, serverOverviewSubTab, ""},
-		{"servers/overview", serversTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"servers/top", serversTab, appOverviewSubTab, serverTopSubTab, ""},
-		{"servers/history", serversTab, appOverviewSubTab, serverHistorySubTab, ""},
-		{"servers/access", serversTab, appOverviewSubTab, serverAccessSubTab, ""},
-		{"servers/settings", serversTab, appOverviewSubTab, serverSettingsSubTab, ""},
-		{"backups", backupsTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"catalog", catalogTab, appOverviewSubTab, serverOverviewSubTab, ""},
+		{"apps/overview", appsTab, appOverviewSubTab, serverOverviewSubTab},
+		{"apps/env", appsTab, appEnvSubTab, serverOverviewSubTab},
+		{"apps/domains", appsTab, appDomainsSubTab, serverOverviewSubTab},
+		{"apps/backups", appsTab, appBackupsSubTab, serverOverviewSubTab},
+		{"apps/deploys", appsTab, appDeploysSubTab, serverOverviewSubTab},
+		{"apps/settings", appsTab, appSettingsSubTab, serverOverviewSubTab},
+		{"servers/overview", serversTab, appOverviewSubTab, serverOverviewSubTab},
+		{"servers/top", serversTab, appOverviewSubTab, serverTopSubTab},
+		{"servers/history", serversTab, appOverviewSubTab, serverHistorySubTab},
+		{"servers/access", serversTab, appOverviewSubTab, serverAccessSubTab},
+		{"servers/settings", serversTab, appOverviewSubTab, serverSettingsSubTab},
+		{"backups", backupsTab, appOverviewSubTab, serverOverviewSubTab},
+		{"catalog", catalogTab, appOverviewSubTab, serverOverviewSubTab},
 	}
 
 	for _, sz := range sizes {

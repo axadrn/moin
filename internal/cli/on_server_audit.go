@@ -67,6 +67,10 @@ func auditCall(verb string, args []string) (app, action, detail string, mutates 
 		return auditSecure(args)
 	case "tailnet":
 		return auditTailnet(args)
+	case "setup":
+		flags := auditFlags()
+		_ = parseAnywhere(flags, args)
+		return "", "setup", firstArg(flags), true
 	}
 	return "", "", "", false
 }

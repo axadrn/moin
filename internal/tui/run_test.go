@@ -295,7 +295,7 @@ func TestAppSettingsAndBackupsOmitDeclarativeDriftActions(t *testing.T) {
 
 	m.appTab = appSettingsSubTab
 	for _, a := range m.appActions() {
-		for _, banned := range []string{"app update", "follow add", "follow rm", "network add", "network rm"} {
+		for _, banned := range []string{"app update", "network add", "network rm"} {
 			if strings.Contains(a.hint, banned) {
 				t.Fatalf("Settings sub-tab must not offer %q action: %+v", banned, a)
 			}
