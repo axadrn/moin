@@ -44,7 +44,7 @@ func TestCLIScriptIsValidShell(t *testing.T) {
 }
 
 func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {
-	for _, path := range []string{"../../../cloud/deploy/update.sh", "../../content/docs/shipping.md"} {
+	for _, path := range []string{"../../content/docs/shipping.md"} {
 		text, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

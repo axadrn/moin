@@ -84,6 +84,8 @@ func TestValidateArgsBlocksInternalServerCommands(t *testing.T) {
 		{Words: []string{"backup", "download"}, Does: "Download", Reads: true, Flags: []Flag{
 			{Name: "out", Value: "<file|->"},
 		}},
+		{Words: []string{"server"}, Does: "Server"},
+		{Words: []string{"server", "add"}, Does: "Add server"},
 	}
 
 	rejected := []struct {
@@ -99,7 +101,7 @@ func TestValidateArgsBlocksInternalServerCommands(t *testing.T) {
 		{"daemon unlock", []string{"daemon", "unlock"}, "daemon"},
 		{"web inside itself", []string{"web"}, "cannot run inside itself"},
 		{"web with flag", []string{"web", "--port", "8080"}, "cannot run inside itself"},
-		{"unknown command", []string{"server", "destroy"}, "unknown command"},
+		{"unknown command", []string{"foo", "bar"}, "unknown command"},
 		{"unknown flag", []string{"app", "logs", "--evil"}, "unknown flag"},
 		{"unknown flag with equals", []string{"app", "logs", "--evil=1"}, "unknown flag"},
 		{"single dash short flag", []string{"app", "rm", "-y"}, "use --flag"},
@@ -152,10 +154,6 @@ func verifyMatchCases(t *testing.T, commands []Command) {
 		{"backup files off", []string{"backup", "files", "off", "--app", "shop"}, []string{"backup", "files", "off"}, true},
 		{"backup files parent", []string{"backup", "files", "--json"}, []string{"backup", "files"}, true},
 		{"backup parent", []string{"backup", "--json"}, []string{"backup"}, true},
-		{"cloud connect", []string{"cloud", "connect", "--server", "web-1"}, []string{"cloud", "connect"}, true},
-		{"cloud parent", []string{"cloud", "--json"}, []string{"cloud"}, true},
-		{"follow add", []string{"follow", "add", "--app", "shop"}, []string{"follow", "add"}, true},
-		{"follow parent", []string{"follow", "--json"}, []string{"follow"}, true},
 		{"server add", []string{"server", "add", "root@1.2.3.4"}, []string{"server", "add"}, true},
 		{"server parent", []string{"server", "--json"}, []string{"server"}, true},
 		{"overview empty", []string{}, []string{}, true},
@@ -184,10 +182,6 @@ func TestMatchHandlesMultiWordActionsAndPrefixCollisions(t *testing.T) {
 		{Words: []string{"backup", "files"}, Does: "Backup files"},
 		{Words: []string{"backup", "files", "on"}, Does: "Backup files on"},
 		{Words: []string{"backup", "files", "off"}, Does: "Backup files off"},
-		{Words: []string{"cloud"}, Does: "Cloud"},
-		{Words: []string{"cloud", "connect"}, Does: "Cloud connect"},
-		{Words: []string{"follow"}, Does: "Follow"},
-		{Words: []string{"follow", "add"}, Does: "Add follow"},
 		{Words: []string{"server"}, Does: "Server"},
 		{Words: []string{"server", "add"}, Does: "Add server"},
 	}

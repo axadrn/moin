@@ -146,7 +146,7 @@ func TestOneWordPerThing(t *testing.T) {
 				return true
 			}
 			if match := pattern.FindStringSubmatch(lit.Value); match != nil {
-				t.Errorf("%s: %q is not a moin word: server, app, deploy, backup, bucket, check, daemon, moin cloud", fset.Position(lit.Pos()), match[2])
+				t.Errorf("%s: %q is not a moin word: server, app, deploy, backup, bucket, check, daemon", fset.Position(lit.Pos()), match[2])
 			}
 			return true
 		})
@@ -159,7 +159,7 @@ func TestOneWordPerThing(t *testing.T) {
 		}
 		for i, line := range strings.Split(string(data), "\n") {
 			if match := pattern.FindStringSubmatch(line); match != nil {
-				t.Errorf("%s:%d: %q is not a moin word: server, app, deploy, backup, bucket, check, daemon, moin cloud", path, i+1, match[2])
+				t.Errorf("%s:%d: %q is not a moin word: server, app, deploy, backup, bucket, check, daemon", path, i+1, match[2])
 			}
 		}
 	}
@@ -206,8 +206,8 @@ func TestCommandTableShapes(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout.String()), &things); err != nil {
 		t.Fatal(err)
 	}
-	destructive := []string{"app rollback", "backup restore", "cloud disconnect", "daemon uninstall"}
-	nonReading := []string{"update", "web"}
+	destructive := []string{"app rollback", "backup restore", "daemon uninstall"}
+	nonReading := []string{"update"}
 	rawReads := []string{"backup download"}
 	for _, thing := range things {
 		for _, action := range thing.Actions {
@@ -299,34 +299,6 @@ func TestSiteLayers(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestCloudLayers(t *testing.T) {
-	checkLayers(t, "cloud/internal",
-		[]string{"config", "db", "handler", "middleware", "model", "routes", "service", "ui"},
-		map[string][]string{
-			"config":     {"routes", "middleware", "handler", "service", "model", "db", "ui"},
-			"middleware": {"routes", "handler", "service", "model", "db", "ui"},
-			"handler":    {"routes", "middleware", "config", "db"},
-			"service":    {"routes", "middleware", "handler", "config", "ui"},
-			"model":      {"routes", "middleware", "handler", "service", "config", "db", "ui"},
-			"db":         {"routes", "middleware", "handler", "service", "config", "model", "ui"},
-			"ui":         {"routes", "middleware", "handler", "service", "config", "db"},
-		},
-	)
-}
-
-func TestWebLayers(t *testing.T) {
-	checkLayers(t, "internal/web",
-		[]string{"handler", "middleware", "model", "routes", "service", "ui"},
-		map[string][]string{
-			"model":      {"handler", "middleware", "routes", "service", "ui"},
-			"ui":         {"routes", "middleware", "handler", "service"},
-			"service":    {"routes", "middleware", "handler", "ui"},
-			"middleware": {"routes", "handler", "service", "ui"},
-			"handler":    {"routes", "middleware"},
-		},
-	)
 }
 
 func TestSQLiteURIsEscaped(t *testing.T) {
@@ -575,10 +547,6 @@ func TestNoEmDashes(t *testing.T) {
 		"site/content/changelog.md",
 		"site/internal/ui/*.templ",
 		"site/internal/ui/**/*.templ",
-		"internal/web/ui/*.templ",
-		"internal/web/ui/**/*.templ",
-		"cloud/internal/ui/*.templ",
-		"cloud/internal/ui/**/*.templ",
 		"internal/tui/*.go",
 	)
 	for _, path := range paths {
@@ -675,7 +643,6 @@ func TestNoSleepInTests(t *testing.T) {
 		"internal/runner/process_test.go:TestProcessSlowConsumerReceivesFinalLineAfterExit": true,
 		"internal/runner/process_test.go:TestProcessWorkDoesNotLeakGoroutines":              true,
 		"internal/runner/process_test.go:TestRunnerHelperProcess":                           true,
-		"internal/web/service/runner_test.go:TestWebServiceHelperProcess":                   true,
 	}
 	used := make(map[string]bool, len(allowed))
 	fset := token.NewFileSet()

@@ -20,10 +20,9 @@ const (
 	serversTab
 	backupsTab
 	catalogTab
-	cloudTab
 )
 
-var tabNames = []string{"Apps", "Servers", "Backups", "Catalog", "Cloud"}
+var tabNames = []string{"Apps", "Servers", "Backups", "Catalog"}
 
 type appSubTab int
 
@@ -75,7 +74,6 @@ type model struct {
 	selected        appKey
 	selectedServer  string
 	selectedCatalog string
-	selectedCloud   string
 	appEnv          map[appKey]*subCache[[]string]
 	appDomains      map[appKey]*subCache[[]state.DomainView]
 	appBackups      map[appKey]*subCache[state.AppBackups]
@@ -92,11 +90,6 @@ type model struct {
 	catalogLoaded bool
 	catalogAsking bool
 	catalogErr    string
-
-	cloud       state.CloudView
-	cloudLoaded bool
-	cloudAsking bool
-	cloudAsked  time.Time
 
 	asking     *asking
 	help       bool
@@ -234,8 +227,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		gotCache(m, m.serverHistory, msg)
 	case catalogMsg:
 		m.gotCatalog(msg)
-	case cloudMsg:
-		m.gotCloud(msg)
 	case outputMsg:
 		return m, m.gotOutput(msg)
 	case questionMsg:
@@ -395,12 +386,6 @@ func (m *model) selection() (appKey, bool) {
 			srv = m.selected.server
 		}
 		return appKey{server: srv}, srv != ""
-	case cloudTab:
-		name := m.selectedCloud
-		if name == "" || strings.HasPrefix(name, "@") {
-			name = m.selectedServer
-		}
-		return appKey{server: name}, name != ""
 	}
 	_, ok := m.appStatus(m.selected)
 	return m.selected, ok
@@ -426,7 +411,7 @@ func (m *model) filteredApps() []appKey {
 			continue
 		}
 		for _, app := range srv.status.Apps {
-			if !m.matchesFilter(app.Name, srv.name, app.Origin) {
+			if !m.matchesFilter(app.Name, srv.name) {
 				continue
 			}
 			keys = append(keys, appKey{srv.name, app.Name})
@@ -444,31 +429,6 @@ func (m *model) filteredServers() []server {
 		out = append(out, srv)
 	}
 	return out
-}
-
-func (m *model) cloudServerNames() []string {
-	if len(m.cloud.Servers) > 0 {
-		names := make([]string, 0, len(m.cloud.Servers))
-		for _, s := range m.cloud.Servers {
-			names = append(names, s.Name)
-		}
-		return names
-	}
-	names := make([]string, 0, len(m.servers))
-	for _, s := range m.servers {
-		names = append(names, s.name)
-	}
-	return names
-}
-
-func (m *model) filteredCloudItems() []string {
-	items := []string{""}
-	for _, name := range m.cloudServerNames() {
-		if m.matchesFilter(name) {
-			items = append(items, name)
-		}
-	}
-	return items
 }
 
 func (m *model) keepFilteredSelection() {
@@ -493,11 +453,6 @@ func (m *model) keepFilteredSelection() {
 		}
 		m.selectedCatalog = entries[0].Name
 		m.resetAction()
-	case cloudTab:
-		if !slices.Contains(m.filteredCloudItems(), m.selectedCloud) {
-			m.selectedCloud = ""
-			m.resetAction()
-		}
 	default:
 		keys := m.filteredApps()
 		if len(keys) == 0 || slices.Contains(keys, m.selected) {
@@ -533,8 +488,6 @@ func (m *model) move(step int) {
 			names[i] = entry.Name
 		}
 		m.selectedCatalog = moved(names, m.selectedCatalog, step)
-	case cloudTab:
-		m.selectedCloud = moved(m.filteredCloudItems(), m.selectedCloud, step)
 	default:
 		next := moved(m.filteredApps(), m.selected, step)
 		if next != m.selected {
@@ -619,7 +572,6 @@ func (m *model) syncPendingDeploys(serverName string, prevApps, nextApps []daemo
 
 func (m *model) resetDetailCaches() {
 	m.detailGen++
-	m.cloudAsked = time.Time{}
 	m.appEnv = map[appKey]*subCache[[]string]{}
 	m.appDomains = map[appKey]*subCache[[]state.DomainView]{}
 	m.appBackups = map[appKey]*subCache[state.AppBackups]{}

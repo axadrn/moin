@@ -17,14 +17,11 @@ type Status struct {
 	Name      string      `json:"name"`
 	Version   string      `json:"version"`
 	Apps      []AppStatus `json:"apps"`
-	Cloud     bool        `json:"cloud"`
 	Needs     []Need      `json:"needs,omitempty"`
 	PublicSSH bool        `json:"public_ssh"`
 	SSHPorts  []int       `json:"ssh_ports,omitempty"`
 	Tunnel    *bool       `json:"tunnel"`
 }
-
-const NoCloud = "none: nobody notices when it is gone"
 
 type Need struct {
 	Text    string `json:"text"`
@@ -49,13 +46,7 @@ type AppStatus struct {
 	BuildFile      string    `json:"build_file,omitempty"`
 	Image          string    `json:"image,omitempty"`
 	Volumes        []string  `json:"volumes,omitempty"`
-	Repo           string    `json:"repo,omitempty"`
-	Branch         string    `json:"branch,omitempty"`
-	Tag            string    `json:"tag,omitempty"`
 	Manifest       string    `json:"manifest,omitempty"`
-	Waiting        string    `json:"waiting,omitempty"`
-	Problem        string    `json:"problem,omitempty"`
-	Origin         string    `json:"origin,omitempty"`
 }
 
 func PendingSummary(kinds []string, count int) string {
@@ -127,9 +118,7 @@ func StatusOnServer(ctx context.Context, dir string) Status {
 		status.Tunnel = &tunnel
 	}
 	config, err := readConfig()
-	status.Cloud = config.Cloud != nil
-	status.Name = config.Name
-	config = named(config)
+	status.Name = named(config).Name
 	known := err == nil
 	if known {
 		statuses := newBackups(a).statuses(ctx)
@@ -181,10 +170,6 @@ func (a *apps) appStatus(ctx context.Context, app string) (AppStatus, bool) {
 		BuildFile: detected.File,
 		Image:     detected.Image,
 		Volumes:   detected.Volumes,
-		Origin:    a.appOrigin(app),
-	}
-	if f, ok := a.following(app); ok {
-		entry.Repo, entry.Branch, entry.Tag, entry.Waiting, entry.Problem = f.Repo, f.Branch, f.Tag, f.Waiting.Image, f.Problem
 	}
 	state, _ := a.load(app)
 	entry.Stopped = !entry.Running && state.Stopped

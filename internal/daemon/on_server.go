@@ -20,10 +20,8 @@ type Deploy struct {
 	App      string
 	Source   io.Reader
 	Folder   string
-	Tree     string
 	Manifest string
 	Message  string
-	Tag      string
 	NoBackup bool
 }
 
@@ -49,7 +47,7 @@ func DeployOnServer(ctx context.Context, dir string, d Deploy, out io.Writer) (R
 		return Result{}, err
 	}
 	defer os.Remove(file)
-	start.SourceFile, start.Folder, start.Tree, start.Manifest, start.Message, start.Tag = file, d.Folder, d.Tree, d.Manifest, d.Message, d.Tag
+	start.SourceFile, start.Folder, start.Manifest, start.Message = file, d.Folder, d.Manifest, d.Message
 	start.Source, start.NoBackup = "computer", d.NoBackup
 	before := a.live(d.App)
 	result, err := a.deployOnServer(ctx, newBackups(a), start, out)

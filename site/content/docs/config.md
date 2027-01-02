@@ -1,7 +1,7 @@
 ---
 title: "Server config"
 nav: "Config"
-description: "Complete reference for /etc/moin/config.yml on your Linux VPS: name, cloud, alerts, bucket, backup_key, backups, mounts, server_access, and security."
+description: "Complete reference for /etc/moin/config.yml on your Linux VPS: name, alerts, bucket, backup_key, backups, mounts, server_access, and security."
 group: "Docs"
 order: 12
 ---
@@ -11,7 +11,6 @@ Each server has one root-only (`0600`) configuration file: `/etc/moin/config.yml
 | Source | Writes |
 | --- | --- |
 | `moin server add` | `name` |
-| `moin cloud connect` / `disconnect` | `cloud` |
 | `moin alert add` / `rm` | `alerts` |
 | `moin backup set --bucket` | `bucket` |
 | `moin backup set --new-key` / `confirm` | `backup_key` |
@@ -22,10 +21,6 @@ Each server has one root-only (`0600`) configuration file: `/etc/moin/config.yml
 
 ```yaml
 name: prod-1
-
-cloud:
-  url: https://cloud.moin.run
-  token: <server-token>
 
 alerts:
   - kind: telegram

@@ -104,9 +104,6 @@ func serverNeedLines(stdout io.Writer, row serverRow, latest string) []string {
 		}
 		lines = append(lines, needLine(stdout, need.Text, need.Command))
 	}
-	if !row.status.Cloud {
-		lines = append(lines, needLine(stdout, row.server+" does not report to "+cloudName+". Nobody notices when it is gone.", build.Name+" cloud connect --server "+row.server))
-	}
 	if build.NewerVersion(latest, row.status.Version) {
 		lines = append(lines, outdatedLine(stdout, row.server, latest))
 	}
@@ -122,18 +119,18 @@ func printApps(stdout io.Writer, rows []serverRow) {
 	for _, row := range rows {
 		if row.err != nil {
 			status := unreachable(row.err)
-			lines = append(lines, []string{terminal.Bold.Render(row.server), "", "", "", badge(stdout, terminal.Badge(terminal.StatusFailed, status), status), ""})
+			lines = append(lines, []string{terminal.Bold.Render(row.server), "", "", badge(stdout, terminal.Badge(terminal.StatusFailed, status), status), ""})
 			continue
 		}
 		if len(row.status.Apps) == 0 {
-			lines = append(lines, []string{terminal.Bold.Render(row.server), terminal.Muted.Render("no apps"), "", "", "", ""})
+			lines = append(lines, []string{terminal.Bold.Render(row.server), terminal.Muted.Render("no apps"), "", "", ""})
 			continue
 		}
 		for _, app := range row.status.Apps {
 			lines = append(lines, appOverviewRow(stdout, row.server, app))
 		}
 	}
-	table(stdout, []string{"SERVER", "APP", "DEPLOY", "SOURCE", "STATE", "DOMAIN"}, lines)
+	table(stdout, []string{"SERVER", "APP", "DEPLOY", "STATE", "DOMAIN"}, lines)
 }
 
 func appOverviewRow(stdout io.Writer, server string, app daemon.AppStatus) []string {
@@ -141,7 +138,7 @@ func appOverviewRow(stdout io.Writer, server string, app daemon.AppStatus) []str
 	if app.Password {
 		domain += "  " + terminal.Muted.Render("password on")
 	}
-	return []string{terminal.Bold.Render(server), app.Name, "v" + strconv.Itoa(app.Deploy), terminal.Muted.Render(app.Origin), appState(stdout, app), domain}
+	return []string{terminal.Bold.Render(server), app.Name, "v" + strconv.Itoa(app.Deploy), appState(stdout, app), domain}
 }
 
 type serverJSON struct {
@@ -151,7 +148,6 @@ type serverJSON struct {
 	Outdated  bool               `json:"outdated"`
 	Error     string             `json:"error,omitempty"`
 	Apps      []daemon.AppStatus `json:"apps"`
-	Cloud     bool               `json:"cloud"`
 	PublicSSH bool               `json:"public_ssh"`
 	Tunnel    *bool              `json:"tunnel,omitempty"`
 }
@@ -159,7 +155,7 @@ type serverJSON struct {
 func overviewJSON(rows []serverRow, latest string) []serverJSON {
 	list := []serverJSON{}
 	for _, row := range rows {
-		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Cloud: row.status.Cloud, PublicSSH: row.status.PublicSSH, Tunnel: row.status.Tunnel}
+		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, PublicSSH: row.status.PublicSSH, Tunnel: row.status.Tunnel}
 		if row.err != nil {
 			entry.Error = row.err.Error()
 		}

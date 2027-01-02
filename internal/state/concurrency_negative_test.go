@@ -2,7 +2,6 @@ package state
 
 import (
 	"context"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,15 +12,6 @@ import (
 func seedStoreCaches(s *Store, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cloud = cached[CloudView]{
-		at: now,
-		value: CloudView{
-			SignedIn: true,
-			Mail:     "owner@example.com",
-			Plan:     "Pro",
-			Servers:  []CloudServerView{{Name: "prod", Cloud: true, OK: true}},
-		},
-	}
 	s.serverTop["prod"] = cached[ServerTopView]{
 		at: now,
 		value: ServerTopView{
@@ -71,7 +61,7 @@ func TestStoreConcurrentReadsAndInvalidateAreRaceFree(t *testing.T) {
 			for step := range iterations {
 				_, _ = store.CachedOverview(false)
 				_, _ = store.CachedOverview(true)
-				_, _ = store.CachedCloud()
+
 				if top, ok := store.CachedServerTop("prod"); ok && len(top.Apps) > 0 {
 					top.Apps[0].Name = "mutated"
 				}
@@ -122,157 +112,5 @@ func TestStoreConcurrentReadsAndInvalidateAreRaceFree(t *testing.T) {
 		if kind != tc.kind || clears != tc.clears {
 			t.Errorf("PendingChangeFor(%v) = (%q, %v), want (%q, %v)", tc.words, kind, clears, tc.kind, tc.clears)
 		}
-	}
-}
-
-func TestParseCloudHandlesMalformedAndEmptyPayloadsSafely(t *testing.T) {
-	ctx := context.Background()
-
-	noBin := ParseCloud(ctx, "")
-	if noBin.SignedIn || noBin.Error == "" {
-		t.Fatalf("ParseCloud(\"\") = %+v, want signed out with error", noBin)
-	}
-
-	errorCases := []struct {
-		name   string
-		script string
-	}{
-		{"empty_stdout", `printf ''`},
-		{"malformed_json", `printf '{broken'`},
-		{"wrong_type", `printf '[]'`},
-		{"nonzero_exit", `echo "boom" >&2; exit 1`},
-	}
-	for _, tc := range errorCases {
-		bin := writeFakeBinary(t, tc.script)
-		view := ParseCloud(ctx, bin)
-		if view.SignedIn || view.Error == "" {
-			t.Errorf("%s: got %+v, want signed out with error", tc.name, view)
-		}
-		if view.Outages == nil || view.Backups == nil {
-			t.Errorf("%s: expected non-nil default slices, got %+v", tc.name, view)
-		}
-	}
-
-	signedOutBin := writeFakeBinary(t, `printf '{}'`)
-	signedOut := ParseCloud(ctx, signedOutBin)
-	if signedOut.SignedIn || signedOut.Error != "" || !strings.Contains(signedOut.Message, "Not signed in") {
-		t.Fatalf("empty object = %+v, want clean signed-out view", signedOut)
-	}
-
-	nullFieldsBin := writeFakeBinary(t, `printf '{"servers":null,"cloud":null}'`)
-	nullFields := ParseCloud(ctx, nullFieldsBin)
-	if nullFields.SignedIn || nullFields.Error != "" || len(nullFields.Servers) != 0 {
-		t.Fatalf("null fields = %+v, want clean signed-out view", nullFields)
-	}
-
-	emptyCloudBin := writeFakeBinary(t, `printf '{"cloud":{}}'`)
-	emptyCloud := ParseCloud(ctx, emptyCloudBin)
-	if !emptyCloud.SignedIn || emptyCloud.Error != "" {
-		t.Fatalf("empty cloud = %+v, want signed in without error", emptyCloud)
-	}
-	if len(emptyCloud.Servers) != 0 || len(emptyCloud.Outages) != 0 {
-		t.Fatalf("empty cloud slices not empty: %+v", emptyCloud)
-	}
-
-	partialBin := writeFakeBinary(t, `cat <<'EOF'
-{
-  "servers": [{"server": "edge"}],
-  "cloud": {
-    "storage": 512,
-    "storage_limit": 2048,
-    "servers": [
-      {
-        "name": "prod",
-        "domains": [{"name": "app.example.com"}]
-      }
-    ],
-    "outages": [
-      {"server": "prod", "started_at": "0001-01-01T00:00:00Z", "active": false},
-      {"server": "prod", "domain": "app.example.com", "started_at": "0001-01-01T00:00:00Z", "active": true}
-    ]
-  }
-}
-EOF`)
-	partial := ParseCloud(ctx, partialBin)
-	if !partial.SignedIn || partial.Error != "" {
-		t.Fatalf("partial payload = %+v", partial)
-	}
-	if partial.StorageBytes != 512 || partial.StorageLimitBytes != 2048 {
-		t.Fatalf("storage fallback = (%d, %d), want (512, 2048)", partial.StorageBytes, partial.StorageLimitBytes)
-	}
-	if len(partial.Servers) != 2 || len(partial.Servers[1].Domains) != 1 || partial.Servers[1].Domains[0].Uptime != nil {
-		t.Fatalf("partial servers = %+v", partial.Servers)
-	}
-	if len(partial.Outages) != 2 || !partial.Outages[0].Active || partial.Outages[1].Active {
-		t.Fatalf("outages active-first ordering broken: %+v", partial.Outages)
-	}
-}
-
-func TestStateDisplayHelpersHandleEdgeCases(t *testing.T) {
-	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
-
-	for _, tc := range []struct {
-		in        CloudView
-		wantLabel string
-		wantShort string
-	}{
-		{CloudView{}, "active", "active"},
-		{CloudView{Status: "paid"}, "paid", "active"},
-		{CloudView{Plan: "Pro", Status: "paid"}, "Pro", "Pro"},
-		{CloudView{TrialDaysLeft: 14, Plan: "Pro"}, "Trial, 14 days left", "14d trial"},
-		{CloudView{TrialDaysLeft: -5}, "active", "active"},
-	} {
-		if got := CloudPlanLabel(tc.in); got != tc.wantLabel {
-			t.Errorf("CloudPlanLabel(%+v) = %q, want %q", tc.in, got, tc.wantLabel)
-		}
-		if got := CloudPlanShort(tc.in); got != tc.wantShort {
-			t.Errorf("CloudPlanShort(%+v) = %q, want %q", tc.in, got, tc.wantShort)
-		}
-	}
-
-	for _, tc := range []struct {
-		server, domain, want string
-	}{
-		{"", "", ""},
-		{"prod", "", "prod"},
-		{"prod", "shop.example.com", "shop.example.com (prod)"},
-		{"", "shop.example.com", "shop.example.com ()"},
-	} {
-		if got := CloudOutageTarget(tc.server, tc.domain); got != tc.want {
-			t.Errorf("CloudOutageTarget(%q, %q) = %q, want %q", tc.server, tc.domain, got, tc.want)
-		}
-	}
-
-	if got := OutageTime(time.Time{}, time.Time{}, now); got != "" {
-		t.Errorf("OutageTime(zero, zero) = %q, want empty", got)
-	}
-	if got := OutageTime(time.Time{}, now, now); got != "" {
-		t.Errorf("OutageTime(zero, now) = %q, want empty", got)
-	}
-	if got := OutageTime(now.Add(10*time.Minute), time.Time{}, now); got != "just now" {
-		t.Errorf("OutageTime(future, zero) = %q, want just now", got)
-	}
-	if got := OutageTime(now.Add(-time.Hour), now.Add(-2*time.Hour), now); got != "0ms · 2h ago" {
-		t.Errorf("OutageTime(inverted) = %q, want 0ms · 2h ago", got)
-	}
-	if got := OutageTime(now.Add(-400*24*time.Hour), now.Add(-100*24*time.Hour), now); got == "" {
-		t.Errorf("OutageTime(extreme) returned empty string")
-	}
-
-	if got := FormatUptime(nil); got != "" {
-		t.Errorf("FormatUptime(nil) = %q, want empty", got)
-	}
-	if got := FormatUptime(&CloudUptimeView{}); got != "0.00%" {
-		t.Errorf("FormatUptime(zero) = %q, want 0.00%%", got)
-	}
-	if got := FormatUptime(&CloudUptimeView{D30: 100}); got != "100.00%" {
-		t.Errorf("FormatUptime(100) = %q, want 100.00%%", got)
-	}
-	if got := FormatUptimeWindows(nil); got != "" {
-		t.Errorf("FormatUptimeWindows(nil) = %q, want empty", got)
-	}
-	wantZeroWin := "24h 0.00% · 7d 0.00% · 30d 0.00% · 90d 0.00%"
-	if got := FormatUptimeWindows(&CloudUptimeView{}); got != wantZeroWin {
-		t.Errorf("FormatUptimeWindows(zero) = %q, want %q", got, wantZeroWin)
 	}
 }

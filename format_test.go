@@ -43,7 +43,7 @@ func TestFormatted(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s: %v", path, err)
 		} else if !bytes.Equal(source, formatted) {
-			t.Errorf("%s is not formatted, run: cd cloud && task fmt", path)
+			t.Errorf("%s is not formatted, run: go-task fmt", path)
 		}
 		return nil
 	})

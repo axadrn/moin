@@ -141,11 +141,7 @@ func uninstallKeepApps(ctx context.Context, a *apps, dir string, appNames []stri
 		if err != nil {
 			return err
 		}
-		err = a.stopFollowing(app)
 		unlock()
-		if err != nil {
-			return err
-		}
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

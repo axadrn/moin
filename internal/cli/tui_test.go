@@ -69,7 +69,7 @@ func checkTUIShortcut(t *testing.T, commands []runner.Command, line string) {
 }
 
 func TestOnlyReadingCommandsRunWithoutAReview(t *testing.T) {
-	reading := []string{"", "server", "app", "app history", "app logs", "app compose", "env", "domain", "network", "password", "follow", "catalog", "backup", "backup download", "key", "registry", "git", "alert", "cloud", "stats", "history", "version", "help"}
+	reading := []string{"", "server", "app", "app history", "app logs", "app compose", "env", "domain", "network", "password", "catalog", "backup", "backup download", "key", "registry", "alert", "stats", "history", "version", "help"}
 	for _, thing := range things {
 		for _, action := range thing.Actions {
 			name := strings.TrimSpace(thing.Name + " " + action.Name)
@@ -86,7 +86,6 @@ func TestConfirmTiersPropagateToRunnerCommands(t *testing.T) {
 		"app rollback":     "type",
 		"server rm":        "type",
 		"backup restore":   "type",
-		"cloud disconnect": "type",
 		"daemon uninstall": "type",
 		"app restart":      "simple",
 		"app stop":         "simple",
@@ -95,7 +94,6 @@ func TestConfirmTiersPropagateToRunnerCommands(t *testing.T) {
 		"key rm":           "simple",
 		"alert rm":         "simple",
 		"registry rm":      "simple",
-		"git rm":           "simple",
 	}
 	commands := cliCommands()
 	seen := map[string]string{}

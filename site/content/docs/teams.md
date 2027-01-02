@@ -34,7 +34,7 @@ moin key rm anna --server prod-1
 
 ## Audit log
 
-Every SSH state-changing command is logged in `/var/lib/moin/state.db` stamped with the SSH key name (and `moin` for automatic `follow:` deploys; interactive `moin app exec` sessions are not logged):
+Every SSH state-changing command is logged in `/var/lib/moin/state.db` stamped with the SSH key name (interactive `moin app exec` sessions are not logged):
 
 ```bash
 moin history --server prod-1
@@ -42,7 +42,7 @@ moin history --app shop --server prod-1 --limit 20
 moin history --json
 ```
 
-The audit log is also shown under **Servers → History** in the TUI and `moin web`, and backed up encrypted every hour when an S3 bucket is configured.
+The audit log is also shown under **Servers → History** in the TUI, and backed up encrypted every hour when an S3 bucket is configured.
 
 ## Someone leaves
 
@@ -53,22 +53,17 @@ Removing an SSH key blocks future logins immediately, but does not revoke secret
 3. `moin backup set --bucket <name> --server prod-1` (rotate S3 bucket secret key).
 4. `moin backup set --new-key --server prod-1` (rotate post-quantum `age` backup key).
 5. `moin registry add <registry> <user> --server prod-1` (rotate private registry tokens).
-6. `moin git add <host> --server prod-1` (rotate read-only git host tokens for private `follow:` repos).
-7. `moin cloud connect --server prod-1` (rotate server `moin cloud` token).
-8. Remove them from your Tailscale tailnet.
-9. If they signed in to `moin cloud` on a shared account, run `moin cloud logout` on their computer (sessions last one year; servers keep reporting). Removing their SSH key already locks them out of servers immediately. See [Sessions](/docs/cloud#sessions).
+6. Remove them from your Tailscale tailnet.
 
-## Deploy via Git
+## Deploy from CI
 
-Because deploying runs arbitrary container code on the server, a "deploy-only" SSH role is false security. Give contributors protected Git branch access instead of SSH keys by setting `follow` in `moin.yml`, pushing the commit, and deploying once:
+Because deploying runs arbitrary container code on the server, a "deploy-only" SSH role is false security. Give contributors protected Git branch access and run `moin app deploy` from CI over SSH or Tailscale SSH with a dedicated key, or hand them SSH keys. There is no server-side auto-deploy.
 
-```yaml
-follow:
-  repo: git@github.com:you/shop.git
-  branch: main
+```bash
+moin app deploy --app shop --server prod-1
 ```
 
-See [Auto-deploy](/docs/deploy#auto-deploy).
+See [Deploy from CI](/docs/deploy#deploy-from-ci).
 
 ## Agents
 

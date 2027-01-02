@@ -39,10 +39,6 @@ type catalogMsg struct {
 	err     error
 }
 
-type cloudMsg struct {
-	view state.CloudView
-}
-
 func tick() tea.Cmd {
 	return tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} })
 }
@@ -97,8 +93,6 @@ func (m *model) askSelectedDetail() tea.Cmd {
 		return m.askServerSubTab()
 	case backupsTab:
 		return m.askAppBackups()
-	case cloudTab:
-		return m.askCloud()
 	case catalogTab:
 		return nil
 	default:
@@ -257,25 +251,6 @@ func (m *model) gotCatalog(msg catalogMsg) {
 	if entry, ok := m.selectedCatalogEntry(); ok {
 		m.selectedCatalog = entry.Name
 	}
-	m.syncAction()
-}
-
-func (m *model) askCloud() tea.Cmd {
-	if m.cloudAsking || m.cli.Binary == "" || (m.cloudLoaded && time.Since(m.cloudAsked) < factsEvery) {
-		return nil
-	}
-	m.cloudAsking = true
-	m.cloudAsked = time.Now()
-	ctx, binary := m.ctx, m.cli.Binary
-	return func() tea.Msg {
-		return cloudMsg{view: state.ParseCloud(ctx, binary)}
-	}
-}
-
-func (m *model) gotCloud(msg cloudMsg) {
-	m.cloudAsking = false
-	m.cloudLoaded = true
-	m.cloud = msg.view
 	m.syncAction()
 }
 

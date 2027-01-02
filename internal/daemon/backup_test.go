@@ -819,38 +819,6 @@ func TestRecoverGivesUpWhenPostgresContainerCannotStart(t *testing.T) {
 	}
 }
 
-func TestCloudOnlyPrunesAndListsUndos(t *testing.T) {
-	journal(t)
-	b, database := shopWithSQLite(t)
-	cloud := newFakeCloud(t)
-	b.configure(Config{
-		Name:    "prod",
-		Cloud:   &cloud.config,
-		Backups: Backups{Apps: map[string]Schedule{"shop": {Keep: "1d"}}},
-	})
-	now := time.Now().UTC()
-	oldUndo := protocol.NewBackupID(now.Add(-5 * day))
-	recentUndo := protocol.NewBackupID(now.Add(-time.Hour))
-	for _, id := range []string{oldUndo, recentUndo} {
-		if err := os.WriteFile(undoFile(database.HostPath, id), []byte("undo"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	ctx := context.Background()
-	before := b.status(ctx, "shop", database, true)
-	if len(before.Undos) != 2 {
-		t.Fatalf("status undos on cloud-only server = %+v, want 2", before.Undos)
-	}
-	if err := b.backupDue(ctx, "shop", database, time.Hour); err != nil {
-		t.Fatalf("backupDue on cloud-only server = %v", err)
-	}
-	after := b.status(ctx, "shop", database, true)
-	if len(after.Undos) != 1 || after.Undos[0].ID != recentUndo {
-		t.Fatalf("status undos after cloud-only backupDue = %+v, want only %s", after.Undos, recentUndo)
-	}
-}
-
 func TestRecoverRetriesUnreadableDeployState(t *testing.T) {
 	b, database := shopWithSQLite(t)
 	logFile := filepath.Join(t.TempDir(), "docker.log")

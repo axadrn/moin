@@ -27,7 +27,7 @@ order: 7
 | Security | [Infisical](/catalog/infisical), [PrivateBin](/catalog/privatebin), [Vaultwarden](/catalog/vaultwarden) |
 | Websites | [Ghost](/catalog/ghost), [WordPress](/catalog/wordpress) |
 
-See them in your terminal, in the **Catalog** tab of `moin` and `moin web`, or on [/catalog](/catalog):
+See them in your terminal, in the **Catalog** tab of `moin`, or on [/catalog](/catalog):
 
 ```bash
 moin catalog
@@ -69,4 +69,4 @@ When your server has an S3 bucket, moin backs up the database before switching c
 
 ## Add an app
 
-Open an [issue](https://github.com/axadrn/moin/issues) before submitting a PR adding `catalog/<slug>/app.md`, `compose.yml`, and `logo.svg` (merged PRs earn a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178)). Images must support both `linux/amd64` and `linux/arm64`, use `expose` instead of published host `ports`, and store state in an official database image or SQLite under `./data`.
+Open an [issue](https://github.com/axadrn/moin/issues) before submitting a PR adding `catalog/<slug>/app.md`, `compose.yml`, and `logo.svg`. Images must support both `linux/amd64` and `linux/arm64`, use `expose` instead of published host `ports`, and store state in an official database image or SQLite under `./data`.

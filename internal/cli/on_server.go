@@ -90,28 +90,20 @@ func onServer(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return onServerNetworks(dir, args, stdout)
 	case "keys":
 		return onServerKeys(args, stdin, stdout)
-	case "git":
-		return onServerGit(args, stdin, stdout)
 	case "backups":
 		return onServerBackups(ctx, dir, args, stdout)
 	case "schedule":
 		return onServerSchedule(args, stdout)
 	case "restore":
 		return onServerRestore(ctx, dir, args, stdin, log, stdout)
-	case "cloud-restore":
-		return onServerCloudRestore(ctx, dir, args, stdin, stdout)
 	case "bucket":
 		return onServerBucket(ctx, args, stdin, stdout)
 	case "alerts":
 		return onServerAlerts(ctx, args, stdin, stdout)
-	case "cloud":
-		return onServerCloud(ctx, dir, args, stdin, stdout)
 	case "tailnet":
 		return onServerTailnet(ctx, args, stdin, stdout)
 	case "secure":
 		return onServerSecure(ctx, args, stdin, stdout)
-	case "follow":
-		return onServerFollow(args, stdout)
 	case "registry":
 		return onServerRegistry(ctx, args, stdin, stdout)
 	case "password":
@@ -213,23 +205,16 @@ func onServerRestore(ctx context.Context, dir string, args []string, stdin io.Re
 }
 
 func onServerDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newOnServerFlags("on-server deploy", "on-server deploy <app> [--folder <folder>] [--manifest <file>] [--no-backup] [--message <message>] [--tag <tag>] [--followed]")
+	flags := newOnServerFlags("on-server deploy", "on-server deploy <app> [--folder <folder>] [--manifest <file>] [--no-backup] [--message <message>]")
 	noBackup := flags.Bool("no-backup", false, "no backup of the databases before it")
 	folder := flags.String("folder", "", "the folder of the repo the source comes from")
-	tree := flags.String("tree", "", "the git tree of that folder")
 	manifest := flags.String("manifest", "", "relative path to the manifest file inside the deployed folder")
 	message := flags.String("message", "", "the first line of the commit's message")
-	tag := flags.String("tag", "", "the git tag of that commit")
-	followed := flags.Bool("followed", false, "take the commit from the branch or tag the app follows")
 	app, err := onServerApp(flags, args)
 	if err != nil {
 		return err
 	}
-	if *followed {
-		value, err := daemon.DeployFollowedOnServer(ctx, dir, app, *noBackup, os.Stderr)
-		return respond(stdout, value, err)
-	}
-	deploy := daemon.Deploy{App: app, Folder: *folder, Tree: *tree, Manifest: *manifest, Message: *message, Tag: *tag, NoBackup: *noBackup, Source: stdin}
+	deploy := daemon.Deploy{App: app, Folder: *folder, Manifest: *manifest, Message: *message, NoBackup: *noBackup, Source: stdin}
 	value, err := daemon.DeployOnServer(ctx, dir, deploy, os.Stderr)
 	return respond(stdout, value, err)
 }
@@ -412,18 +397,4 @@ func onServerAlerts(ctx context.Context, args []string, stdin io.Reader, stdout 
 		return daemon.RemoveAlertOnServer(number)
 	}
 	return usageError("usage: on-server alerts [add | rm <n>]")
-}
-
-func onServerCloud(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	switch {
-	case len(args) == 1 && args[0] == "connect":
-		var cloud daemon.Cloud
-		if err := json.NewDecoder(io.LimitReader(stdin, 64<<10)).Decode(&cloud); err != nil {
-			return fmt.Errorf("read the address and token of %s cloud: %w", build.Name, err)
-		}
-		return daemon.ConnectCloudOnServer(ctx, dir, cloud)
-	case len(args) == 1 && args[0] == "disconnect":
-		return daemon.DisconnectCloudOnServer()
-	}
-	return usageError("usage: on-server cloud [connect | disconnect]")
 }

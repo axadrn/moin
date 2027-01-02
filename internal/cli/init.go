@@ -15,7 +15,6 @@ import (
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
@@ -43,9 +42,6 @@ var initThing = Thing{
 				{"backups", "<schedule>", "backup schedule: hourly, 15m, daily, or off"},
 				{"keep", "<time>", "how long to keep backups, like 7d"},
 				{"files", "<yes|no>", "back up files in volumes too"},
-				{"repo", "<repo>", "the git repo to deploy from (defaults to origin)"},
-				{"branch", "<branch>", "deploy each push to this branch"},
-				{"tag", "<pattern>", "deploy each new version tag, like v*"},
 				{"file", "<name>", "file to write, like " + environmentFile("staging")},
 				{"catalog", "<name>", "open-source app from the catalog, like umami"},
 				{"dir", "<folder>", "folder for the catalog app (defaults to its name, . is here)"},
@@ -187,7 +183,6 @@ func (r *initRun) prefill(ctx context.Context) error {
 		r.manifest = base
 		r.manifest.App = base.App + "-" + environment
 		r.manifest.Domains, r.manifest.ServiceDomains = []string{}, nil
-		r.manifest.Follow = &protocol.ManifestFollow{}
 		return nil
 	}
 	if err != nil && environment != "" {
@@ -198,7 +193,6 @@ func (r *initRun) prefill(ctx context.Context) error {
 		From:    protocol.Source{Kind: protocol.BuildRailpack},
 		Domains: []string{},
 		Backups: "hourly",
-		Follow:  &protocol.ManifestFollow{},
 	}
 	switch file := firstFile(r.dir, "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"); {
 	case file != "":
@@ -275,15 +269,6 @@ func (r *initRun) takeFlags(ctx context.Context) error {
 		}
 		m.Files = &files
 	}
-	if r.given("branch") || r.given("tag") {
-		repo := r.Flag("repo")
-		if repo == "" && m.Follow != nil {
-			repo = m.Follow.Repo
-		}
-		m.Follow = &protocol.ManifestFollow{Repo: cmp.Or(repo, originRepo(ctx, repoSourceDir(r.dir))), Branch: r.Flag("branch"), Tag: r.Flag("tag")}
-	} else if r.given("repo") {
-		return errors.New("--repo goes with --branch or --tag")
-	}
 	r.fit()
 	return nil
 }
@@ -306,13 +291,6 @@ func (r *initRun) fit() {
 	}
 }
 
-func repoSourceDir(dir string) string {
-	if _, err := os.Stat(dir); err != nil {
-		return "."
-	}
-	return dir
-}
-
 func checkFolderPath(dir string) error {
 	if dir == "." {
 		return nil
@@ -332,14 +310,6 @@ func checkFolderPath(dir string) error {
 		}
 	}
 	return nil
-}
-
-func originRepo(ctx context.Context, dir string) string {
-	origin, _ := gitOutput(ctx, "-C", dir, "remote", "get-url", "origin")
-	if !daemon.ValidRepo(origin) {
-		return ""
-	}
-	return daemon.HTTPSRepo(origin)
 }
 
 func keptFolders(raw string) protocol.Volumes {
@@ -368,7 +338,7 @@ func commaList(raw string) []string {
 }
 
 func (r *initRun) ask(ctx context.Context, on tty) error {
-	for _, step := range []func(context.Context, tty) error{r.askPlace, r.askBuild, r.askVolumes, r.askDomains, r.askBackups, r.askFollow} {
+	for _, step := range []func(context.Context, tty) error{r.askPlace, r.askBuild, r.askVolumes, r.askDomains, r.askBackups} {
 		if err := step(ctx, on); err != nil {
 			return err
 		}
@@ -429,7 +399,7 @@ func (r *initRun) askBuild(ctx context.Context, on tty) error {
 		if r.given("image") {
 			return nil
 		}
-		m.From.Value, err = askChecked(ctx, on, "Which image? ${"+protocol.CommitVar+"} is this commit, ${"+protocol.TagVar+"} the release tag:", cmp.Or(m.From.Value, "ghcr.io/you/"+m.App+":${"+protocol.CommitVar+"}"), protocol.CheckImage)
+		m.From.Value, err = askChecked(ctx, on, "Which image? ${"+protocol.CommitVar+"} is this commit:", cmp.Or(m.From.Value, "ghcr.io/you/"+m.App+":${"+protocol.CommitVar+"}"), protocol.CheckImage)
 	case protocol.BuildDockerfile:
 		if r.given("build-file") {
 			return nil
@@ -505,45 +475,6 @@ func (r *initRun) askBackups(ctx context.Context, on tty) (err error) {
 	index, err := on.pick(ctx, "What to back up:", []terminal.Choice{{Name: "Databases"}, {Name: "Databases and files", Hint: terminal.Muted.Render("uploads and everything else in the kept folders")}}, cursor)
 	files := index == 1
 	m.Files = &files
-	return err
-}
-
-func (r *initRun) askFollow(ctx context.Context, on tty) error {
-	if r.given("branch") || r.given("tag") {
-		return nil
-	}
-	follow := *r.manifest.Follow
-	cursor := 0
-	if follow.Branch != "" {
-		cursor = 1
-	}
-	if follow.Tag != "" {
-		cursor = 2
-	}
-	index, err := on.pick(ctx, "When to deploy:", []terminal.Choice{
-		{Name: "By hand", Hint: terminal.Muted.Render("with " + build.Name + " app deploy")},
-		{Name: "On every push to a branch"},
-		{Name: "On every new version tag", Hint: terminal.Muted.Render("like v1.2.0")},
-	}, cursor)
-	if err != nil {
-		return err
-	}
-	r.manifest.Follow = &protocol.ManifestFollow{}
-	if index == 0 {
-		return nil
-	}
-	repo, err := askChecked(ctx, on, "Which repo?", cmp.Or(follow.Repo, originRepo(ctx, repoSourceDir(r.dir))), daemon.CheckRepo)
-	if err != nil {
-		return err
-	}
-	next := &protocol.ManifestFollow{Repo: repo}
-	if index == 1 {
-		branch, _ := gitOutput(ctx, "-C", repoSourceDir(r.dir), "branch", "--show-current")
-		next.Branch, err = askChecked(ctx, on, "Which branch?", cmp.Or(follow.Branch, branch, "main"), daemon.CheckBranch)
-	} else {
-		next.Tag, err = askChecked(ctx, on, "Which tags? * is the version number:", cmp.Or(follow.Tag, "v*"), protocol.CheckTag)
-	}
-	r.manifest.Follow = next
 	return err
 }
 

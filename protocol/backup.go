@@ -20,9 +20,6 @@ type DatabaseBackup struct {
 	Checks        []Check    `json:"checks,omitempty"`
 	Error         string     `json:"error,omitempty"`
 	BucketDown    bool       `json:"bucket_down,omitempty"`
-
-	CloudError        string     `json:"cloud_error,omitempty"`
-	CloudFailingSince *time.Time `json:"cloud_failing_since,omitempty"`
 }
 
 type Check struct {

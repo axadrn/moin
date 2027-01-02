@@ -2,7 +2,6 @@ package state
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -52,7 +51,6 @@ type Store struct {
 	knownDeploys    map[string]int
 	overview        cached[Overview]
 	backupsOverview cached[Overview]
-	cloud           cached[CloudView]
 	appEnv          map[string]cached[[]string]
 	appDomains      map[string]cached[[]DomainView]
 	appHistory      map[string]cached[[]DeployView]
@@ -173,7 +171,6 @@ func (s *Store) Invalidate() {
 	s.generation++
 	s.overview = cached[Overview]{}
 	s.backupsOverview = cached[Overview]{}
-	s.cloud = cached[CloudView]{}
 	clear(s.appEnv)
 	clear(s.appDomains)
 	clear(s.appHistory)
@@ -220,7 +217,6 @@ func cloneServerAccess(in ServerAccess) ServerAccess {
 	out.Keys = slices.Clone(in.Keys)
 	out.Alerts = slices.Clone(in.Alerts)
 	out.Registries = slices.Clone(in.Registries)
-	out.GitHosts = slices.Clone(in.GitHosts)
 	out.Networks = slices.Clone(in.Networks)
 	out.Errors = slices.Clone(in.Errors)
 	return out
@@ -375,16 +371,6 @@ func (s *Store) CachedOverview(withBackups bool) (Overview, bool) {
 	s.applyOverviewPendingLocked(&out)
 	s.mu.Unlock()
 	return out, true
-}
-
-func (s *Store) CachedCloud() (CloudView, bool) {
-	s.mu.Lock()
-	hit := s.cloud
-	s.mu.Unlock()
-	if hit.at.IsZero() {
-		return CloudView{}, false
-	}
-	return hit.value, true
 }
 
 func ReadJSON(ctx context.Context, binary string, out any, args ...string) error {
@@ -581,7 +567,6 @@ func ServerViewFromStatus(name string, status daemon.Status, err error, latest s
 	sv.Online = true
 	sv.Version = status.Version
 	sv.Outdated = build.NewerVersion(latest, status.Version)
-	sv.Cloud = status.Cloud
 	sv.PublicSSH = status.PublicSSH
 	sv.Tailscale = !status.PublicSSH
 	sv.Tunnel = status.Tunnel
@@ -611,9 +596,7 @@ func AppViewFromStatus(server string, app daemon.AppStatus) AppView {
 		PendingCount:   app.PendingCount,
 		Addresses:      app.Addresses,
 		Password:       app.Password,
-		Origin:         app.Origin,
 		Setup:          AppSetup(app),
-		Problem:        app.Problem,
 	}
 }
 
@@ -628,59 +611,27 @@ func TunnelLabel(tunnel *bool) string {
 	}
 }
 
-func BackupDestination(bucket BucketView, cloud bool) string {
-	cloudName := build.Name + " cloud"
-	switch {
-	case bucket.Name != "" && cloud:
-		return bucket.Name + " + " + cloudName
-	case cloud:
-		return cloudName
-	case bucket.Name != "":
+func BackupDestination(bucket BucketView) string {
+	if bucket.Name != "" {
 		return bucket.Name
-	default:
-		return "off"
 	}
+	return "off"
 }
 
 func BackupTarget(where string) string {
-	low := strings.ToLower(where)
-	hasBucket := strings.Contains(low, "bucket")
-	hasCloud := strings.Contains(low, "cloud")
-	switch {
-	case hasBucket && hasCloud:
-		return "both"
-	case hasCloud:
-		return "cloud"
-	case hasBucket:
+	if strings.Contains(strings.ToLower(where), "bucket") {
 		return "bucket"
-	default:
-		return ""
 	}
+	return ""
 }
 
 func SummarizeWhere(snapshots []SnapshotView) (string, string) {
-	hasBucket, hasCloud := false, false
 	for _, snap := range snapshots {
-		switch snap.Target {
-		case "both":
-			hasBucket, hasCloud = true, true
-		case "cloud":
-			hasCloud = true
-		case "bucket":
-			hasBucket = true
+		if snap.Target == "bucket" {
+			return "bucket", "bucket"
 		}
 	}
-	cloudName := build.Name + " cloud"
-	switch {
-	case hasBucket && hasCloud:
-		return "bucket + " + cloudName, "both"
-	case hasCloud:
-		return cloudName, "cloud"
-	case hasBucket:
-		return "bucket", "bucket"
-	default:
-		return "", ""
-	}
+	return "", ""
 }
 
 func BackupViewFromDatabase(server, app string, db protocol.DatabaseBackup, now time.Time, checkFn func(protocol.DatabaseBackup, time.Time) string) BackupView {
@@ -690,7 +641,6 @@ func BackupViewFromDatabase(server, app string, db protocol.DatabaseBackup, now 
 		Database:      db.Database,
 		Kind:          db.Kind,
 		Error:         db.Error,
-		CloudError:    db.CloudError,
 		CheckedBackup: db.CheckedBackup,
 		CheckError:    db.CheckError,
 	}
@@ -707,10 +657,6 @@ func BackupViewFromDatabase(server, app string, db protocol.DatabaseBackup, now 
 		}
 		if idx, ok := seen[b.ID]; ok {
 			prev := &bv.Snapshots[idx]
-			if prev.Target != target && target != "" {
-				prev.Where = "bucket + " + build.Name + " cloud"
-				prev.Target = "both"
-			}
 			if b.Size > prev.Size {
 				prev.Size = b.Size
 			}
@@ -974,20 +920,6 @@ func (s *Store) ServerAccess(ctx context.Context, server string, force bool) (Se
 		})
 		wg.Go(func() {
 			var list []struct {
-				Hosts []daemon.GitHost `json:"hosts"`
-			}
-			if err := s.readJSON(ctx, &list, "git", "--server", server); err != nil {
-				addErr("git", err)
-				return
-			}
-			for _, entry := range list {
-				for _, host := range entry.Hosts {
-					access.GitHosts = append(access.GitHosts, host.Host)
-				}
-			}
-		})
-		wg.Go(func() {
-			var list []struct {
 				Networks []daemon.NetworkApps `json:"networks"`
 			}
 			if err := s.readJSON(ctx, &list, "network", "--server", server); err != nil {
@@ -1008,7 +940,6 @@ func (s *Store) ServerAccess(ctx context.Context, server string, force bool) (Se
 
 func bucketViewFrom(check daemon.BucketCheck, key *daemon.BackupKey) BucketView {
 	bv := BucketView{
-		Cloud: check.Cloud,
 		Error: check.Error,
 	}
 	if check.Bucket != nil {
@@ -1159,234 +1090,6 @@ func (s *Store) Catalog(ctx context.Context) ([]CatalogEntry, error) {
 	s.catalogLoaded = true
 	s.mu.Unlock()
 	return list, nil
-}
-
-func (s *Store) tryCachedCloud(now time.Time) (CloudView, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	hit := s.cloud
-	if hit.at.IsZero() {
-		return CloudView{}, false
-	}
-	if !hit.freshFor(now, cacheTTL) {
-		s.startRefreshLocked("cloud", func(bgCtx context.Context) {
-			s.Cloud(bgCtx, true)
-		})
-	}
-	return hit.value, true
-}
-
-func (s *Store) Cloud(ctx context.Context, force bool) CloudView {
-	now := time.Now()
-	if !force {
-		if view, ok := s.tryCachedCloud(now); ok {
-			return view
-		}
-	}
-	s.mu.Lock()
-	gen := s.generation
-	s.mu.Unlock()
-
-	view := ParseCloud(ctx, s.opts.Binary)
-	if err := ctx.Err(); err != nil {
-		if view.Error == "" {
-			view.Error = err.Error()
-		}
-		return view
-	}
-	s.mu.Lock()
-	if s.generation == gen {
-		s.cloud = cached[CloudView]{value: view, at: now}
-	}
-	s.mu.Unlock()
-	return view
-}
-
-type rawCloudDomain struct {
-	Name       string           `json:"name"`
-	State      string           `json:"state"`
-	OK         bool             `json:"ok"`
-	CheckedAt  *time.Time       `json:"checked_at,omitempty"`
-	Checked    string           `json:"checked,omitempty"`
-	StatusCode int              `json:"status_code,omitempty"`
-	Uptime     *CloudUptimeView `json:"uptime,omitempty"`
-}
-
-type rawCloudServer struct {
-	Name     string           `json:"name"`
-	OK       bool             `json:"ok"`
-	Silent   bool             `json:"silent,omitempty"`
-	State    string           `json:"state,omitempty"`
-	Reported string           `json:"reported,omitempty"`
-	Version  string           `json:"version,omitempty"`
-	Apps     int              `json:"apps,omitempty"`
-	Domains  []rawCloudDomain `json:"domains,omitempty"`
-}
-
-type rawCloudOutage struct {
-	Server    string     `json:"server"`
-	Domain    string     `json:"domain,omitempty"`
-	Reason    string     `json:"reason,omitempty"`
-	StartedAt time.Time  `json:"started_at"`
-	EndedAt   *time.Time `json:"ended_at,omitempty"`
-	Active    bool       `json:"active"`
-}
-
-type rawCloudBackup struct {
-	ID       string    `json:"id"`
-	Server   string    `json:"server"`
-	App      string    `json:"app"`
-	Database string    `json:"database"`
-	Size     int64     `json:"size"`
-	At       time.Time `json:"at"`
-}
-
-type rawCloudResponse struct {
-	Servers []struct {
-		Server string `json:"server"`
-		Cloud  bool   `json:"cloud"`
-		Error  string `json:"error,omitempty"`
-	} `json:"servers"`
-	Cloud *struct {
-		Mail              string           `json:"mail"`
-		Status            string           `json:"status"`
-		Plan              string           `json:"plan"`
-		TrialDaysLeft     int              `json:"trial_days_left,omitempty"`
-		Billing           string           `json:"billing"`
-		Storage           int64            `json:"storage"`
-		StorageLimit      int64            `json:"storage_limit"`
-		StorageBytes      int64            `json:"storage_bytes"`
-		StorageLimitBytes int64            `json:"storage_limit_bytes"`
-		KeepBackups       int              `json:"keep_backups"`
-		Servers           []rawCloudServer `json:"servers"`
-		Outages           []rawCloudOutage `json:"outages"`
-		Backups           []rawCloudBackup `json:"backups"`
-	} `json:"cloud"`
-}
-
-func ParseCloud(ctx context.Context, binary string) CloudView {
-	var ans rawCloudResponse
-	view := CloudView{
-		Outages: []CloudOutageView{},
-		Backups: []CloudBackupView{},
-	}
-	if err := ReadJSON(ctx, binary, &ans, "cloud"); err != nil {
-		view.Message = "Could not read " + build.Name + " cloud status."
-		view.Error = err.Error()
-		return view
-	}
-	indexByName := map[string]int{}
-	for _, srv := range ans.Servers {
-		indexByName[srv.Server] = len(view.Servers)
-		view.Servers = append(view.Servers, CloudServerView{
-			Name:  srv.Server,
-			Cloud: srv.Cloud,
-			Error: srv.Error,
-		})
-	}
-	if ans.Cloud == nil {
-		view.Message = "Not signed in to " + build.Name + " cloud. Connect a server to sign in."
-		return view
-	}
-	c := ans.Cloud
-	view.SignedIn = true
-	view.Mail = c.Mail
-	view.Status = c.Status
-	view.Plan = c.Plan
-	view.TrialDaysLeft = c.TrialDaysLeft
-	view.Billing = c.Billing
-	view.Storage = c.Storage
-	view.StorageLimit = c.StorageLimit
-	view.StorageBytes = cmp.Or(c.StorageBytes, c.Storage)
-	view.StorageLimitBytes = cmp.Or(c.StorageLimitBytes, c.StorageLimit)
-	view.KeepBackups = c.KeepBackups
-	view.Servers = mergeCloudServers(view.Servers, indexByName, c.Servers)
-	view.Outages = cloudOutagesFromRaw(c.Outages)
-	view.Backups = cloudBackupsFromRaw(c.Backups)
-	return view
-}
-
-func cloudDomainsFromRaw(raw []rawCloudDomain) []CloudDomainView {
-	var domains []CloudDomainView
-	for _, d := range raw {
-		item := CloudDomainView{
-			Name:       d.Name,
-			State:      d.State,
-			OK:         d.OK,
-			Checked:    d.Checked,
-			StatusCode: d.StatusCode,
-		}
-		if d.CheckedAt != nil {
-			item.CheckedAt = *d.CheckedAt
-		}
-		if d.Uptime != nil {
-			u := *d.Uptime
-			item.Uptime = &u
-		}
-		domains = append(domains, item)
-	}
-	return domains
-}
-
-func mergeCloudServers(servers []CloudServerView, indexByName map[string]int, raw []rawCloudServer) []CloudServerView {
-	for _, srv := range raw {
-		idx, ok := indexByName[srv.Name]
-		if !ok {
-			idx = len(servers)
-			indexByName[srv.Name] = idx
-			servers = append(servers, CloudServerView{Name: srv.Name})
-		}
-		entry := &servers[idx]
-		entry.Cloud = true
-		entry.OK = srv.OK
-		entry.Silent = srv.Silent
-		entry.State = srv.State
-		entry.Reported = srv.Reported
-		entry.Version = srv.Version
-		entry.Apps = srv.Apps
-		entry.Domains = cloudDomainsFromRaw(srv.Domains)
-	}
-	return servers
-}
-
-func cloudOutagesFromRaw(raw []rawCloudOutage) []CloudOutageView {
-	out := make([]CloudOutageView, 0, len(raw))
-	for _, o := range raw {
-		out = append(out, CloudOutageView{
-			Server:    o.Server,
-			Domain:    o.Domain,
-			Reason:    o.Reason,
-			StartedAt: o.StartedAt,
-			EndedAt:   o.EndedAt,
-			Active:    o.Active,
-		})
-	}
-	slices.SortStableFunc(out, func(a, b CloudOutageView) int {
-		switch {
-		case a.Active == b.Active:
-			return 0
-		case a.Active:
-			return -1
-		default:
-			return 1
-		}
-	})
-	return out
-}
-
-func cloudBackupsFromRaw(raw []rawCloudBackup) []CloudBackupView {
-	out := make([]CloudBackupView, 0, len(raw))
-	for _, b := range raw {
-		out = append(out, CloudBackupView{
-			ID:       b.ID,
-			Server:   b.Server,
-			App:      b.App,
-			Database: b.Database,
-			Size:     b.Size,
-			At:       b.At,
-		})
-	}
-	return out
 }
 
 type backupResult struct {

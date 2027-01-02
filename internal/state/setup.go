@@ -32,22 +32,6 @@ func AppSetup(app daemon.AppStatus) []SetupFact {
 	default:
 		facts = append(facts, SetupFact{"Volumes", strings.Join(app.Volumes, ", ")})
 	}
-	facts = append(facts, SetupFact{"Deploys", deployTrigger(app)})
-	if app.Waiting != "" {
-		facts = append(facts, SetupFact{"Waiting for", app.Waiting})
-	}
-	if app.Commit != "" {
-		facts = append(facts, SetupFact{"Commit", app.Commit[:min(len(app.Commit), 7)]})
-	}
+	facts = append(facts, SetupFact{"Deploys", "by hand"})
 	return facts
-}
-
-func deployTrigger(app daemon.AppStatus) string {
-	switch {
-	case app.Tag != "":
-		return "each new tag " + app.Tag + " · " + app.Repo
-	case app.Branch != "":
-		return "each push to " + app.Branch + " · " + app.Repo
-	}
-	return "by hand"
 }

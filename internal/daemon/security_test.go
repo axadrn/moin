@@ -721,39 +721,6 @@ func TestParseSSHPortsQuotesListenAddressAndSocket(t *testing.T) {
 	}
 }
 
-func TestEnsureTunnelHardeningAndImageParity(t *testing.T) {
-	composeTunnel, err := os.ReadFile(filepath.Join("..", "..", "cloud", "deploy", "compose.tunnel.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(composeTunnel), "image: "+tunnelImage) {
-		t.Fatalf("cloud/deploy/compose.tunnel.yml does not match tunnelImage %q", tunnelImage)
-	}
-
-	bin := fakeCommand(t, "docker", `dir=$(dirname "$0")
-case "$1" in
-inspect) exit 1 ;;
-run) echo "$*" > "$dir/run" ;;
-esac
-`)
-	s := &security{apps: newApps(t.TempDir())}
-	token := base64.StdEncoding.EncodeToString([]byte(`{"t":"tunnel-id"}`))
-	if err := s.ensureTunnel(t.Context(), token); err != nil {
-		t.Fatalf("ensureTunnel: %v", err)
-	}
-	got := readFile(filepath.Join(bin, "run"))
-	for _, want := range []string{
-		"--read-only",
-		"--cap-drop ALL",
-		"--security-opt no-new-privileges:true",
-		tunnelImage,
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("ensureTunnel docker run missing %q: %s", want, got)
-		}
-	}
-}
-
 func TestSSHPortsIgnoresInactiveSocket(t *testing.T) {
 	cases := []struct {
 		name   string

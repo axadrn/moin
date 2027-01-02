@@ -179,38 +179,6 @@ func TestPendingChangesSkipsNoOpAndClearsOnDeployAndRemove(t *testing.T) {
 	}
 }
 
-func TestAskCloudTTLAndReset(t *testing.T) {
-	m := newModel(context.Background(), CLI{Binary: "/nonexistent/moin"})
-	if cmd := m.askCloud(); cmd == nil {
-		t.Fatal("first askCloud returned nil")
-	}
-	if !m.cloudAsking {
-		t.Fatal("askCloud did not set cloudAsking")
-	}
-	if cmd := m.askCloud(); cmd != nil {
-		t.Fatal("second askCloud while asking must return nil")
-	}
-	m.gotCloud(cloudMsg{view: state.CloudView{SignedIn: true}})
-	if m.cloudAsking || !m.cloudLoaded {
-		t.Fatalf("after gotCloud: asking=%v loaded=%v", m.cloudAsking, m.cloudLoaded)
-	}
-	if cmd := m.askCloud(); cmd != nil {
-		t.Fatal("askCloud within factsEvery TTL must return nil")
-	}
-	m.resetDetailCaches()
-	if !m.cloudAsked.IsZero() {
-		t.Fatal("resetDetailCaches did not reset cloudAsked")
-	}
-	if cmd := m.askCloud(); cmd == nil {
-		t.Fatal("askCloud after resetDetailCaches must return cmd")
-	}
-	m.gotCloud(cloudMsg{view: state.CloudView{SignedIn: true}})
-	m.cloudAsked = time.Now().Add(-factsEvery - time.Second)
-	if cmd := m.askCloud(); cmd == nil {
-		t.Fatal("askCloud after TTL expiry must return cmd")
-	}
-}
-
 func TestAskCatalogDedupe(t *testing.T) {
 	m := newModel(context.Background(), CLI{Binary: "/nonexistent/moin"})
 	if cmd := m.askCatalog(); cmd == nil {
@@ -258,38 +226,6 @@ func TestAskCatalogRetriesAfterError(t *testing.T) {
 	m.gotCatalog(catalogMsg{entries: []state.CatalogEntry{{Name: "umami", Category: "Analytics"}}})
 	if !m.catalogLoaded || m.catalogErr != "" {
 		t.Fatalf("after retry success: loaded=%v err=%q", m.catalogLoaded, m.catalogErr)
-	}
-}
-
-func TestCloudActionsSelectTabClearsFilter(t *testing.T) {
-	m := testModel()
-	m.tab = cloudTab
-	m.selectedCloud = ""
-	m.filter = "prod"
-	m.filtering = true
-
-	actions := m.cloudActions()
-	idx := slices.IndexFunc(actions, func(a detailAction) bool { return a.label == "Open Backups" })
-	if idx < 0 {
-		t.Fatalf("missing Open Backups action in %+v", actions)
-	}
-	actions[idx].run(m)
-	if m.tab != backupsTab || m.filter != "" || m.filtering {
-		t.Fatalf("Open Backups gave tab=%d filter=%q filtering=%v", m.tab, m.filter, m.filtering)
-	}
-
-	m.tab = cloudTab
-	m.selectedCloud = "prod-01"
-	m.filter = "prod"
-	m.filtering = true
-	actions = m.cloudActions()
-	idx = slices.IndexFunc(actions, func(a detailAction) bool { return a.label == "Open server" })
-	if idx < 0 {
-		t.Fatalf("missing Open server action in %+v", actions)
-	}
-	actions[idx].run(m)
-	if m.tab != serversTab || m.selectedServer != "prod-01" || m.filter != "" || m.filtering {
-		t.Fatalf("Open server gave tab=%d server=%q filter=%q filtering=%v", m.tab, m.selectedServer, m.filter, m.filtering)
 	}
 }
 
@@ -522,20 +458,6 @@ func TestReloadServersOnWriteCommandEnded(t *testing.T) {
 	}
 	if m.selectedServer != "prod-02" {
 		t.Fatalf("selectedServer = %q, want prod-02", m.selectedServer)
-	}
-}
-
-func TestAskSelectedDetailRefreshesCloudOnTick(t *testing.T) {
-	m := newModel(context.Background(), CLI{Binary: "/nonexistent/moin"})
-	m.tab = cloudTab
-	m.cloudLoaded = true
-	m.cloudAsked = time.Now()
-	if cmd := m.askSelectedDetail(); cmd != nil {
-		t.Fatal("askSelectedDetail within factsEvery must return nil")
-	}
-	m.cloudAsked = time.Now().Add(-factsEvery - time.Second)
-	if cmd := m.askSelectedDetail(); cmd == nil {
-		t.Fatal("askSelectedDetail on cloudTab after factsEvery must refresh cloud")
 	}
 }
 

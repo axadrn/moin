@@ -2,9 +2,5 @@
 **/.env
 go.work
 go.work.sum
-cloud/tmp
-cloud/data
-cloud/downloads
-cloud/node_modules
 /moin
 /dist

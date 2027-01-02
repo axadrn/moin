@@ -236,9 +236,6 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 		fmt.Fprintln(stdout, "  "+terminal.Failed(commands(stdout, database.Error)))
 	}
 	fmt.Fprintln(stdout, "  "+checkLine(database.DatabaseBackup, now))
-	if database.CloudError != "" {
-		fmt.Fprintln(stdout, "  "+terminal.Failed(cloudName+" did not take the last backup: "+database.CloudError))
-	}
 	if rows := backupRows(stdout, database, now); len(rows) > 0 {
 		fmt.Fprintln(stdout)
 		table(stdout, []string{"BACKUP", "WHERE", "TAKEN", "SIZE", ""}, rows)
@@ -343,7 +340,7 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 	server, key := each.Server, each.BackupKey
 	fmt.Fprintln(stdout, terminal.Heading(server, ""))
 	printBackupsGo(stdout, server, each.BucketCheck)
-	if each.Bucket == nil && !each.Cloud {
+	if each.Bucket == nil {
 		return
 	}
 	switch {
@@ -366,25 +363,17 @@ func shortKey(public string) string {
 }
 
 func printBackupsGo(stdout io.Writer, server string, check daemon.BucketCheck) {
-	if check.Bucket == nil && !check.Cloud {
-		fmt.Fprintln(stdout, server+" has no bucket yet, and "+cloudName+" does not keep its backups. Nothing is backed up.")
+	if check.Bucket == nil {
+		fmt.Fprintln(stdout, server+" has no bucket yet. Nothing is backed up.")
 		hint(stdout, "Set one with", build.Name+" backup set --server "+server+" --bucket <name>")
-		hint(stdout, "Or let "+cloudName+" keep them:", build.Name+" cloud connect --server "+server)
 		return
 	}
-	if bucket := check.Bucket; bucket != nil {
-		table(stdout, []string{"BUCKET", "ENDPOINT", "REGION", "PATH", "ACCESS KEY"}, [][]string{{bucket.Bucket, bucket.Endpoint, bucket.Region, bucket.Path, bucket.AccessKey}})
-		if check.Error != "" {
-			fmt.Fprintln(stdout, terminal.Failed(server+" could not write to the bucket just now: "+check.Error))
-		} else {
-			printLock(stdout, bucket.Locked)
-		}
-	}
-	switch {
-	case check.Bucket == nil:
-		fmt.Fprintln(stdout, "The backups of "+server+" go to "+cloudName+". It has no bucket of its own.")
-	case check.Cloud:
-		fmt.Fprintln(stdout, "The backups also go to "+cloudName+".")
+	bucket := check.Bucket
+	table(stdout, []string{"BUCKET", "ENDPOINT", "REGION", "PATH", "ACCESS KEY"}, [][]string{{bucket.Bucket, bucket.Endpoint, bucket.Region, bucket.Path, bucket.AccessKey}})
+	if check.Error != "" {
+		fmt.Fprintln(stdout, terminal.Failed(server+" could not write to the bucket just now: "+check.Error))
+	} else {
+		printLock(stdout, bucket.Locked)
 	}
 	if check.Checked != nil {
 		fmt.Fprintln(stdout, terminal.Done("The daily check last restored a backup of every database "+human.Ago(*check.Checked, time.Now())+"."))

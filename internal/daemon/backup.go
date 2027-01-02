@@ -28,7 +28,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
@@ -75,17 +74,14 @@ type backups struct {
 }
 
 type state struct {
-	LastBackup        time.Time `json:"last_backup,omitzero"`
-	BackupError       string    `json:"backup_error,omitempty"`
-	BucketDown        bool      `json:"bucket_down,omitempty"`
-	FailingSince      time.Time `json:"failing_since,omitzero"`
-	CheckedAt         time.Time `json:"checked_at,omitzero"`
-	CheckError        string    `json:"check_error,omitempty"`
-	CheckedBackup     string    `json:"checked_backup,omitempty"`
-	CloudTried        time.Time `json:"cloud_tried,omitzero"`
-	CloudError        string    `json:"cloud_error,omitempty"`
-	CloudFailingSince time.Time `json:"cloud_failing_since,omitzero"`
-	pausedAt          time.Time
+	LastBackup    time.Time `json:"last_backup,omitzero"`
+	BackupError   string    `json:"backup_error,omitempty"`
+	BucketDown    bool      `json:"bucket_down,omitempty"`
+	FailingSince  time.Time `json:"failing_since,omitzero"`
+	CheckedAt     time.Time `json:"checked_at,omitzero"`
+	CheckError    string    `json:"check_error,omitempty"`
+	CheckedBackup string    `json:"checked_backup,omitempty"`
+	pausedAt      time.Time
 }
 
 func newBackups(a *apps) *backups {
@@ -147,7 +143,7 @@ func readStates(dir string) (map[string]*state, error) {
 		return nil, err
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT database, last_backup, backup_error, bucket_down, failing_since, checked_at, check_error, checked_backup, cloud_tried, cloud_error, cloud_failing_since FROM backups`)
+	rows, err := db.Query(`SELECT database, last_backup, backup_error, bucket_down, failing_since, checked_at, check_error, checked_backup FROM backups`)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +152,7 @@ func readStates(dir string) (map[string]*state, error) {
 	for rows.Next() {
 		var database string
 		s := &state{}
-		err := rows.Scan(&database, &s.LastBackup, &s.BackupError, &s.BucketDown, &s.FailingSince, &s.CheckedAt, &s.CheckError, &s.CheckedBackup, &s.CloudTried, &s.CloudError, &s.CloudFailingSince)
+		err := rows.Scan(&database, &s.LastBackup, &s.BackupError, &s.BucketDown, &s.FailingSince, &s.CheckedAt, &s.CheckError, &s.CheckedBackup)
 		if err != nil {
 			return nil, err
 		}
@@ -176,9 +172,9 @@ func insertBackupStates(tx *sql.Tx, states map[string]*state) error {
 		return err
 	}
 	for database, s := range states {
-		_, err := tx.Exec(`INSERT INTO backups (database, last_backup, backup_error, bucket_down, failing_since, checked_at, check_error, checked_backup, cloud_tried, cloud_error, cloud_failing_since)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			database, s.LastBackup, s.BackupError, s.BucketDown, s.FailingSince, s.CheckedAt, s.CheckError, s.CheckedBackup, s.CloudTried, s.CloudError, s.CloudFailingSince)
+		_, err := tx.Exec(`INSERT INTO backups (database, last_backup, backup_error, bucket_down, failing_since, checked_at, check_error, checked_backup)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			database, s.LastBackup, s.BackupError, s.BucketDown, s.FailingSince, s.CheckedAt, s.CheckError, s.CheckedBackup)
 		if err != nil {
 			return err
 		}
@@ -303,8 +299,6 @@ func (b *backups) backup(ctx context.Context, app string, database protocol.Data
 	return b.backupTo(ctx, app, database, id, false)
 }
 
-var errNoTaker = errors.New("no bucket, and " + build.Name + " cloud takes no backups")
-
 var errNotRestored = errors.New("the backup did not restore, so it was not uploaded")
 
 type notChecked struct{ err error }
@@ -314,15 +308,7 @@ func (e notChecked) Unwrap() error { return e.err }
 
 func (b *backups) backupTo(ctx context.Context, app string, database protocol.Database, id string, scheduled bool) (string, error) {
 	config, mistake := b.configNow()
-	var cloud *Cloud
-	cloudDue := scheduled && b.cloudDue(app, database)
-	if cloudDue {
-		cloud = takingBackups(ctx, config.Cloud)
-	}
-	if config.Bucket == nil && cloud == nil {
-		if scheduled && config.Cloud != nil {
-			return "", errNoTaker
-		}
+	if config.Bucket == nil {
 		return "", cmp.Or(mistake, noBucket(config.Name))
 	}
 	file, size, err := b.backupToFile(ctx, app, database)
@@ -335,20 +321,8 @@ func (b *backups) backupTo(ctx context.Context, app string, database protocol.Da
 	if err != nil {
 		return "", err
 	}
-	if config.Bucket != nil {
-		if err := b.upload(ctx, app, database, id, file, size); err != nil {
-			return "", fmt.Errorf("back up %s: %w", database.Path, err)
-		}
-	}
-	var cloudErr error
-	if cloud != nil {
-		cloudErr = b.toCloud(ctx, app, database, id, file, *cloud)
-		if cloudErr != nil && config.Bucket == nil {
-			return "", fmt.Errorf("back up %s: %w", database.Path, cloudErr)
-		}
-	}
-	if cloudDue || scheduled && config.Cloud == nil {
-		b.noteCloud(app, database, id, cloudErr)
+	if err := b.upload(ctx, app, database, id, file, size); err != nil {
+		return "", fmt.Errorf("back up %s: %w", database.Path, err)
 	}
 	if checked {
 		b.noteCheck(app, database, id, false, nil)
@@ -389,37 +363,9 @@ func (b *backups) recordLastBackup(app string, database protocol.Database, id st
 	}
 }
 
-func (b *backups) cloudDue(app string, database protocol.Database) bool {
-	if b.config().Cloud == nil || database.Kind == protocol.DatabaseFiles {
-		return false
-	}
-	b.mu.Lock()
-	tried := b.state(app, database).CloudTried
-	b.mu.Unlock()
-	return !b.on() || tried.After(time.Now()) || time.Since(tried) >= max(b.every(app), cloudAgain)
-}
-
 func (b *backups) every(app string) time.Duration {
 	every, _ := b.config().schedule(app)
-	if b.on() {
-		return every
-	}
-	return max(every, cloudAgain)
-}
-
-func (b *backups) noteCloud(app string, database protocol.Database, id string, err error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	s := b.state(app, database)
-	s.CloudTried, _ = protocol.BackupTime(id)
-	if err == nil || errors.Is(err, errNoTaker) {
-		s.CloudError, s.CloudFailingSince = "", time.Time{}
-		return
-	}
-	if s.CloudError == "" {
-		s.CloudFailingSince = time.Now().UTC()
-	}
-	s.CloudError = err.Error()
+	return every
 }
 
 func (b *backups) backupToFile(ctx context.Context, app string, database protocol.Database) (*os.File, int64, error) {
@@ -652,7 +598,7 @@ func (b *backups) tick(ctx context.Context) {
 	if !b.statesLoaded() {
 		b.loadStates()
 	}
-	if !b.on() && b.config().Cloud == nil {
+	if !b.on() {
 		return
 	}
 	for app, databases := range b.running(ctx) {
@@ -711,9 +657,6 @@ func (b *backups) isBackupDue(app string, database protocol.Database, due time.D
 	if time.Since(s.LastBackup) < due && !s.LastBackup.After(now) {
 		return false
 	}
-	if !b.on() && time.Since(s.CloudTried) < cloudAgain && !s.CloudTried.After(now) {
-		return false
-	}
 	if s.CheckError != "" && time.Since(s.CheckedAt) < checkAgain && !s.CheckedAt.After(now) {
 		return false
 	}
@@ -724,14 +667,11 @@ func (b *backups) recordBackupOutcome(app string, database protocol.Database, er
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	s := b.state(app, database)
-	if !b.on() && err != nil {
-		s.CloudTried = time.Now().UTC()
-	}
 	if errors.Is(err, errNotRestored) {
 		slog.Error("backup: the backup did not restore and was not uploaded", "app", app, "database", database.Path)
 		return
 	}
-	if err == nil || errors.Is(err, errNoTaker) {
+	if err == nil {
 		s.BackupError, s.BucketDown, s.FailingSince = "", false, time.Time{}
 		return
 	}
@@ -742,8 +682,6 @@ func (b *backups) recordBackupOutcome(app string, database protocol.Database, er
 	var down bucketError
 	s.BackupError, s.BucketDown = err.Error(), errors.As(err, &down)
 }
-
-const cloudAgain = time.Hour
 
 const checkAgain = time.Hour
 
@@ -786,7 +724,7 @@ func (b *backups) backupDue(ctx context.Context, app string, database protocol.D
 	for len(list) > 0 && list[0].At.After(time.Now()) {
 		list = list[1:]
 	}
-	if len(list) > 0 && time.Since(list[0].At) < due && !b.cloudDue(app, database) {
+	if len(list) > 0 && time.Since(list[0].At) < due {
 		b.mu.Lock()
 		b.state(app, database).LastBackup = list[0].At
 		b.mu.Unlock()
@@ -858,17 +796,9 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 	} else {
 		status.Checks = checks
 	}
-	if b.on() && s.CloudError != "" {
-		status.CloudError, status.CloudFailingSince = s.CloudError, &s.CloudFailingSince
-	}
 	switch {
 	case b.paused(app, database) || time.Since(s.pausedAt) < failGrace:
 		status.CheckedAt, status.CheckError = nil, ""
-		status.CloudError, status.CloudFailingSince = "", nil
-	case b.cloudRefuses(s):
-		status.Error = refusedByCloud(b.config().Name)
-	case !b.on() && s.LastBackup.IsZero() && s.BackupError == "" && (b.config().Cloud == nil || !s.CloudTried.IsZero()):
-		status.Error = noBucket(b.config().Name).Error()
 	case s.BackupError != "" && time.Since(s.FailingSince) > failGrace:
 		status.Error, status.BucketDown = s.BackupError, s.BucketDown
 	case b.late(app, s.LastBackup):
@@ -891,15 +821,6 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 		status.Undos = undos
 	}
 	return status
-}
-
-func (b *backups) cloudRefuses(s state) bool {
-	return !b.on() && b.config().Cloud != nil && s.BackupError == "" && s.CloudTried.After(s.LastBackup)
-}
-
-func refusedByCloud(server string) string {
-	return fmt.Sprintf("%s cloud takes no backups from this server. See your plan with `%s cloud`, or set your own bucket with `%s`",
-		build.Name, build.Name, serverCommand(server, "backup", "set", "--bucket", "<name>"))
 }
 
 func (b *backups) late(app string, backedUp time.Time) bool {

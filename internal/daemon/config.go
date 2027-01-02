@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"filippo.io/age"
@@ -30,7 +29,6 @@ func ConfigFile() string {
 
 type Config struct {
 	Name         string              `yaml:"name,omitempty"`
-	Cloud        *Cloud              `yaml:"cloud,omitempty"`
 	Alerts       []alert.Destination `yaml:"alerts,omitempty"`
 	Bucket       *Bucket             `yaml:"bucket,omitempty"`
 	BackupKey    *BackupKey          `yaml:"backup_key,omitempty"`
@@ -39,11 +37,6 @@ type Config struct {
 	ServerAccess bool                `yaml:"server_access,omitempty"`
 	Security     *SecurityConfig     `yaml:"security,omitempty"`
 	Git          map[string]string   `yaml:"git,omitempty"`
-}
-
-type Cloud struct {
-	URL   string `yaml:"url" json:"url"`
-	Token string `yaml:"token" json:"token"`
 }
 
 type SecurityConfig struct {
@@ -127,9 +120,6 @@ func (c Config) schedule(app string) (every, keep time.Duration) {
 }
 
 func (c Config) check() error {
-	if c.Cloud != nil && strings.TrimRight(c.Cloud.URL, "/") != build.CloudURL() {
-		return fmt.Errorf("cloud: this server reports only to %s cloud at %s, not to %s", build.Name, build.CloudURL(), c.Cloud.URL)
-	}
 	for app, schedule := range c.Backups.Apps {
 		if err := checkBackupSchedule(app, schedule); err != nil {
 			return err

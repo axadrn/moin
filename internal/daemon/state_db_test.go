@@ -24,7 +24,7 @@ func TestStateDBWritersAtOnce(t *testing.T) {
 		})
 		wg.Go(func() {
 			errs <- writeStates(dir, map[string]*state{fmt.Sprintf("/data/%d.db", i): {CheckedBackup: "c"}})
-			errs <- changeState(dir, func(tx *sql.Tx) error { return insertWatch(tx, watchState{Missed: i}) })
+			errs <- changeState(dir, func(tx *sql.Tx) error { return insertWatch(tx, watchState{}) })
 		})
 	}
 	wg.Wait()

@@ -1,7 +1,6 @@
 package protocol
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
@@ -15,7 +14,6 @@ domains: []
 backups: daily
 keep: 7d
 files: false
-follow: off
 `
 
 const composeManifest = `app: shop
@@ -33,9 +31,6 @@ networks:
 backups: hourly
 keep: 30d
 files: true
-follow:
-  repo: git@github.com:you/shop.git
-  tag: v*
 `
 
 func TestFormatManifestWritesEveryLineAsRead(t *testing.T) {
@@ -81,7 +76,6 @@ func TestParseManifestNamesEachMissingLine(t *testing.T) {
 		{smallManifest, "backups: daily\n", "backups:"},
 		{smallManifest, "keep: 7d\n", "keep:"},
 		{smallManifest, "files: false\n", "files:"},
-		{smallManifest, "follow: off\n", "follow:"},
 	} {
 		_, err := ParseManifest([]byte(strings.Replace(tc.manifest, tc.line, "", 1)))
 		if err == nil || !strings.HasPrefix(err.Error(), tc.want+" is missing. Write `"+strings.TrimSuffix(tc.want, ":")) {
@@ -92,7 +86,6 @@ func TestParseManifestNamesEachMissingLine(t *testing.T) {
 
 func TestParseManifestRefusesWhatDoesNotFit(t *testing.T) {
 	imageManifest := strings.Replace(smallManifest, "from: railpack", "from:\n  image: ghcr.io/you/shop:${MOIN_COMMIT}", 1)
-	tagManifest := "app: shop\nserver: prod-1\nfrom:\n  image: ghcr.io/you/shop:${MOIN_TAG}\nvolumes: []\ndomains: []\nbackups: off\nfollow:\n  repo: git@github.com:you/shop.git\n  tag: v*\n"
 	for name, tc := range map[string]struct{ manifest, old, new, want string }{
 		"unknown field":                {smallManifest, "server:", "domain: a.com\nserver:", "not found"},
 		"bad app name":                 {smallManifest, "my-app", "../evil", "app:"},
@@ -108,8 +101,6 @@ func TestParseManifestRefusesWhatDoesNotFit(t *testing.T) {
 		"compose outside":              {composeManifest, "deploy/compose.prod.yml", "../compose.yml", "compose:"},
 		"dockerfile outside":           {smallManifest, "from: railpack", "from:\n  dockerfile: ../Dockerfile", "dockerfile:"},
 		"image with another variable":  {imageManifest, "MOIN_COMMIT", "TAG", "takes only"},
-		"tag variable without a tag":   {tagManifest, "follow:\n  repo: git@github.com:you/shop.git\n  tag: v*", "follow: off", "needs follow: with a tag"},
-		"tag variable with a branch":   {tagManifest, "  tag: v*", "  branch: main", "needs follow: with a tag"},
 		"image that is a flag":         {imageManifest, "ghcr.io/you/shop:${MOIN_COMMIT}", "--privileged", "not an image"},
 		"volume without target":        {smallManifest, "./data:/app/data", "./data", "not a volume"},
 		"volume leading out":           {smallManifest, "./data:/app/data", "./../data:/app/data", "not a volume"},
@@ -122,16 +113,7 @@ func TestParseManifestRefusesWhatDoesNotFit(t *testing.T) {
 		"backups too often":            {smallManifest, "daily", "1m", "too short"},
 		"keep too short":               {smallManifest, "7d", "1h", "too short"},
 		"network twice":                {composeManifest, "  - internal", "  - internal\n  - internal", "listed twice"},
-		"branch and tag":               {composeManifest, "tag: v*", "tag: v*\n  branch: main", "branch or tag"},
-		"neither branch nor tag":       {composeManifest, "\n  tag: v*", "", "branch or tag"},
-		"branch without repo":          {composeManifest, "repo: git@github.com:you/shop.git\n  tag: v*", "branch: main", "repo is missing"},
-		"tag without star":             {composeManifest, "tag: v*", "tag: v1.2.0", "needs one *"},
-		"tag with two stars":           {composeManifest, "tag: v*", "tag: v*.*", "needs one *"},
-		"old follow.path":              {composeManifest, "tag: v*", "tag: v*\n  path: apps/web", "path is not a field"},
-		"old follow.image":             {composeManifest, "tag: v*", "image: shop:main", "image is not a field"},
-		"empty follow":                 {smallManifest, "follow: off", "follow: {}", "write off, or repo"},
-		"follow on":                    {smallManifest, "follow: off", "follow: on", "write off, or repo"},
-		"two documents":                {smallManifest, "follow: off\n", "follow: off\n---\napp: evil\n", "single YAML document"},
+		"two documents":                {smallManifest, "files: false\n", "files: false\n---\napp: evil\n", "single YAML document"},
 		"null byte":                    {smallManifest, "my-app", "my\x00app", "null byte"},
 	} {
 		if !strings.Contains(tc.manifest, tc.old) {
@@ -223,44 +205,6 @@ func TestParseManifestTakesEveryComposeServiceName(t *testing.T) {
 		manifest, err := ParseManifest([]byte(strings.Replace(composeManifest, "  api:", "  "+service+":", 1)))
 		if err != nil || len(manifest.ServiceDomains[service]) != 1 {
 			t.Errorf("%s: %+v, %v, want the domain kept", service, manifest.ServiceDomains, err)
-		}
-	}
-}
-
-func TestNewestTagTakesTheHighestVersion(t *testing.T) {
-	for _, tc := range []struct {
-		pattern string
-		tags    []string
-		want    string
-	}{
-		{"v*", []string{"v1.9.0", "v1.10.0", "v1.2"}, "v1.10.0"},
-		{"v*", []string{"v1.0.0", "v2.0.0-rc.1", "v2.0.0-beta", "vnext", "2.0.0"}, "v1.0.0"},
-		{"*", []string{"1.0", "2.0", "v3.0"}, "2.0"},
-		{"web-v*", []string{"web-v1.1", "api-v9.0"}, "web-v1.1"},
-		{"release/*", []string{"release/3", "release/12"}, "release/12"},
-		{"v*", []string{"main", ""}, ""},
-		{"v*", nil, ""},
-	} {
-		if got := NewestTag(tc.pattern, tc.tags); got != tc.want {
-			t.Errorf("NewestTag(%q, %v) = %q, want %q", tc.pattern, tc.tags, got, tc.want)
-		}
-		slices.Reverse(tc.tags)
-		if got := NewestTag(tc.pattern, tc.tags); got != tc.want {
-			t.Errorf("NewestTag(%q, %v) = %q, want %q", tc.pattern, tc.tags, got, tc.want)
-		}
-	}
-}
-
-func TestTagIsNewerNeverGoesBack(t *testing.T) {
-	for _, tc := range []struct {
-		tag, than string
-		want      bool
-	}{
-		{"v1.1", "v1.0", true}, {"v1.0", "v1.0", false}, {"v1.0.0", "v1.0", false},
-		{"v0.9", "v1.0", false}, {"v2.0-rc1", "v1.0", false}, {"v1.0", "", true}, {"", "v1.0", false},
-	} {
-		if got := TagIsNewer("v*", tc.tag, tc.than); got != tc.want {
-			t.Errorf("TagIsNewer(%q, %q) = %v, want %v", tc.tag, tc.than, got, tc.want)
 		}
 	}
 }

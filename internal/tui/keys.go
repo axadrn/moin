@@ -38,7 +38,7 @@ var (
 	enterKey        = key{[]string{"enter"}, "enter", "open", (*model).enterDetail}
 
 	tabKeys = []key{
-		{[]string{"1", "2", "3", "4", "5"}, "1 2 3 4 5", "tabs", (*model).tabKey},
+		{[]string{"1", "2", "3", "4"}, "1 2 3 4", "tabs", (*model).tabKey},
 		{[]string{"tab"}, "tab", "next tab", (*model).tabKey},
 		{[]string{"shift+tab"}, "shift+tab", "previous tab", (*model).tabKey},
 	}
@@ -93,7 +93,6 @@ var (
 	backupsMode      = mode{"Backups", slices.Concat(masterBaseKeys, appKeys, tabKeys)}
 	backupsEmptyMode = mode{"Backups", slices.Concat(masterBaseKeys, tabKeys)}
 	catalogMode      = mode{"Catalog", slices.Concat(masterBaseKeys, tabKeys)}
-	cloudMode        = mode{"Cloud", slices.Concat(masterBaseKeys, tabKeys)}
 	appDetailMode    = mode{"Detail", slices.Concat(detailBaseKeys, subTabKeys, appKeys, tabKeys)}
 	backupDetailMode = mode{"Detail", slices.Concat(detailBaseKeys, appKeys, tabKeys)}
 	subTabDetailMode = mode{"Detail", slices.Concat(detailBaseKeys, subTabKeys, tabKeys)}
@@ -120,7 +119,7 @@ var (
 	})}
 	modes = []mode{
 		appsMode, appsEmptyMode, serversMode, backupsMode, backupsEmptyMode,
-		catalogMode, cloudMode, appDetailMode, backupDetailMode, subTabDetailMode,
+		catalogMode, appDetailMode, backupDetailMode, subTabDetailMode,
 		detailMode, readingMode, readingAppMode, changingMode, endedMode, endedAppMode, foundMode, foundChangingMode,
 	}
 )
@@ -193,8 +192,6 @@ func (m *model) mode() mode {
 		return backupsEmptyMode
 	case m.tab == catalogTab:
 		return catalogMode
-	case m.tab == cloudTab:
-		return cloudMode
 	case m.hasSelectedApp():
 		return appsMode
 	default:
@@ -232,7 +229,7 @@ func (m *model) pressed(pressed string) tea.Cmd {
 
 func universalFooter(width int) []string {
 	return terminal.KeyLines(width,
-		"1-5", "tabs",
+		"1-4", "tabs",
 		"↑↓", "move",
 		"/", "filter",
 		"enter", "open",

@@ -111,41 +111,26 @@ func TestTUIRendersCleanlyAtNarrowAndWideWidths(t *testing.T) {
 		{"servers/settings", serversTab, appOverviewSubTab, serverSettingsSubTab, ""},
 		{"backups", backupsTab, appOverviewSubTab, serverOverviewSubTab, ""},
 		{"catalog", catalogTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"cloud/account", cloudTab, appOverviewSubTab, serverOverviewSubTab, ""},
-		{"cloud/server", cloudTab, appOverviewSubTab, serverOverviewSubTab, "prod-01"},
 	}
 
 	for _, sz := range sizes {
 		empty := newModel(context.Background(), CLI{})
 		empty.width, empty.height = sz.w, sz.h
 		empty.catalogLoaded = true
-		empty.cloudLoaded = true
 
 		full := populatedRenderModel()
 		full.width, full.height = sz.w, sz.h
 
 		for _, tc := range cases {
 			for _, focus := range []bool{false, true} {
-				empty.tab, empty.appTab, empty.serverTab, empty.selectedCloud, empty.focusDetail = tc.tab, tc.appTab, tc.serverTab, tc.cloud, focus
+				empty.tab, empty.appTab, empty.serverTab, empty.focusDetail = tc.tab, tc.appTab, tc.serverTab, focus
 				assertScreenClean(t, "empty/"+tc.name, empty)
 
-				full.tab, full.appTab, full.serverTab, full.selectedCloud, full.focusDetail = tc.tab, tc.appTab, tc.serverTab, tc.cloud, focus
+				full.tab, full.appTab, full.serverTab, full.focusDetail = tc.tab, tc.appTab, tc.serverTab, focus
 				assertScreenClean(t, "full/"+tc.name, full)
 			}
 		}
 
-		full.tab = cloudTab
-		full.selectedCloud = ""
-		accountFacts := ansi.Strip(strings.Join(full.cloudFacts(sz.w), "\n"))
-		if !strings.Contains(accountFacts, "LAST REPORT") || strings.Contains(accountFacts, "HEARTBEAT") {
-			t.Errorf("%dx%d cloud account facts must show LAST REPORT instead of HEARTBEAT:\n%s", sz.w, sz.h, accountFacts)
-		}
-
-		full.selectedCloud = "prod-01"
-		serverFacts := ansi.Strip(strings.Join(full.cloudFacts(sz.w), "\n"))
-		if !strings.Contains(serverFacts, "Last report") || strings.Contains(strings.ToLower(serverFacts), "heartbeat") {
-			t.Errorf("%dx%d cloud server facts must show Last report instead of Heartbeat:\n%s", sz.w, sz.h, serverFacts)
-		}
 	}
 }
 
@@ -173,7 +158,6 @@ func TestTUIEmptyServerListAllowsAddServer(t *testing.T) {
 		{Code: 'k', Text: "k"},
 		{Code: tea.KeyEnter},
 		{Code: tea.KeyEscape},
-		{Code: tea.KeyTab},
 		{Code: 'j', Text: "j"},
 		{Code: 'k', Text: "k"},
 		{Code: tea.KeyTab},

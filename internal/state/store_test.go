@@ -65,7 +65,6 @@ func TestServerBucketCacheAndInvalidate(t *testing.T) {
 		Bucket: func(context.Context, string) (daemon.BucketCheck, *daemon.BackupKey, error) {
 			calls++
 			return daemon.BucketCheck{
-				Cloud: true,
 				Bucket: &daemon.Bucket{
 					Bucket:   "my-bucket",
 					Endpoint: "https://s3.example.com",
@@ -82,7 +81,7 @@ func TestServerBucketCacheAndInvalidate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ServerBucket error: %v", err)
 	}
-	if bv.Name != "my-bucket" || !bv.Cloud || !bv.Locked || !bv.KeyConfirmed || bv.KeyPublic != "pub-key" {
+	if bv.Name != "my-bucket" || !bv.Locked || !bv.KeyConfirmed || bv.KeyPublic != "pub-key" {
 		t.Fatalf("unexpected bucket view: %+v", bv)
 	}
 	if _, ok := store.CachedServerBucket("prod"); !ok {
@@ -134,18 +133,6 @@ func TestPendingChangesAutoClearsWhenDeployAdvances(t *testing.T) {
 	}
 }
 
-func TestAppViewFromStatusOrigin(t *testing.T) {
-	v := AppViewFromStatus("prod", daemon.AppStatus{
-		Name:    "shop",
-		Deploy:  2,
-		Running: true,
-		Origin:  "github.com/org/shop",
-	})
-	if v.Origin != "github.com/org/shop" {
-		t.Fatalf("AppView = %+v", v)
-	}
-}
-
 func writeFakeBinary(t *testing.T, script string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "fake-cli")
@@ -153,48 +140,6 @@ func writeFakeBinary(t *testing.T, script string) string {
 		t.Fatal(err)
 	}
 	return bin
-}
-
-func TestParseCloudUptime(t *testing.T) {
-	bin := writeFakeBinary(t, `cat <<'EOF'
-{
-  "servers": [{"server": "prod", "cloud": true}],
-  "cloud": {
-    "mail": "ada@example.com",
-    "status": "paid",
-    "plan": "Paid",
-    "servers": [
-      {
-        "name": "prod",
-        "ok": true,
-        "domains": [
-          {
-            "name": "shop.example.com",
-            "state": "up",
-            "ok": true,
-            "status_code": 200,
-            "uptime": {"24h": 100, "7d": 99.98, "30d": 99.95, "90d": 99.90}
-          }
-        ]
-      }
-    ],
-    "outages": [],
-    "backups": []
-  }
-}
-EOF`)
-
-	view := ParseCloud(context.Background(), bin)
-	if !view.SignedIn || view.Error != "" {
-		t.Fatalf("ParseCloud failed: %+v", view)
-	}
-	if len(view.Servers) != 1 || len(view.Servers[0].Domains) != 1 || view.Servers[0].Domains[0].Uptime == nil {
-		t.Fatalf("domains = %+v", view.Servers)
-	}
-	u := view.Servers[0].Domains[0].Uptime
-	if u.H24 != 100 || u.D7 != 99.98 || u.D30 != 99.95 || u.D90 != 99.90 {
-		t.Fatalf("uptime = %+v", u)
-	}
 }
 
 func TestStoreTopHistorySettingsAndBackups(t *testing.T) {
@@ -351,7 +296,7 @@ func TestOverviewCanceledContextDoesNotCache(t *testing.T) {
 	}
 }
 
-func TestStoreCanceledContextDoesNotCacheBackupsCloudSettingsOrAccess(t *testing.T) {
+func TestStoreCanceledContextDoesNotCacheBackupsSettingsOrAccess(t *testing.T) {
 	bin := writeFakeBinary(t, "sleep 30")
 	store := NewStore(Options{Binary: bin})
 
@@ -364,14 +309,6 @@ func TestStoreCanceledContextDoesNotCacheBackupsCloudSettingsOrAccess(t *testing
 	}
 	if _, ok := store.CachedAppBackups("prod", "shop"); ok {
 		t.Fatal("pre-canceled AppBackups must not populate cache")
-	}
-
-	cv := store.Cloud(preCanceled, true)
-	if cv.Error == "" {
-		t.Fatal("pre-canceled Cloud must return an error")
-	}
-	if _, ok := store.CachedCloud(); ok {
-		t.Fatal("pre-canceled Cloud must not populate cache")
 	}
 
 	if _, err := store.AppSettings(preCanceled, "prod", "shop", true); !errors.Is(err, context.Canceled) {
@@ -396,16 +333,6 @@ func TestStoreCanceledContextDoesNotCacheBackupsCloudSettingsOrAccess(t *testing
 	}
 	if _, ok := store.CachedAppBackups("prod", "shop"); ok {
 		t.Fatal("timed-out AppBackups must not populate cache")
-	}
-
-	shortCloudCtx, cancelCloud := context.WithTimeout(context.Background(), 60*time.Millisecond)
-	defer cancelCloud()
-	cv = store.Cloud(shortCloudCtx, true)
-	if cv.Error == "" {
-		t.Fatal("timed-out Cloud must return an error")
-	}
-	if _, ok := store.CachedCloud(); ok {
-		t.Fatal("timed-out Cloud must not populate cache")
 	}
 }
 

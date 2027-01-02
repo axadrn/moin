@@ -191,7 +191,7 @@ func TestResolveImageTakesItsPort(t *testing.T) {
 }
 
 func TestCommitImagesAreTheOnesTheDeployPulls(t *testing.T) {
-	manifest := "app: shop\nserver: prod\nfrom:\n  compose: compose.yml\ndomains: []\nbackups: off\nfollow: off\n"
+	manifest := "app: shop\nserver: prod\nfrom:\n  compose: compose.yml\ndomains: []\nbackups: off\n"
 	tests := map[string]struct {
 		compose string
 		want    []string

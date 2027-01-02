@@ -39,12 +39,6 @@ func (p project) git(ctx context.Context, args ...string) (string, error) {
 	return gitOutput(ctx, append([]string{"-C", p.dir}, args...)...)
 }
 
-func (p project) follows(live daemon.AppStatus, folder string) bool {
-	want := p.manifest.Follow
-	return !want.Off() && daemon.SameRepo(want.Repo, live.Repo) && want.Branch == live.Branch && want.Tag == live.Tag &&
-		live.Folder == folder && live.Manifest == p.file
-}
-
 type deployed struct {
 	daemon.Result
 	Pushed *bool `json:"pushed,omitempty"`
@@ -229,12 +223,6 @@ func deployProject(ctx context.Context, c *Call, p project, log io.Writer) (depl
 	}
 	prefix, _ := p.git(ctx, "rev-parse", "--show-prefix")
 	folder := cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
-	if p.follows(live, folder) {
-		return deployFollowed(ctx, c, p, log)
-	}
-	if err := checkFollowed(ctx, p, log); err != nil {
-		return deployed{}, err
-	}
 	upstream, pushed := p.onRemote(ctx)
 	if upstream != "" && !pushed {
 		fmt.Fprintln(log, terminal.Warn(commit+" is not on "+upstream+" yet. Deploying it anyway."))
@@ -257,30 +245,6 @@ func deployProject(ctx context.Context, c *Call, p project, log io.Writer) (depl
 		return answer, nil
 	}
 	return answer, finishDeploy(ctx, server, result, c.Stdin, log)
-}
-
-func deployFollowed(ctx context.Context, c *Call, p project, log io.Writer) (deployed, error) {
-	app, server, follow := p.manifest.App, p.manifest.Server, p.manifest.Follow
-	fmt.Fprintf(log, "%s · newest commit of %s → %s\n", terminal.Bold.Render(app), cmp.Or(follow.Branch, "tag "+follow.Tag), server)
-	if target, err := followedCommit(ctx, p); err == nil && !p.isHead(ctx, target) {
-		how := "Push it to deploy it."
-		if follow.Tag != "" {
-			how = "Tag it with a higher version and push the tag to deploy it."
-		}
-		fmt.Fprintln(log, terminal.Warn("Your last commit here is not the one it deploys. "+how))
-	}
-	args := []string{"deploy", app, "--followed"}
-	if c.On("no-backup") {
-		args = append(args, "--no-backup")
-	}
-	result, err := streamDeploy(ctx, server, args, nil, log, "reading the repo")
-	if err != nil {
-		return deployed{}, err
-	}
-	if c.JSON() {
-		return deployed{Result: result}, nil
-	}
-	return deployed{Result: result}, finishDeploy(ctx, server, result, c.Stdin, log)
 }
 
 func handleMissingManifest(ctx context.Context, c *Call, file string) error {
@@ -366,68 +330,12 @@ func commitLine(verb string, files, unstaged []string) string {
 	return "git add " + strings.Join(words, " ") + " && " + commit
 }
 
-type remoteCommit struct {
-	id  string
-	tag string
-}
-
-func followedCommit(ctx context.Context, p project) (remoteCommit, error) {
-	follow := p.manifest.Follow
-	args := []string{"-C", p.dir, "ls-remote", "--", follow.Repo, "refs/heads/" + follow.Branch}
-	if follow.Tag != "" {
-		args = []string{"-C", p.dir, "ls-remote", "--tags", "--", follow.Repo}
-	}
-	asking, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	ask := exec.CommandContext(asking, "git", args...)
-	ask.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	ask.WaitDelay = time.Second
-	out, err := ask.Output()
-	if err != nil {
-		return remoteCommit{}, err
-	}
-	if follow.Tag != "" {
-		tag, id := protocol.NewestRemoteTag(follow.Tag, string(out))
-		return remoteCommit{id: id, tag: tag}, nil
-	}
-	id, _, _ := strings.Cut(string(out), "\t")
-	return remoteCommit{id: id}, nil
-}
-
-func (p project) isHead(ctx context.Context, commit remoteCommit) bool {
-	head, err := p.git(ctx, "rev-parse", "HEAD")
-	return err == nil && head == commit.id
-}
-
-func checkFollowed(ctx context.Context, p project, log io.Writer) error {
-	follow, server := p.manifest.Follow, p.manifest.Server
-	if follow.Off() {
-		return nil
-	}
-	target, err := followedCommit(ctx, p)
-	if err != nil {
-		fmt.Fprintln(log, terminal.Warn("This computer cannot read "+follow.Repo+". Is this commit pushed? "+server+" deploys from there."))
-		return nil
-	}
-	if p.isHead(ctx, target) {
-		return nil
-	}
-	if follow.Branch != "" {
-		return fmt.Errorf("%s follows %s of %s, and its newest commit is not the one here: git pull, git push, then deploy again", p.manifest.App, follow.Branch, follow.Repo)
-	}
-	if target.tag != "" {
-		return fmt.Errorf("%s follows the tags %s, and the newest one, %s, is not the commit here. Tag this commit with a higher version and push the tag, then deploy again", p.manifest.App, follow.Tag, target.tag)
-	}
-	first := strings.Replace(follow.Tag, "*", "1.0.0", 1)
-	return fmt.Errorf("%s follows the tags %s, and the repo has none yet. Tag this commit, then deploy again: `git tag %s && git push origin %s`", p.manifest.App, follow.Tag, first, first)
-}
-
 func finishDeploy(ctx context.Context, server string, result daemon.Result, stdin io.Reader, stdout io.Writer) error {
 	backedUp := true
 	if len(result.Databases) > 0 {
 		var backups daemon.BucketCheck
 		err := sshJSON(ctx, server, []string{"bucket", "check"}, nil, &backups)
-		backedUp = err != nil || backups.Bucket != nil || backups.Cloud
+		backedUp = err != nil || backups.Bucket != nil
 	}
 	printLive(stdout, result, server, backedUp)
 	for _, port := range result.Published {
@@ -435,11 +343,6 @@ func finishDeploy(ctx context.Context, server string, result daemon.Result, stdi
 	}
 	if result.Deploy != 1 {
 		return nil
-	}
-	if status, err := quietStatus(ctx, server); err == nil && !status.Cloud {
-		fmt.Fprintln(stdout)
-		note(stdout, "Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first.")
-		fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" cloud connect --server "+server)+"   "+terminal.Muted.Render("30 days free. No card."))
 	}
 	return offerClose(ctx, server, stdin, stdout)
 }
@@ -497,18 +400,8 @@ func folderName(folder string) string {
 
 func sendSource(ctx context.Context, p project, folder string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
 	args := []string{"deploy", p.manifest.App, "--folder", folder}
-	if tree, err := p.git(ctx, "rev-parse", "HEAD:./"); err == nil {
-		args = append(args, "--tree", tree)
-	}
 	if p.file != manifestFileName() {
 		args = append(args, "--manifest", p.file)
-	}
-	tag, err := p.headTag(ctx)
-	if err != nil {
-		return daemon.Result{}, err
-	}
-	if tag != "" {
-		args = append(args, "--tag", tag)
 	}
 	if noBackup {
 		args = append(args, "--no-backup")
@@ -526,22 +419,6 @@ func sendSource(ctx context.Context, p project, folder string, noBackup bool, st
 	defer archive.Wait()
 	defer pipe.Close()
 	return streamDeploy(ctx, p.manifest.Server, args, pipe, stdout, "sending the source")
-}
-
-func (p project) headTag(ctx context.Context) (string, error) {
-	follow := p.manifest.Follow
-	if follow == nil || follow.Off() || follow.Tag == "" {
-		return "", nil
-	}
-	out, err := p.git(ctx, "tag", "--points-at", "HEAD", "--list", follow.Tag)
-	if err != nil {
-		return "", err
-	}
-	tag := protocol.NewestTag(follow.Tag, strings.Fields(out))
-	if tag == "" && p.manifest.ImageUsesTag() {
-		return "", fmt.Errorf("%s: HEAD has no tag like %s, and image: uses ${%s}. Tag this commit and push the tag, then deploy again", p.manifest.App, follow.Tag, protocol.TagVar)
-	}
-	return tag, nil
 }
 
 func streamDeploy(ctx context.Context, server string, args []string, stdin io.Reader, stdout io.Writer, first string) (daemon.Result, error) {

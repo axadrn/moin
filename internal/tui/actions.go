@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
@@ -18,10 +17,9 @@ const maxRollbackActions = 5
 const (
 	backupFilterAll = iota
 	backupFilterBucket
-	backupFilterCloud
 )
 
-var backupFilterNames = []string{"All", "Your S3", "Cloud (locked)"}
+var backupFilterNames = []string{"All", "Your S3"}
 
 type detailAction struct {
 	key     string
@@ -72,9 +70,6 @@ func (m *model) filterBackupViews(views []state.BackupView) []state.BackupView {
 		return views
 	}
 	want := "bucket"
-	if m.backupFilter == backupFilterCloud {
-		want = "cloud"
-	}
 	var out []state.BackupView
 	for _, bv := range views {
 		snaps := filterSnapshots(bv.Snapshots, want)
@@ -97,8 +92,6 @@ func (m *model) detailActions() []detailAction {
 		return m.backupActions()
 	case catalogTab:
 		return m.catalogActions()
-	case cloudTab:
-		return m.cloudActions()
 	default:
 		return m.appActions()
 	}
@@ -285,12 +278,6 @@ func (m *model) appSettingsActions(app daemon.AppStatus) []detailAction {
 }
 
 func (m *model) serverActions() []detailAction {
-	s, ok := m.serverNamed(m.selectedServer)
-	if !ok {
-		return []detailAction{
-			action("Add server", "server add", "server add", false),
-		}
-	}
 	switch m.serverTab {
 	case serverTopSubTab:
 		return []detailAction{action("Live stats", "stats", "stats", false)}
@@ -308,13 +295,13 @@ func (m *model) serverActions() []detailAction {
 			dangerAction("Force remove server", "Forget even if apps still run or server is gone", "server rm --force"),
 		}
 	default:
-		cloudAct := action("Connect cloud", "cloud connect", "cloud connect", true)
-		if s.answered && s.err == nil && s.status.Cloud {
-			cloudAct = dangerAction("Disconnect cloud", "cloud disconnect", "cloud disconnect")
+		if m.selectedServer == "" {
+			return []detailAction{
+				action("Add server", "server add", "server add", false),
+			}
 		}
 		return []detailAction{
 			action("Secure", "server secure", "server secure", true),
-			cloudAct,
 			action("Add server", "server add", "server add", false),
 		}
 	}
@@ -347,10 +334,6 @@ func (m *model) serverAccessActions() []detailAction {
 		hint := cmp.Or(r.User, "registry rm")
 		actions = append(actions, confirmAction("Remove registry: "+r.Registry, hint, true, []string{"registry", "rm", r.Registry}, r.Registry))
 	}
-	actions = append(actions, action("Add git host", "git add", "git add", false))
-	for _, host := range access.GitHosts {
-		actions = append(actions, confirmAction("Remove git host: "+host, "git rm", true, []string{"git", "rm", host}, host))
-	}
 	return actions
 }
 
@@ -359,7 +342,7 @@ func (m *model) backupActions() []detailAction {
 		{
 			key:   "backup-filter",
 			label: "Filter: " + m.backupFilterName(),
-			hint:  "All / Your S3 / Cloud (locked)",
+			hint:  "All / Your S3",
 			run:   func(m *model) tea.Cmd { return m.cycleBackupFilter() },
 		},
 	}
@@ -403,73 +386,4 @@ func (m *model) catalogActions() []detailAction {
 		})
 	}
 	return actions
-}
-
-func (m *model) selectedCloudServer() (state.CloudServerView, bool) {
-	if m.selectedCloud == "" || strings.HasPrefix(m.selectedCloud, "@") {
-		return state.CloudServerView{}, false
-	}
-	for _, s := range m.cloud.Servers {
-		if s.Name == m.selectedCloud {
-			return s, true
-		}
-	}
-	for _, s := range m.servers {
-		if s.name == m.selectedCloud {
-			return state.CloudServerView{
-				Name:    s.name,
-				Cloud:   s.answered && s.status.Cloud,
-				Version: s.status.Version,
-			}, true
-		}
-	}
-	return state.CloudServerView{}, false
-}
-
-func (m *model) cloudActions() []detailAction {
-	openBackups := detailAction{
-		label: "Open Backups",
-		hint:  "view & restore in Backups tab",
-		run: func(m *model) tea.Cmd {
-			return m.selectTab(backupsTab)
-		},
-	}
-	if srv, ok := m.selectedCloudServer(); ok {
-		return m.cloudServerActions(srv, openBackups)
-	}
-	billing := action("Billing", build.Name+" cloud billing", "cloud billing", false)
-	if !m.cloud.SignedIn {
-		connect := action("Connect server", "cloud connect", "cloud connect", true)
-		if len(m.cloud.Servers) > 0 {
-			name := m.cloud.Servers[0].Name
-			connect = action("Connect "+name, "cloud connect --server "+name, "cloud connect --server "+name, true)
-		}
-		return []detailAction{connect, billing}
-	}
-	return []detailAction{
-		billing,
-		openBackups,
-		dangerAction("Sign out", "cloud logout", "cloud logout"),
-	}
-}
-
-func (m *model) cloudServerActions(srv state.CloudServerView, openBackups detailAction) []detailAction {
-	name := srv.Name
-	actions := []detailAction{
-		{
-			label: "Open server",
-			hint:  "Servers tab",
-			run: func(m *model) tea.Cmd {
-				m.selectedServer = name
-				m.serverTab = serverOverviewSubTab
-				return m.selectTab(serversTab)
-			},
-		},
-	}
-	if srv.Cloud {
-		actions = append(actions, dangerAction("Disconnect", "cloud disconnect --server "+name, "cloud disconnect --server "+name))
-	} else {
-		actions = append(actions, action("Connect", "cloud connect --server "+name, "cloud connect --server "+name, true))
-	}
-	return append(actions, openBackups)
 }

@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/protocol"
 )
 
 const auditErrorLimit = 200
@@ -31,7 +30,7 @@ func auditError(verb string, err error) error {
 		return nil
 	}
 	switch verb {
-	case "env", "password", "bucket", "alerts", "registry", "git", "cloud", "cloud-restore", "restore", "tailnet", "secure":
+	case "env", "password", "bucket", "alerts", "registry", "restore", "tailnet", "secure":
 		return errors.New("failed")
 	}
 	msg := strings.TrimSpace(err.Error())
@@ -56,8 +55,6 @@ func auditCall(verb string, args []string) (app, action, detail string, mutates 
 		return auditPassword(args)
 	case "restore":
 		return auditRestore(args)
-	case "cloud-restore":
-		return auditCloudRestore(args)
 	case "bucket":
 		return auditBucket(args)
 	case "keys":
@@ -66,10 +63,6 @@ func auditCall(verb string, args []string) (app, action, detail string, mutates 
 		return auditAlerts(args)
 	case "registry":
 		return auditRegistry(args)
-	case "git":
-		return auditGit(args)
-	case "cloud":
-		return auditCloud(args)
 	case "secure":
 		return auditSecure(args)
 	case "tailnet":
@@ -86,17 +79,10 @@ func auditDeploy(args []string) (string, string, string, bool) {
 	flags := auditFlags()
 	flags.Bool("no-backup", false, "")
 	folder := flags.String("folder", "", "")
-	followed := flags.Bool("followed", false, "")
-	flags.String("tree", "", "")
 	flags.String("manifest", "", "")
 	flags.String("message", "", "")
-	flags.String("tag", "", "")
 	_ = parseAnywhere(flags, args)
-	detail := *folder
-	if *followed {
-		detail = "followed"
-	}
-	return firstArg(flags), "deploy", detail, true
+	return firstArg(flags), "deploy", *folder, true
 }
 
 func auditRollback(args []string) (string, string, string, bool) {
@@ -160,14 +146,6 @@ func auditRestore(args []string) (string, string, string, bool) {
 		parts = append(parts, "from "+*from)
 	}
 	return firstArg(flags), "restore", strings.Join(parts, " "), true
-}
-
-func auditCloudRestore(args []string) (string, string, string, bool) {
-	app := argAt(args, 0)
-	if !protocol.ValidName(app) {
-		app = ""
-	}
-	return app, "cloud-restore", "", true
 }
 
 func auditBucket(args []string) (string, string, string, bool) {

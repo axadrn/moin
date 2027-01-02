@@ -25,9 +25,7 @@ func TestAuditCallNeverRecordsSecrets(t *testing.T) {
 		wantAction string
 		wantDetail string
 	}{
-		{"deploy", []string{"shop", "--folder", "apps/web", "--tree", "0123abc", "--message", secret}, "shop", "deploy", "apps/web"},
-		{"deploy", []string{"shop", "--followed", "--message", secret}, "shop", "deploy", "followed"},
-		{"deploy", []string{"shop", "--folder", ".", "--manifest", "moin.staging.yml", "--followed", "--message", secret}, "shop", "deploy", "followed"},
+		{"deploy", []string{"shop", "--folder", "apps/web", "--message", secret}, "shop", "deploy", "apps/web"},
 		{"rollback", []string{"shop", "--to", "3"}, "shop", "rollback", "to v3"},
 		{"restart", []string{"shop"}, "shop", "restart", ""},
 		{"start", []string{"shop"}, "shop", "start", ""},
@@ -41,9 +39,6 @@ func TestAuditCallNeverRecordsSecrets(t *testing.T) {
 		{"password", []string{"rm", "shop"}, "shop", "password rm", ""},
 		{"backup", []string{"shop"}, "shop", "backup", ""},
 		{"restore", []string{"shop", "--to", "20261225T120000Z-123456", "--db", "main", "--from", "web-1", "--key-stdin"}, "shop", "restore", "to 20261225T120000Z-123456 db main from web-1"},
-		{"cloud-restore", nil, "", "cloud-restore", ""},
-		{"cloud-restore", []string{"shop"}, "shop", "cloud-restore", ""},
-		{"cloud-restore", []string{"https://r2.example.com/?sig=" + secret}, "", "cloud-restore", ""},
 		{"bucket", []string{"set"}, "", "bucket set", ""},
 		{"bucket", []string{"key", "set"}, "", "bucket key set", ""},
 		{"bucket", []string{"key", "confirm"}, "", "bucket key confirm", ""},
@@ -54,11 +49,7 @@ func TestAuditCallNeverRecordsSecrets(t *testing.T) {
 		{"alerts", []string{"rm", "2"}, "", "alert rm", "2"},
 		{"registry", []string{"set"}, "", "registry add", ""},
 		{"registry", []string{"rm", "ghcr.io"}, "", "registry rm", "ghcr.io"},
-		{"git", []string{"set"}, "", "git add", ""},
-		{"git", []string{"rm", "github.com"}, "", "git rm", "github.com"},
-		{"deploy", []string{"shop", "--tag", "v1.0.0"}, "shop", "deploy", ""},
-		{"cloud", []string{"connect"}, "", "cloud connect", ""},
-		{"cloud", []string{"disconnect"}, "", "cloud disconnect", ""},
+		{"deploy", []string{"shop", "--message", "release"}, "shop", "deploy", ""},
 		{"secure", nil, "", "secure", ""},
 		{"secure", []string{"confirm"}, "", "secure confirm", ""},
 		{"tailnet", []string{"up"}, "", "tailnet join", ""},
@@ -101,8 +92,6 @@ func TestAuditCallNeverRecordsSecrets(t *testing.T) {
 		{"bucket", []string{"key", "send", "shop", "--db", "main"}},
 		{"alerts", nil},
 		{"tailnet", nil},
-		{"follow", []string{"show", "shop"}},
-		{"follow", []string{"check", "shop"}},
 		{"registry", nil},
 		{"registry", []string{"pull", "nginx:latest"}},
 		{"registry", []string{"digest", "nginx:latest"}},
@@ -227,8 +216,6 @@ func TestRecordOnServerAuditSanitizesAndCapsErrors(t *testing.T) {
 		{"bucket", []string{"set"}},
 		{"alerts", []string{"add"}},
 		{"registry", []string{"set"}},
-		{"cloud", []string{"connect"}},
-		{"cloud-restore", nil},
 		{"restore", []string{"shop", "--to", "20261225T120000Z-123456"}},
 		{"tailnet", []string{"up"}},
 		{"secure", nil},
@@ -261,33 +248,5 @@ func TestRecordOnServerAuditSanitizesAndCapsErrors(t *testing.T) {
 		if entry.OK || entry.Error != "failed" {
 			t.Fatalf("%q: got ok=%v error=%q, want ok=false error=%q", entry.Action, entry.OK, entry.Error, "failed")
 		}
-	}
-}
-
-func TestCloudRestoreAuditRecordsAppName(t *testing.T) {
-	dir := t.TempDir()
-	recordOnServerAudit(context.Background(), dir, "cloud-restore", []string{"shop"}, nil)
-
-	entries, err := daemon.HistoryOnServer(dir, "shop", 50)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 1 || entries[0].App != "shop" || entries[0].Action != "cloud-restore" || !entries[0].OK {
-		t.Fatalf("history --app shop = %+v, want 1 cloud-restore entry for shop", entries)
-	}
-	other, err := daemon.HistoryOnServer(dir, "blog", 50)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(other) != 0 {
-		t.Fatalf("history --app blog = %+v, want empty", other)
-	}
-
-	var out bytes.Buffer
-	if err := onServerCloudRestore(context.Background(), dir, nil, strings.NewReader(`{"app":"shop"}`), &out); err == nil {
-		t.Fatal("want usage error when cloud-restore omits app arg")
-	}
-	if err := onServerCloudRestore(context.Background(), dir, []string{"shop"}, strings.NewReader(`{"app":"other"}`), &out); err == nil || !strings.Contains(err.Error(), "does not match") {
-		t.Fatalf("mismatched app err = %v, want mismatch error", err)
 	}
 }

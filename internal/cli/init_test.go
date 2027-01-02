@@ -84,7 +84,6 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 		Files:          new(true),
 		Networks:       []string{"backend"},
 		From:           protocol.Source{Kind: protocol.BuildCompose, Value: "deploy/compose.yml"},
-		Follow:         &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Branch: "main"},
 	}
 	data, err := protocol.FormatManifest(initial)
 	if err != nil {
@@ -125,9 +124,6 @@ func TestInitEditPreservesExistingFields(t *testing.T) {
 	}
 	if len(got.Networks) != 1 || got.Networks[0] != "backend" {
 		t.Fatalf("networks lost: %+v", got.Networks)
-	}
-	if got.Follow == nil || got.Follow.Repo != "git@github.com:you/shop.git" || got.Follow.Branch != "main" {
-		t.Fatalf("follow lost: %+v", got.Follow)
 	}
 }
 
@@ -295,9 +291,6 @@ domains:
 backups: 15m
 keep: 30d
 files: false
-follow:
-  repo: git@github.com:you/shop.git
-  tag: v*
 `
 	if string(raw) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", raw, want)
@@ -466,15 +459,14 @@ func TestInitAddsAnEnvironmentWithItsOwnData(t *testing.T) {
 	writeTestManifest(t, filepath.Join(dir, build.Name+".yml"), protocol.Manifest{
 		App: "shop", Server: "web-1", From: protocol.Source{Kind: protocol.BuildCompose, Value: "compose.yml"}, Domains: []string{"shop.example.com"},
 		ServiceDomains: map[string][]string{"api": {"api.example.com"}}, Backups: "hourly", Keep: "30d", Files: new(true),
-		Follow: &protocol.ManifestFollow{Repo: "git@github.com:you/shop.git", Tag: "v*"},
 	})
 	live, _ := os.ReadFile(filepath.Join(dir, build.Name+".yml"))
-	args := []string{"init", "--file", build.Name + ".staging.yml", "--domain", "staging.example.com", "--repo", "git@github.com:you/shop.git", "--branch", "main", "--yes"}
+	args := []string{"init", "--file", build.Name + ".staging.yml", "--domain", "staging.example.com", "--yes"}
 	if err := run(t.Context(), args, strings.NewReader(""), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(filepath.Join(dir, build.Name+".staging.yml"))
-	want := "app: shop-staging\nserver: web-1\nfrom:\n  compose: compose.yml\ndomains:\n  - staging.example.com\nbackups: hourly\nkeep: 30d\nfiles: true\nfollow:\n  repo: git@github.com:you/shop.git\n  branch: main\n"
+	want := "app: shop-staging\nserver: web-1\nfrom:\n  compose: compose.yml\ndomains:\n  - staging.example.com\nbackups: hourly\nkeep: 30d\nfiles: true\n"
 	if string(body) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", body, want)
 	}

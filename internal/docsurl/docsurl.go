@@ -23,7 +23,6 @@ var sections = map[string]string{
 	"access":           "/docs/teams",
 	"server-settings":  "/docs/config",
 	"catalog":          "/docs/catalog",
-	"cloud":            "/docs/cloud",
 	"security":         "/docs/security",
 	"interfaces":       "/docs/interfaces",
 	"cli":              "/docs/cli",

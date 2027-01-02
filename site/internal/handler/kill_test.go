@@ -14,7 +14,7 @@ import (
 	"github.com/axadrn/moin/site/internal/ui/pages"
 )
 
-func TestKillSwapsCloudCommands(t *testing.T) {
+func TestKillSwapsUseCatalogApps(t *testing.T) {
 	prices, err := service.Prices(content.FS(false))
 	if err != nil {
 		t.Fatal(err)
@@ -24,34 +24,24 @@ func TestKillSwapsCloudCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	swaps := KillSwaps(prices, entries)
-	want := map[string]struct {
-		command string
-		what    string
-	}{
-		"UptimeRobot": {"moin cloud connect --server my-server", "1-minute checks alert you when your VPS or domain goes down."},
-		"SnapShooter": {"moin backup set --server my-server --new-key", "50 GB of encrypted R2 database backups locked for 14 days that even root cannot delete."},
+	if len(swaps) != len(prices) {
+		t.Fatalf("KillSwaps returned %d swaps, want %d", len(swaps), len(prices))
 	}
-	found := 0
 	for _, s := range swaps {
-		expected, ok := want[s.Tool]
-		if !ok {
+		if s.App == "" {
+			t.Errorf("%s has no catalog app", s.Tool)
 			continue
 		}
-		found++
-		if s.Command != expected.command {
-			t.Errorf("%s command = %q, want %q", s.Tool, s.Command, expected.command)
+		if want := "moin init --catalog " + s.App; s.Command != want {
+			t.Errorf("%s command = %q, want %q", s.Tool, s.Command, want)
+			continue
 		}
-		if s.What != expected.what {
-			t.Errorf("%s what = %q, want %q", s.Tool, s.What, expected.what)
+		if s.Href != "/catalog/"+s.App {
+			t.Errorf("%s href = %q, want %q", s.Tool, s.Href, "/catalog/"+s.App)
 		}
 	}
-	if found != len(want) {
-		t.Fatalf("found %d cloud swaps, want %d", found, len(want))
-	}
-
-	fallback := KillSwaps([]model.Price{{Tool: "Custom", Checked: "2026-11-28"}}, nil)
-	if len(fallback) != 1 || fallback[0].Command != "moin cloud connect --server my-server" {
-		t.Errorf("fallback swap = %+v, want connect command", fallback)
+	if len(KillSwaps([]model.Price{{Tool: "Custom", Checked: "2026-11-28"}}, nil)) != 0 {
+		t.Error("a price without a catalog app must not produce a swap")
 	}
 }
 
@@ -84,12 +74,11 @@ func TestKillPageRedesign(t *testing.T) {
 	for _, want := range []string{
 		`Kill your SaaS subscriptions.`,
 		`You pay every month for tools you can run yourself. Tick your bills and copy the commands.`,
-		`<p class="moin-receipt-total moin-digits"><span data-kill-year>$1,247.88</span> <small>a year. Gone.</small></p>`,
-		`<span data-kill-total>$103.99</span> a month`,
+		`<p class="moin-receipt-total moin-digits"><span data-kill-year>$875.88</span> <small>a year. Gone.</small></p>`,
+		`<span data-kill-total>$72.99</span> a month`,
 		`<details class="moin-expand" data-quiet>`,
 		`2 more bills`,
 		`>$0<`,
-		`$49 a year`,
 		`from about $5 a month`,
 		`Prices checked November 2026`,
 		`Copy it. Run it. Move your data. Then cancel.`,
@@ -99,7 +88,6 @@ func TestKillPageRedesign(t *testing.T) {
 		`moin init --catalog glitchtip`,
 		`Copy all commands`,
 		`Get the commands`,
-		`data-kill-connect="moin cloud connect --server my-server"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("kill page missing %q", want)
@@ -114,17 +102,20 @@ func TestKillPageRedesign(t *testing.T) {
 		`See the swap`,
 		`data-kill-count`,
 		`10 bills.`,
+		`moin" + " cloud`,
+		`data-kill-connect`,
+		`data-" + "cloud`,
 	} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("kill page should not contain %q", unwanted)
 		}
 	}
-	if strikes := strings.Count(body, `moin-tick-strike`); strikes != 7 {
-		t.Errorf("moin-tick-strike count = %d, want 7 (price only)", strikes)
+	if strikes := strings.Count(body, `moin-tick-strike`); strikes != 5 {
+		t.Errorf("moin-tick-strike count = %d, want 5 (price only)", strikes)
 	}
 }
 
-func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
+func TestKillCopyAllJoinsTickedCommands(t *testing.T) {
 	swaps := []pages.KillSwap{
 		{
 			Price:   model.Price{Tool: "Doppler", USD: 21, PerSeat: true, Checked: "2026-11-28", App: "infisical", Ticked: true},
@@ -133,22 +124,16 @@ func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 			Command: "moin init --catalog infisical",
 		},
 		{
-			Price:   model.Price{Tool: "UptimeRobot", USD: 12, Checked: "2026-12-25", Ticked: false},
-			ID:      "uptimerobot",
-			Name:    "moin cloud",
-			Command: "moin cloud connect --server my-server",
-		},
-		{
-			Price:   model.Price{Tool: "SnapShooter", USD: 19, Checked: "2026-12-25", Ticked: true},
-			ID:      "snapshooter",
-			Name:    "moin cloud",
-			Command: "moin backup set --server my-server --new-key",
+			Price:   model.Price{Tool: "Ghost(Pro)", USD: 18, Checked: "2026-11-28", App: "ghost", Ticked: true},
+			ID:      "ghostpro",
+			Name:    "Ghost",
+			Command: "moin init --catalog ghost",
 		},
 		{
 			Price:   model.Price{Tool: "Placeholder", USD: 10, Checked: "2026-12-25", Ticked: true},
 			ID:      "placeholder",
-			Name:    "moin cloud",
-			Command: `moin cloud example <your-name>`,
+			Name:    "Placeholder",
+			Command: `moin init --catalog <your-name>`,
 		},
 	}
 
@@ -157,13 +142,12 @@ func TestKillCopyAllConnectFirstAndJoining(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCopy := strings.Join([]string{
-		"moin cloud connect --server my-server",
 		"moin init --catalog infisical",
-		"moin backup set --server my-server --new-key",
+		"moin init --catalog ghost",
 	}, " && \\\n")
 	wantAttr := `data-copy="` + html.EscapeString(wantCopy) + `"`
 	if !strings.Contains(buf.String(), wantAttr) {
-		t.Errorf("Copy all did not prepend connect, join with && \\, and skip placeholder commands:\nwant attr: %s", wantAttr)
+		t.Errorf("Copy all did not join ticked commands and skip placeholders:\nwant attr: %s", wantAttr)
 	}
 
 	for i := range swaps {
@@ -205,10 +189,10 @@ func TestKillCopyAllSkipsPlaceholders(t *testing.T) {
 		t.Fatal("unterminated data-copy attribute")
 	}
 	copyAll := html.UnescapeString(raw)
-	if !strings.Contains(copyAll, "moin cloud connect --server my-server") {
-		t.Errorf("Copy all missing connect command: %q", copyAll)
+	if !strings.Contains(copyAll, "moin init --catalog glitchtip") {
+		t.Errorf("Copy all missing catalog command: %q", copyAll)
 	}
-	for _, forbidden := range []string{"status add", "heartbeat", "<", ">"} {
+	for _, forbidden := range []string{"moin" + " cloud", "status add", "heartbeat", "<", ">"} {
 		if strings.Contains(copyAll, forbidden) {
 			t.Errorf("Copy all must not contain %q, got:\n%s", forbidden, copyAll)
 		}

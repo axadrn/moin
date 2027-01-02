@@ -22,7 +22,6 @@ func manifestFileName() string {
 type preparedManifest struct {
 	domains  []Domain
 	schedule Schedule
-	follow   *Follow
 }
 
 func (a *apps) domainsLockFile() string {
@@ -65,21 +64,6 @@ func readManifest(src, rel string) (protocol.Manifest, string, error) {
 	return manifest, name, nil
 }
 
-func (p *preparedManifest) followFrom(old *Follow, commit, tree string) *Follow {
-	if p.follow == nil {
-		return nil
-	}
-	next := *p.follow
-	if next.sameTarget(old) {
-		next = *old
-	}
-	next.Commit, next.Tree, next.Waiting = commit, "", Waiting{}
-	if next.Path != "" {
-		next.Tree = tree
-	}
-	return &next
-}
-
 func (a *apps) prepareManifest(d *deployRun, manifest protocol.Manifest, name string) error {
 	services, _ := d.config["services"].(map[string]any)
 	domains, err := manifestDomains(manifest, d.detected.Service, slices.Sorted(maps.Keys(services)), name)
@@ -93,15 +77,10 @@ func (a *apps) prepareManifest(d *deployRun, manifest protocol.Manifest, name st
 	if err != nil {
 		return err
 	}
-	follow, err := manifestFollow(d.start, manifest.Follow)
-	if err != nil {
-		return err
-	}
 	every, off := protocol.ManifestBackupEvery(manifest.Backups)
 	d.manifest = &preparedManifest{
 		domains:  domains,
 		schedule: Schedule{Every: every, Keep: manifest.Keep, Files: manifest.Files != nil && *manifest.Files, Off: off},
-		follow:   follow,
 	}
 	d.networks = networks
 	d.start.Domains = domainsFromList(domains)
@@ -166,25 +145,6 @@ func (a *apps) manifestNetworks(app string, names []string) ([]Network, error) {
 		want = append(want, line)
 	}
 	return want, nil
-}
-
-func manifestFollow(start protocol.DeployStart, want *protocol.ManifestFollow) (*Follow, error) {
-	if want.Off() {
-		return nil, nil
-	}
-	if err := CheckRepo(want.Repo); err != nil {
-		return nil, err
-	}
-	if want.Tag == "" {
-		if err := CheckBranch(want.Branch); err != nil {
-			return nil, err
-		}
-	}
-	folder := start.Folder
-	if folder == "." {
-		folder = ""
-	}
-	return &Follow{Repo: HTTPSRepo(want.Repo), Branch: want.Branch, Tag: want.Tag, Path: folder, Manifest: start.Manifest}, nil
 }
 
 func (a *apps) settleManifest(ctx context.Context, app string, number int, oldNetworks []Network) error {

@@ -4,11 +4,9 @@ const killHasPlaceholder = (cmd) => cmd.includes("<") && cmd.includes(">");
 document.addEventListener("change", (event) => {
   if (!killPage || !event.target.closest("[data-kill]")) return;
   const seats = Number(killPage.querySelector("[name=seats]:checked")?.value || 1);
-  const connectCmd = killPage.dataset.killConnect || "";
   let total = 0;
   let ticked = 0;
   const commands = [];
-  let needsConnect = false;
   for (const bill of killPage.querySelectorAll("[data-bill]")) {
     const cents = Number(bill.dataset.cents) * (bill.hasAttribute("data-per-seat") ? seats : 1);
     bill.closest(".moin-tick").lastElementChild.textContent = killMoney(cents);
@@ -19,13 +17,7 @@ document.addEventListener("change", (event) => {
     ticked++;
     total += cents;
     const cmd = swap.dataset.command;
-    if (swap.hasAttribute("data-cloud") && cmd !== connectCmd) needsConnect = true;
     if (!killHasPlaceholder(cmd) && !commands.includes(cmd)) commands.push(cmd);
-  }
-  if (needsConnect && connectCmd) {
-    const at = commands.indexOf(connectCmd);
-    if (at !== -1) commands.splice(at, 1);
-    commands.unshift(connectCmd);
   }
   for (const el of document.querySelectorAll("[data-kill-total]")) el.textContent = killMoney(total);
   for (const el of document.querySelectorAll("[data-kill-year]")) el.textContent = killMoney(total * 12);

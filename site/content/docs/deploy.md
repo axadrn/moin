@@ -46,7 +46,6 @@ domains:
 backups: daily
 keep: 7d
 files: true
-follow: off
 ```
 
 Keep the language version in your repo, so every build uses the same one. If it is missing, the deploy stops and shows the lines to add.
@@ -62,7 +61,6 @@ volumes: []            # stores nothing
 domains:
   - api.example.com
 backups: off
-follow: off
 ```
 
 moin sends traffic to the port in `EXPOSE`, else `8080`, and sets `PORT` to it.
@@ -102,7 +100,6 @@ domains:
 backups: hourly
 keep: 30d
 files: false
-follow: off
 ```
 
 Set the password once, then commit and deploy:
@@ -126,32 +123,11 @@ volumes: []
 domains:
   - shop.example.com
 backups: off
-follow:
-  repo: git@github.com:you/shop.git
-  branch: main
 ```
 
 `${MOIN_COMMIT}` is the full commit ID, like `${{ github.sha }}` in GitHub Actions. It works in `compose.yml` too. The server waits until the image is there, and the old version keeps running. After 30 minutes you get one alert. For the first deploy, the image must be there already.
 
-When your CI builds the image only on a release tag and names it after the tag, use `${MOIN_TAG}` with `follow: tag: v*`:
-
-```yaml
-app: shop
-server: prod-1
-from:
-  image: ghcr.io/you/shop:${MOIN_TAG}
-volumes: []
-domains:
-  - shop.example.com
-backups: off
-follow:
-  repo: git@github.com:you/shop.git
-  tag: v*
-```
-
-`${MOIN_TAG}` is the git tag that triggered the deploy, like `v1.2.0`, and it works in `compose.yml` too. The server waits for that image the same way.
-
-Any other tag works too, like `ghcr.io/you/shop:staging`, `:latest`, or a fixed version like `ghost:6.10`. The server pulls it when it deploys and records the digest. It never looks in the registry on its own, so a new image under the same tag changes nothing until the next deploy. For a private registry, run `moin registry add ghcr.io you --server prod-1` once.
+Any image tag works too, like `ghcr.io/you/shop:staging`, `:latest`, or a fixed version like `ghost:6.10`. The server pulls it when it deploys and records the digest. It never looks in the registry on its own, so a new image under the same tag changes nothing until the next deploy. For a private registry, run `moin registry add ghcr.io you --server prod-1` once.
 
 ## Every field
 
@@ -170,39 +146,22 @@ Every line that applies must be there, even when the answer is no.
 | `backups` | always | `hourly`, `daily`, a span like `15m`, or `off` |
 | `keep` | with backups | How long backups stay, like `7d` |
 | `files` | with backups | `true` also backs up uploads. Databases are always in |
-| `follow` | always | When it deploys: `off`, a branch, or a tag |
 | `service_domains` | optional | Domains for another service of `compose.yml` |
 | `networks` | optional | [Private networks](/docs/apps#private-networks) with other apps |
 
 `from` is `railpack`, or a block with one of `dockerfile`, `image`, or `compose`. All paths start at the folder of `moin.yml`. Secrets never go in here: use [`moin env set`](/docs/apps#env-vars).
 
-## Auto-deploy
+## Deploy from CI
 
-`follow` says when your server deploys by itself:
+There is no server-side auto-deploy and no webhook. You run `moin app deploy` from your computer, or from CI over SSH or Tailscale SSH with a dedicated key. The server builds the committed code or pulls the image you pushed; nothing deploys until you run it.
 
-```yaml
-follow: off   # only when you run moin app deploy
+```bash
+moin app deploy --app shop --server prod-1
 ```
-
-```yaml
-follow:
-  repo: git@github.com:you/shop.git
-  branch: main   # every push to main
-```
-
-```yaml
-follow:
-  repo: git@github.com:you/shop.git
-  tag: v*   # every new version, like v1.2.0
-```
-
-Push your commit, and its tag if you follow tags. Then run `moin app deploy` once. Public repos need no login. For a private repo, run `moin git add github.com --server prod-1` once with a read-only token; the whole server uses it for every app on that host. If your host wants another username than `x-access-token`, enter `username:token`. From then on the server looks for new commits every 5 seconds. No webhook, no SSH key in your CI.
 
 - A deploy is always one commit. Code, `compose.yml`, `moin.yml`, and the image named in it come from that commit.
-- An app in a subfolder deploys only when that folder changes.
-- Changed the repo, branch, or tag in `follow`? Run `moin app deploy` once more. The server never switches by itself.
-- With `tag`, the highest version wins. Prereleases like `v2.0.0-rc.1` are ignored, and a deleted or moved tag changes nothing.
-- A failed deploy sends one alert. Push a fix, or run `moin app deploy` to try the same commit again.
+- Your CI builds and tests the app, then runs `moin app deploy` over SSH to ship that commit or image.
+- A failed deploy sends one alert. Fix the issue and run `moin app deploy` again.
 
 ## Environments
 
@@ -212,12 +171,7 @@ One app, many environments. Add a `moin.staging.yml`, `moin.dev.yml`, or `moin.t
 moin init --file moin.staging.yml
 ```
 
-| How you work | Staging follows | Live follows |
-| --- | --- | --- |
-| Small | none | `branch: main` |
-| Recommended | `branch: main` | `tag: v*` |
-| With a dev branch | `branch: dev` | `branch: main` |
-| With a staging branch | `branch: staging` | `branch: main` |
+Each environment has its own manifest, so `moin.staging.yml` and `moin.yml` can point at different domains, databases, and secrets.
 
 `moin app deploy` finds every `moin.yml` and `moin.*.yml` in your folder and the folders below. With more than one it asks which. In scripts, pass `--all` or `--file moin.staging.yml`.
 

@@ -169,7 +169,7 @@ func confirmTarget(j *job) string {
 		return j.flags["to"]
 	case "app rm", "backup restore":
 		return j.flags["app"]
-	case "cloud disconnect", "server rm":
+	case "server rm":
 		return j.flags["server"]
 	default:
 		return ""

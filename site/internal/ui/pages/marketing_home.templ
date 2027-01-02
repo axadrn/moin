@@ -1,8 +1,6 @@
 package pages
 
 import (
-	"strconv"
-
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/middleware"
@@ -83,8 +81,8 @@ templ homePrimary() {
 }
 
 templ homeStart() {
-	@components.Button(components.ButtonProps{Href: "/docs/cloud"}) {
-		About { build.Name } cloud
+	@components.Button(components.ButtonProps{Href: "/docs/what-moin-runs"}) {
+		How it works
 	}
 }
 
@@ -157,7 +155,7 @@ var homeFeatures = []homeFeature{
 	{"Databases & Volumes", "Postgres, MySQL, SQLite, MongoDB and more.", "/docs/backups#databases"},
 	{"Firewall & Private Access", "No open ports with Tailscale and Cloudflare Tunnel.", "/docs/security"},
 	{"Alerts & Checks", "Telegram, Slack, Discord, email or webhook.", "/docs/cli#alert"},
-	{"Git Push & Auto-Deploy", "Push a branch or a tag. Your server deploys it.", "/docs/deploy#auto-deploy"},
+	{"Image from your CI", "Your CI builds and tests. Your server pulls the image.", "/docs/deploy#image-from-your-ci"},
 	{"Secrets & Env Vars", "Root-only on your server. Never in Git.", "/docs/apps#env-vars"},
 	{"Logs & Live Stats", "CPU, memory, disk and logs in your terminal.", "/docs/interfaces#live-stats-and-history"},
 }
@@ -210,7 +208,7 @@ templ HomeLayers() {
 }
 
 templ homeRoads() {
-	<svg class="moin-roads" viewBox="0 0 960 240" role="img" aria-label={ "Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and optional reports and locked backups to " + build.Name + " cloud." }>
+	<svg class="moin-roads" viewBox="0 0 960 240" role="img" aria-label={ "Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels." }>
 		<defs>
 			<marker id="road-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
@@ -234,14 +232,14 @@ templ homeRoads() {
 			<text x="656" y="124" font-size="14" class="moin-roads-muted">one-way</text>
 			<text x="832" y="54" font-size="18" font-weight="600">your S3 bucket</text>
 			<text x="832" y="78" font-size="14" class="moin-roads-muted">encrypted backups</text>
-			<text x="832" y="174" font-size="17" font-weight="600">{ build.Name + " cloud (optional)" }</text>
-			<text x="832" y="198" font-size="13" class="moin-roads-muted">offline alerts &amp; locked backups</text>
+			<text x="832" y="174" font-size="17" font-weight="600">your alert channels</text>
+			<text x="832" y="198" font-size="13" class="moin-roads-muted">Telegram, Slack, Discord, email</text>
 		</g>
 	</svg>
 }
 
 templ homeRoadsTall() {
-	<svg class="moin-roads" data-tall viewBox="0 0 360 450" role="img" aria-label={ "Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and optional reports and locked backups to " + build.Name + " cloud." }>
+	<svg class="moin-roads" data-tall viewBox="0 0 360 450" role="img" aria-label={ "Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels." }>
 		<defs>
 			<marker id="road-arrow-tall" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
@@ -265,9 +263,9 @@ templ homeRoadsTall() {
 			<text x="180" y="314" font-size="14" class="moin-roads-muted">one-way</text>
 			<text x="88" y="389" font-size="16" font-weight="600">your S3 bucket</text>
 			<text x="88" y="413" font-size="12.5" class="moin-roads-muted">encrypted backups</text>
-			<text x="272" y="386" font-size="16" font-weight="600">{ build.Name + " cloud" }</text>
-			<text x="272" y="406" font-size="12" class="moin-roads-muted">optional · alerts</text>
-			<text x="272" y="423" font-size="12" class="moin-roads-muted">&amp; locked backups</text>
+			<text x="272" y="386" font-size="16" font-weight="600">your alerts</text>
+			<text x="272" y="406" font-size="12" class="moin-roads-muted">Telegram, Slack,</text>
+			<text x="272" y="423" font-size="12" class="moin-roads-muted">Discord, email</text>
 		</g>
 	</svg>
 }
@@ -296,7 +294,7 @@ templ HomeLoseNothing() {
 						<span class="moin-step-num moin-small moin-mono moin-muted">03</span>
 						<div class="moin-stack" data-gap="1">
 							<h3 class="moin-heading">Locked against root</h3>
-							<p class="moin-text moin-muted">Lock your S3 bucket or keep { strconv.Itoa(model.CloudLockDays) }-day un-deletable copies in { build.Name } cloud.</p>
+							<p class="moin-text moin-muted">Lock your S3 bucket in Compliance mode so even root cannot delete backups before the lock expires.</p>
 						</div>
 					</div>
 				</div>
@@ -368,7 +366,7 @@ templ HomeEnd() {
 				@homePrimary()
 				@homeStart()
 			</div>
-			<p class="moin-small moin-muted moin-center">Free and open source. { build.Name } cloud is free for { strconv.Itoa(model.CloudTrialDays) } days. No card.</p>
+			<p class="moin-small moin-muted moin-center">Free and open source under Apache-2.0. No account. No card.</p>
 		</div>
 	</section>
 }

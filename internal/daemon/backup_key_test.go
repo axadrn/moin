@@ -157,6 +157,6 @@ func TestBackupKeyOnServer(t *testing.T) {
 	at := time.Now()
 	backedUp := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", BackedUpAt: &at}}}
 	if got := backupKeyNeeds(Config{Name: "prod"}, backedUp); len(got) != 1 || got[0].Command != "moin backup set --new-key --server prod" {
-		t.Fatalf("without a bucket, with a backup at moin cloud: %v", got)
+		t.Fatalf("without a bucket, with a backup: %v", got)
 	}
 }

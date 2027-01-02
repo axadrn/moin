@@ -14,7 +14,7 @@ moin puts your apps on your own Linux server. You run one command on your comput
 | [Backups & Restores](/docs/backups) | Databases are found automatically, encrypted, sent to your S3 bucket, and test-restored every day. |
 | [Domains & HTTPS](/docs/apps#domains) | Write the domain in `moin.yml`. Traefik gets the Let's Encrypt certificate. |
 | [Firewall & Private SSH](/docs/security#close-ssh) | `moin server secure` closes public SSH. You get in over Tailscale. |
-| [Alerts & Checks](/docs/cloud#alerts) | Telegram, Slack, Discord, email, or a webhook when something breaks. |
+| [Alerts & Checks](/docs/alerts) | Telegram, Slack, Discord, email, or a webhook when something breaks. |
 
 ## How it works
 
@@ -30,7 +30,6 @@ moin puts your apps on your own Linux server. You run one command on your comput
 - **One file in your repo describes the app.** `moin.yml` says how it is built, where it runs, and when it deploys. It is in Git, so your server matches your commit.
 - **Any stack works.** Node.js, Python, PHP, Go, your own `Dockerfile`, or a whole `compose.yml`. If it runs in Docker, it runs on moin.
 - **`moin-daemon` runs on the server.** It makes the backups, tests them, and sends alerts.
-- **[moin cloud](/docs/cloud) is optional.** It tells you when the whole server is down and keeps a locked copy of your backups. It cannot log in to your server.
 
 ## Why Docker
 
