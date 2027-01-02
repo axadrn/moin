@@ -136,9 +136,7 @@
 .moin-harbor-rail-ink { fill: color-mix(in oklab, var(--background) 12%, transparent); }
 
 .moin-hero-lead { max-width: 62ch; }
-@media (min-width: 640px) {
-  .moin-hero-line { display: block; }
-}
+.moin-hero-line { display: block; }
 .moin-hero-start { width: min(100%, 34rem); margin-inline: auto; }
 .moin-pre { white-space: pre-line; }
 .moin-chat-avatar { width: 2.5rem; height: 2.5rem; border-radius: var(--radius-round); }

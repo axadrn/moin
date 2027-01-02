@@ -334,7 +334,7 @@ func HomeHero() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<span>v3 · Open-source app deployment for your Linux VPS →</span></a><div class=\"moin-hero-mark\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<span>v3 · For solo devs. Teams. AI agents. →</span></a><div class=\"moin-hero-mark\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -355,33 +355,20 @@ func HomeHero() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</span>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</span> <span class=\"moin-hero-line\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var11 string
-		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
+		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(model.DescriptionSub)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 110, Col: 71}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 111, Col: 56}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<span class=\"moin-hero-line\">")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var12 string
-		templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(model.DescriptionSub)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 110, Col: 124}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</span></p></div><div class=\"moin-stack moin-hero-start\" data-gap=\"6\" data-center>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "</span></p></div><div class=\"moin-stack moin-hero-start\" data-gap=\"6\" data-center>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -389,7 +376,7 @@ func HomeHero() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<div class=\"moin-row\" data-gap=\"2\" data-center data-wrap>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<div class=\"moin-row\" data-gap=\"2\" data-center data-wrap>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -397,11 +384,7 @@ func HomeHero() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = homeStar().Render(ctx, templ_7745c5c3_Buffer)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "</div><p class=\"moin-small moin-muted moin-center\">Works on any 64-bit Linux server (VPS or bare metal): Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, Netcup, and more.</p></div></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "</div></div></div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -459,11 +442,11 @@ func HomeFeatures() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<section class=\"moin-band\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<section class=\"moin-band\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Everything your app needs.", Line: "One command away."}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Production, without the panel.", Line: "Deploys. Backups. Alerts. One binary."}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -471,7 +454,7 @@ func HomeFeatures() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "</section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -496,30 +479,43 @@ func homeFeatureGrid(features []homeFeature) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<div class=\"moin-features\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<div class=\"moin-features\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, feature := range features {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<a class=\"moin-feature\" href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<a class=\"moin-feature\" href=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var14 string
+			templ_7745c5c3_Var14, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(feature.Href)).ResolveURL(ctx)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 167, Col: 61}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var14)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "\"><h3 class=\"moin-feature-title\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var15 string
-			templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(feature.Href)).ResolveURL(ctx)
+			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(feature.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 168, Col: 61}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 168, Col: 50}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "\"><h3 class=\"moin-feature-title\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<span class=\"moin-muted\" aria-hidden=\"true\">→</span></h3><p class=\"moin-text moin-muted\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var16 string
-			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(feature.Title)
+			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(feature.Line)
 			if templ_7745c5c3_Err != nil {
 				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 169, Col: 50}
 			}
@@ -527,25 +523,12 @@ func homeFeatureGrid(features []homeFeature) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<span class=\"moin-muted\" aria-hidden=\"true\">→</span></h3><p class=\"moin-text moin-muted\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var17 string
-			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(feature.Line)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 170, Col: 50}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "</p></a>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "</p></a>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -579,7 +562,7 @@ func HomeStack() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<section class=\"moin-band\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<section class=\"moin-band\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -591,7 +574,7 @@ func HomeStack() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -616,7 +599,7 @@ func HomeLayers() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<section id=\"layers\" class=\"moin-band\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<section id=\"layers\" class=\"moin-band\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -624,7 +607,7 @@ func HomeLayers() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<div class=\"moin-security-panel\"><div class=\"moin-security-diagram\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<div class=\"moin-security-panel\"><div class=\"moin-security-diagram\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -636,7 +619,7 @@ func HomeLayers() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "</div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "</div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -644,7 +627,7 @@ func HomeLayers() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "</section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "</section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -669,20 +652,20 @@ func homeRoads() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<svg class=\"moin-roads\" viewBox=\"0 0 960 240\" role=\"img\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<svg class=\"moin-roads\" viewBox=\"0 0 960 240\" role=\"img\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var21 string
-		templ_7745c5c3_Var21, templ_7745c5c3_Err = templruntime.NewAttributeExpression("Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels.").Resolve(ctx)
+		var templ_7745c5c3_Var20 string
+		templ_7745c5c3_Var20, templ_7745c5c3_Err = templruntime.NewAttributeExpression("Your computer or CI sends commands to your Linux VPS over SSH or Tailscale SSH. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels.").Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 206, Col: 235}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 205, Col: 244}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var21)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var20)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "\"><defs><marker id=\"road-arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"10\" y=\"75\" width=\"195\" height=\"90\" rx=\"0\"></rect> <rect x=\"325\" y=\"70\" width=\"280\" height=\"100\" rx=\"0\" class=\"moin-roads-ink\"></rect> <rect x=\"715\" y=\"15\" width=\"235\" height=\"90\" rx=\"0\"></rect> <rect x=\"715\" y=\"135\" width=\"235\" height=\"90\" rx=\"0\"></rect> <path d=\"M205 120H317\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M605 102C655 102 665 60 707 60\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M605 138C655 138 665 180 707 180\" marker-end=\"url(#road-arrow)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"107\" y=\"114\" font-size=\"18\" font-weight=\"600\">your computer</text> <text x=\"107\" y=\"138\" font-size=\"14\" class=\"moin-roads-muted\">CLI, TUI, local web</text> <text x=\"265\" y=\"106\" font-size=\"14\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"465\" y=\"112\" font-size=\"19\" font-weight=\"600\" class=\"moin-roads-ink-text\">your linux vps</text> <text x=\"465\" y=\"138\" font-size=\"13\" class=\"moin-roads-ink-text\">nftables · Traefik · Docker · daemon</text> <text x=\"656\" y=\"124\" font-size=\"14\" class=\"moin-roads-muted\">one-way</text> <text x=\"832\" y=\"54\" font-size=\"18\" font-weight=\"600\">your S3 bucket</text> <text x=\"832\" y=\"78\" font-size=\"14\" class=\"moin-roads-muted\">encrypted backups</text> <text x=\"832\" y=\"174\" font-size=\"17\" font-weight=\"600\">your alert channels</text> <text x=\"832\" y=\"198\" font-size=\"13\" class=\"moin-roads-muted\">Telegram, Slack, Discord, email</text></g></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "\"><defs><marker id=\"road-arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"10\" y=\"75\" width=\"195\" height=\"90\" rx=\"0\"></rect> <rect x=\"325\" y=\"70\" width=\"280\" height=\"100\" rx=\"0\" class=\"moin-roads-ink\"></rect> <rect x=\"715\" y=\"15\" width=\"235\" height=\"90\" rx=\"0\"></rect> <rect x=\"715\" y=\"135\" width=\"235\" height=\"90\" rx=\"0\"></rect> <path d=\"M205 120H317\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M605 102C655 102 665 60 707 60\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M605 138C655 138 665 180 707 180\" marker-end=\"url(#road-arrow)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"107\" y=\"114\" font-size=\"18\" font-weight=\"600\">your computer or CI</text> <text x=\"107\" y=\"138\" font-size=\"14\" class=\"moin-roads-muted\">CLI · TUI · CI</text> <text x=\"265\" y=\"106\" font-size=\"14\" class=\"moin-roads-muted\">ssh · Tailscale SSH</text> <text x=\"465\" y=\"112\" font-size=\"19\" font-weight=\"600\" class=\"moin-roads-ink-text\">your linux vps</text> <text x=\"465\" y=\"138\" font-size=\"13\" class=\"moin-roads-ink-text\">nftables · Traefik · Docker · daemon</text> <text x=\"656\" y=\"124\" font-size=\"14\" class=\"moin-roads-muted\">one-way</text> <text x=\"832\" y=\"54\" font-size=\"18\" font-weight=\"600\">your S3 bucket</text> <text x=\"832\" y=\"78\" font-size=\"14\" class=\"moin-roads-muted\">encrypted backups</text> <text x=\"832\" y=\"174\" font-size=\"17\" font-weight=\"600\">your alert channels</text> <text x=\"832\" y=\"198\" font-size=\"13\" class=\"moin-roads-muted\">Telegram, Slack, Discord, email</text></g></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -707,20 +690,20 @@ func homeRoadsTall() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<svg class=\"moin-roads\" data-tall viewBox=\"0 0 360 450\" role=\"img\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<svg class=\"moin-roads\" data-tall viewBox=\"0 0 360 450\" role=\"img\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var23 string
-		templ_7745c5c3_Var23, templ_7745c5c3_Err = templruntime.NewAttributeExpression("Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels.").Resolve(ctx)
+		var templ_7745c5c3_Var22 string
+		templ_7745c5c3_Var22, templ_7745c5c3_Err = templruntime.NewAttributeExpression("Your computer or CI sends commands to your Linux VPS over SSH or Tailscale SSH. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels.").Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 237, Col: 245}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 236, Col: 254}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var23)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var22)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "\"><defs><marker id=\"road-arrow-tall\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"50\" y=\"10\" width=\"260\" height=\"84\" rx=\"0\"></rect> <rect x=\"30\" y=\"175\" width=\"300\" height=\"90\" rx=\"0\" class=\"moin-roads-ink\"></rect> <rect x=\"5\" y=\"350\" width=\"166\" height=\"90\" rx=\"0\"></rect> <rect x=\"189\" y=\"350\" width=\"166\" height=\"90\" rx=\"0\"></rect> <path d=\"M180 94V167\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M145 265C145 312 88 308 88 342\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M215 265C215 312 272 308 272 342\" marker-end=\"url(#road-arrow-tall)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"180\" y=\"46\" font-size=\"19\" font-weight=\"600\">your computer</text> <text x=\"180\" y=\"70\" font-size=\"14\" class=\"moin-roads-muted\">CLI, TUI, local web</text> <text x=\"248\" y=\"136\" font-size=\"14\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"180\" y=\"214\" font-size=\"19\" font-weight=\"600\" class=\"moin-roads-ink-text\">your linux vps</text> <text x=\"180\" y=\"240\" font-size=\"13.5\" class=\"moin-roads-ink-text\">nftables · Traefik · Docker · daemon</text> <text x=\"180\" y=\"314\" font-size=\"14\" class=\"moin-roads-muted\">one-way</text> <text x=\"88\" y=\"389\" font-size=\"16\" font-weight=\"600\">your S3 bucket</text> <text x=\"88\" y=\"413\" font-size=\"12.5\" class=\"moin-roads-muted\">encrypted backups</text> <text x=\"272\" y=\"386\" font-size=\"16\" font-weight=\"600\">your alerts</text> <text x=\"272\" y=\"406\" font-size=\"12\" class=\"moin-roads-muted\">Telegram, Slack,</text> <text x=\"272\" y=\"423\" font-size=\"12\" class=\"moin-roads-muted\">Discord, email</text></g></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "\"><defs><marker id=\"road-arrow-tall\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"50\" y=\"10\" width=\"260\" height=\"84\" rx=\"0\"></rect> <rect x=\"30\" y=\"175\" width=\"300\" height=\"90\" rx=\"0\" class=\"moin-roads-ink\"></rect> <rect x=\"5\" y=\"350\" width=\"166\" height=\"90\" rx=\"0\"></rect> <rect x=\"189\" y=\"350\" width=\"166\" height=\"90\" rx=\"0\"></rect> <path d=\"M180 94V167\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M145 265C145 312 88 308 88 342\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M215 265C215 312 272 308 272 342\" marker-end=\"url(#road-arrow-tall)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"180\" y=\"46\" font-size=\"19\" font-weight=\"600\">your computer or CI</text> <text x=\"180\" y=\"70\" font-size=\"14\" class=\"moin-roads-muted\">CLI · TUI · CI</text> <text x=\"248\" y=\"136\" font-size=\"14\" class=\"moin-roads-muted\">ssh · Tailscale SSH</text> <text x=\"180\" y=\"214\" font-size=\"19\" font-weight=\"600\" class=\"moin-roads-ink-text\">your linux vps</text> <text x=\"180\" y=\"240\" font-size=\"13.5\" class=\"moin-roads-ink-text\">nftables · Traefik · Docker · daemon</text> <text x=\"180\" y=\"314\" font-size=\"14\" class=\"moin-roads-muted\">one-way</text> <text x=\"88\" y=\"389\" font-size=\"16\" font-weight=\"600\">your S3 bucket</text> <text x=\"88\" y=\"413\" font-size=\"12.5\" class=\"moin-roads-muted\">encrypted backups</text> <text x=\"272\" y=\"386\" font-size=\"16\" font-weight=\"600\">your alerts</text> <text x=\"272\" y=\"406\" font-size=\"12\" class=\"moin-roads-muted\">Telegram, Slack,</text> <text x=\"272\" y=\"423\" font-size=\"12\" class=\"moin-roads-muted\">Discord, email</text></g></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -745,7 +728,7 @@ func HomeLoseNothing() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<section id=\"backups\" class=\"moin-band\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<section id=\"backups\" class=\"moin-band\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -753,7 +736,7 @@ func HomeLoseNothing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<div class=\"moin-panel-split\"><div class=\"moin-panel-col\" data-steps><div class=\"moin-step-list\"><div class=\"moin-step-row\"><span class=\"moin-step-num moin-small moin-mono moin-muted\">01</span><div class=\"moin-stack\" data-gap=\"1\"><h3 class=\"moin-heading\">Explicit volumes</h3><p class=\"moin-text moin-muted\">You name every folder that stays. Zero hidden mounts.</p></div></div><div class=\"moin-step-row\"><span class=\"moin-step-num moin-small moin-mono moin-muted\">02</span><div class=\"moin-stack\" data-gap=\"1\"><h3 class=\"moin-heading\">Hourly backups, daily test restores</h3><p class=\"moin-text moin-muted\">Postgres, SQLite, MySQL, MariaDB, MongoDB, ClickHouse encrypted to S3.</p></div></div><div class=\"moin-step-row\"><span class=\"moin-step-num moin-small moin-mono moin-muted\">03</span><div class=\"moin-stack\" data-gap=\"1\"><h3 class=\"moin-heading\">Locked against root</h3><p class=\"moin-text moin-muted\">Lock your S3 bucket in Compliance mode so even root cannot delete backups before the lock expires.</p></div></div></div></div><div class=\"moin-panel-col\"><div class=\"moin-stack\" data-gap=\"1\"><h3 class=\"moin-heading\">Alerts when anything breaks</h3><p class=\"moin-small moin-muted\">Telegram, Slack, Discord, email, or signed webhook.</p></div><div class=\"moin-alert-feed\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<div class=\"moin-panel-split\"><div class=\"moin-panel-col\" data-steps><div class=\"moin-step-list\"><div class=\"moin-step-row\"><span class=\"moin-step-num moin-small moin-mono moin-muted\">01</span><div class=\"moin-stack\" data-gap=\"1\"><h3 class=\"moin-heading\">Explicit volumes</h3><p class=\"moin-text moin-muted\">You name every folder that stays. Zero hidden mounts.</p></div></div><div class=\"moin-step-row\"><span class=\"moin-step-num moin-small moin-mono moin-muted\">02</span><div class=\"moin-stack\" data-gap=\"1\"><h3 class=\"moin-heading\">Hourly backups, daily test restores</h3><p class=\"moin-text moin-muted\">Postgres, SQLite, MySQL, MariaDB, MongoDB, ClickHouse encrypted to S3.</p></div></div><div class=\"moin-step-row\"><span class=\"moin-step-num moin-small moin-mono moin-muted\">03</span><div class=\"moin-stack\" data-gap=\"1\"><h3 class=\"moin-heading\">Locked against root</h3><p class=\"moin-text moin-muted\">Lock your S3 bucket in Compliance mode so even root cannot delete backups before the lock expires.</p></div></div></div></div><div class=\"moin-panel-col\"><div class=\"moin-stack\" data-gap=\"1\"><h3 class=\"moin-heading\">Alerts when anything breaks</h3><p class=\"moin-small moin-muted\">Telegram, Slack, Discord, email, or signed webhook.</p></div><div class=\"moin-alert-feed\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -769,7 +752,7 @@ func HomeLoseNothing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</div></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</div></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -777,7 +760,7 @@ func HomeLoseNothing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -802,7 +785,7 @@ func homeAlert(state components.State, title, text, at string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<div class=\"moin-chat-message\"><p class=\"moin-strong\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div class=\"moin-chat-message\"><p class=\"moin-strong\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -810,46 +793,46 @@ func homeAlert(state components.State, title, text, at string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, " ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, " ")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var25 string
+		templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(" " + title)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 316, Col: 16}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "</p><p class=\"moin-pre\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var26 string
-		templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(" " + title)
+		templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(text)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 317, Col: 16}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 318, Col: 28}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "</p><p class=\"moin-pre\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<time class=\"moin-muted\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var27 string
-		templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(text)
+		templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(at)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 319, Col: 28}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 318, Col: 59}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<time class=\"moin-muted\">")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var28 string
-		templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(at)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 319, Col: 59}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "</time></p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</time></p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -874,11 +857,11 @@ func HomeStory() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "<section class=\"moin-band\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<section class=\"moin-band\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Var30 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var29 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -890,7 +873,7 @@ func HomeStory() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "<div class=\"moin-stack moin-center\" data-gap=\"8\" data-center><div class=\"moin-stack\" data-center><div class=\"moin-huge\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "<div class=\"moin-stack moin-center\" data-gap=\"8\" data-center><div class=\"moin-stack\" data-center><div class=\"moin-huge\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -898,33 +881,33 @@ func HomeStory() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "</div><p class=\"moin-lead\" data-large><span class=\"moin-mono\">/mɔɪn/</span> · Hamburg for hello.<br class=\"moin-only-phone\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "</div><p class=\"moin-lead\" data-large><span class=\"moin-mono\">/mɔɪn/</span> · Hamburg for hello.<br class=\"moin-only-phone\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var30 string
+			templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 333, Col: 11}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "Any hour, one word.</p></div><p class=\"moin-lead moin-foreground moin-center\" data-large>I'm Axel. Born and raised in Hamburg, next to one of Europe's busiest ports. Millions of containers. Packed once. Shipped anywhere. Nothing goes missing. Your apps are containers too. So I built ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var31 string
-			templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
+			templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(build.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 334, Col: 11}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 337, Col: 212}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "Any hour, one word.</p></div><p class=\"moin-lead moin-foreground moin-center\" data-large>I'm Axel. Born and raised in Hamburg, next to one of Europe's busiest ports. Millions of containers. Packed once. Shipped anywhere. Nothing goes missing. Your apps are containers too. So I built ")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var32 string
-			templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(build.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 338, Col: 212}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, ", and named it after home.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, ", and named it after home.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -932,7 +915,7 @@ func HomeStory() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "<div class=\"moin-bleed moin-harbor-in-card\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "<div class=\"moin-bleed moin-harbor-in-card\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -940,17 +923,17 @@ func HomeStory() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "</div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = components.Card(components.CardProps{Roomy: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var30), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.Card(components.CardProps{Roomy: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var29), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "</section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -975,20 +958,20 @@ func HomeEnd() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "<section id=\"start\" class=\"moin-band\"><div class=\"moin-stack moin-band-head\"><h2 class=\"moin-statement\">Deploy today.<br class=\"moin-only-phone\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<section id=\"start\" class=\"moin-band\"><div class=\"moin-stack moin-band-head\"><h2 class=\"moin-statement\">Deploy from CI.<br class=\"moin-only-phone\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var34 string
-		templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
+		var templ_7745c5c3_Var33 string
+		templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 355, Col: 9}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/marketing_home.templ`, Line: 354, Col: 9}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "<span class=\"moin-muted\">Sleep tonight.</span></h2></div><div class=\"moin-stack\" data-center>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "<span class=\"moin-muted\">Sleep tonight.</span></h2></div><div class=\"moin-stack\" data-center>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -996,7 +979,7 @@ func HomeEnd() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "<div class=\"moin-row\" data-gap=\"2\" data-center data-wrap>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "<div class=\"moin-row\" data-gap=\"2\" data-center data-wrap>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1008,7 +991,7 @@ func HomeEnd() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "</div></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "</div></div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

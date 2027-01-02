@@ -51,7 +51,7 @@
     --press: calc(var(--press-size) * 1rem);
     --row: calc(4rem * var(--density));
     --pad: calc(1.5rem * var(--density));
-    --page-max: 78rem;
+    --page-max: 68rem;
 
     --fast: 120ms;
     --ease: cubic-bezier(0.2, 0, 0, 1);

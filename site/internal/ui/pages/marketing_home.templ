@@ -98,7 +98,7 @@ templ HomeHero() {
 			<div class="moin-stack" data-gap="6" data-center>
 				<a href="/changelog" class="moin-hero-kicker">
 					@components.Dot(components.DotProps{State: components.StateLive})
-					<span>v3 · Open-source app deployment for your Linux VPS →</span>
+					<span>v3 · For solo devs. Teams. AI agents. →</span>
 				</a>
 				<div class="moin-hero-mark">
 					@components.Wordmark(components.WordmarkProps{Size: "1em"})
@@ -107,16 +107,15 @@ templ HomeHero() {
 					Deploy anything. <span class="moin-muted">Lose nothing.</span>
 				</h1>
 				<p class="moin-lead moin-center moin-hero-lead">
-					<span class="moin-hero-line">{ model.DescriptionLead }</span>{ " " }<span class="moin-hero-line">{ model.DescriptionSub }</span>
+					<span class="moin-hero-line">{ model.DescriptionLead }</span>
+					<span class="moin-hero-line">{ model.DescriptionSub }</span>
 				</p>
 			</div>
 			<div class="moin-stack moin-hero-start" data-gap="6" data-center>
 				@components.Command(components.CommandProps{Text: homeInstall(model.Site)})
 				<div class="moin-row" data-gap="2" data-center data-wrap>
 					@homePrimary()
-					@homeStar()
 				</div>
-				<p class="moin-small moin-muted moin-center">Works on any 64-bit Linux server (VPS or bare metal): Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, Netcup, and more.</p>
 			</div>
 		</div>
 	</section>
@@ -157,7 +156,7 @@ var homeFeatures = []homeFeature{
 
 templ HomeFeatures() {
 	<section class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Everything your app needs.", Line: "One command away."})
+		@components.BandHead(components.BandHeadProps{Title: "Production, without the panel.", Line: "Deploys. Backups. Alerts. One binary."})
 		@homeFeatureGrid(homeFeatures)
 	</section>
 }
@@ -203,7 +202,7 @@ templ HomeLayers() {
 }
 
 templ homeRoads() {
-	<svg class="moin-roads" viewBox="0 0 960 240" role="img" aria-label={ "Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels." }>
+	<svg class="moin-roads" viewBox="0 0 960 240" role="img" aria-label={ "Your computer or CI sends commands to your Linux VPS over SSH or Tailscale SSH. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels." }>
 		<defs>
 			<marker id="road-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
@@ -219,9 +218,9 @@ templ homeRoads() {
 			<path d="M605 138C655 138 665 180 707 180" marker-end="url(#road-arrow)"></path>
 		</g>
 		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
-			<text x="107" y="114" font-size="18" font-weight="600">your computer</text>
-			<text x="107" y="138" font-size="14" class="moin-roads-muted">CLI, TUI, local web</text>
-			<text x="265" y="106" font-size="14" class="moin-roads-muted">ssh, your key</text>
+			<text x="107" y="114" font-size="18" font-weight="600">your computer or CI</text>
+			<text x="107" y="138" font-size="14" class="moin-roads-muted">CLI · TUI · CI</text>
+			<text x="265" y="106" font-size="14" class="moin-roads-muted">ssh · Tailscale SSH</text>
 			<text x="465" y="112" font-size="19" font-weight="600" class="moin-roads-ink-text">your linux vps</text>
 			<text x="465" y="138" font-size="13" class="moin-roads-ink-text">nftables · Traefik · Docker · daemon</text>
 			<text x="656" y="124" font-size="14" class="moin-roads-muted">one-way</text>
@@ -234,7 +233,7 @@ templ homeRoads() {
 }
 
 templ homeRoadsTall() {
-	<svg class="moin-roads" data-tall viewBox="0 0 360 450" role="img" aria-label={ "Your computer sends commands to your Linux VPS over SSH with your key. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels." }>
+	<svg class="moin-roads" data-tall viewBox="0 0 360 450" role="img" aria-label={ "Your computer or CI sends commands to your Linux VPS over SSH or Tailscale SSH. Your VPS sends encrypted backups one-way to your S3 bucket and alerts to your own channels." }>
 		<defs>
 			<marker id="road-arrow-tall" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
@@ -250,9 +249,9 @@ templ homeRoadsTall() {
 			<path d="M215 265C215 312 272 308 272 342" marker-end="url(#road-arrow-tall)"></path>
 		</g>
 		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
-			<text x="180" y="46" font-size="19" font-weight="600">your computer</text>
-			<text x="180" y="70" font-size="14" class="moin-roads-muted">CLI, TUI, local web</text>
-			<text x="248" y="136" font-size="14" class="moin-roads-muted">ssh, your key</text>
+			<text x="180" y="46" font-size="19" font-weight="600">your computer or CI</text>
+			<text x="180" y="70" font-size="14" class="moin-roads-muted">CLI · TUI · CI</text>
+			<text x="248" y="136" font-size="14" class="moin-roads-muted">ssh · Tailscale SSH</text>
 			<text x="180" y="214" font-size="19" font-weight="600" class="moin-roads-ink-text">your linux vps</text>
 			<text x="180" y="240" font-size="13.5" class="moin-roads-ink-text">nftables · Traefik · Docker · daemon</text>
 			<text x="180" y="314" font-size="14" class="moin-roads-muted">one-way</text>
@@ -350,7 +349,7 @@ templ HomeEnd() {
 	<section id="start" class="moin-band">
 		<div class="moin-stack moin-band-head">
 			<h2 class="moin-statement">
-				Deploy today.
+				Deploy from CI.
 				<br class="moin-only-phone"/>
 				{ " " }<span class="moin-muted">Sleep tonight.</span>
 			</h2>

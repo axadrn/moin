@@ -89,11 +89,11 @@ func TestPublicRoutes(t *testing.T) {
 		t.Errorf("GET / did not render alternating surface sections")
 	}
 	for _, want := range []string{
-		`v3 · Open-source app deployment for your Linux VPS →`,
+		`moin-hero-kicker`,
+		`>v3 · For solo devs. Teams. AI agents. →</span>`,
 		`Deploy anything.`,
 		`Lose nothing.`,
-		`Ship your apps to your own VPS over SSH.`,
-		`Works on any 64-bit Linux server (VPS or bare metal): Hetzner, DigitalOcean, Vultr, Linode, Scaleway, OVHcloud, Netcup, and more.`,
+		`Apps on your own Linux VPS over SSH. Encrypted S3 backups tested by restoring them every day.`,
 		`Born and raised in Hamburg`,
 		`Add your Linux VPS`,
 		`Deploy your app`,
@@ -102,8 +102,8 @@ func TestPublicRoutes(t *testing.T) {
 		`$ moin app deploy`,
 		`$ moin backup set --server prod-01 --bucket my-s3-bucket`,
 		`Every layer, zero black boxes.`,
-		`Everything your app needs.`,
-		`One command away.`,
+		`Production, without the panel.`,
+		`Deploys. Backups. Alerts. One binary.`,
 		`Firewall &amp; Private Access`,
 		`No open ports with Tailscale and Cloudflare Tunnel.`,
 		`Deploys &amp; Rollbacks`,
